@@ -1,14 +1,17 @@
 import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
+import type { Schedule } from "../src/demo-runner";
 import { mountDemo } from "../src/demo-session";
 import { SyntheticEventFeed } from "../src/game/event-feed";
 import type { Game } from "../src/game/game";
+import { createScenarioClock } from "./scenario-clock";
 
 const cue = { type: "council:start" } as const;
 
 function mountSession(
   feed: SyntheticEventFeed,
   onReady: (runDemo: () => boolean) => void = () => {},
+  schedule?: Schedule,
 ) {
   let sceneReady!: () => void;
   let game!: Game;
@@ -23,6 +26,7 @@ function mountSession(
       };
     },
     onReady,
+    schedule,
   );
   return { game, sceneReady, dispose, isDestroyed: () => destroyed };
 }
@@ -130,12 +134,17 @@ test("a second move waits for that Character to arrive at council", () => {
   session.dispose();
 });
 
-test("Run Demo sends one conversation and leaves the Characters seated with no bubbles", async () => {
+test("Run Demo sends one conversation and leaves the Characters seated with no bubbles", () => {
+  const clock = createScenarioClock();
   const feed = new SyntheticEventFeed();
   let runDemo!: () => boolean;
-  const session = mountSession(feed, (run) => {
-    runDemo = run;
-  });
+  const session = mountSession(
+    feed,
+    (run) => {
+      runDemo = run;
+    },
+    clock.schedule,
+  );
   const received: Events[] = [];
   feed.addEventListener("council:start", (event) => received.push(event));
   feed.addEventListener("character:speak", (event) => received.push(event));
@@ -143,12 +152,22 @@ test("Run Demo sends one conversation and leaves the Characters seated with no b
 
   try {
     session.sceneReady();
-    expect(runDemo?.()).toBe(true);
+    expect(runDemo()).toBe(true);
     expect(runDemo()).toBe(false);
     expect(received).toEqual([cue]);
 
     session.game.advance(6_000);
-    await expect.poll(() => received.length, { timeout: 12_000 }).toBe(4);
+    clock.advance(5_999);
+    expect(received).toEqual([cue]);
+    clock.advance(1);
+    session.game.advance(16);
+    expect(speech()).toEqual(["Welcome.", null, "The gold is secure."]);
+
+    session.game.advance(2_600);
+    expect(speech()).toEqual([null, null, null]);
+    clock.advance(2_600);
+    session.game.advance(16);
+    expect(speech()).toEqual([null, "Ledger next.", null]);
     expect(received).toEqual([
       cue,
       { type: "character:speak", agentId: "mira", text: "Welcome." },
@@ -160,16 +179,10 @@ test("Run Demo sends one conversation and leaves the Characters seated with no b
       { type: "character:speak", agentId: "orin", text: "Ledger next." },
     ]);
 
-    session.game.advance(16);
-    expect(speech()).toEqual([
-      "Welcome.",
-      "Ledger next.",
-      "The gold is secure.",
-    ]);
     session.game.advance(3_000);
-
     const finishedTranscript = [...received];
     expect(runDemo()).toBe(false);
+    clock.advance(12_000);
     session.game.advance(6_000);
     expect(received).toEqual(finishedTranscript);
     expect(speech()).toEqual([null, null, null]);
@@ -181,6 +194,21 @@ test("Run Demo sends one conversation and leaves the Characters seated with no b
   } finally {
     session.dispose();
   }
+});
+
+test("teardown during the council delay cancels the remaining script", () => {
+  const clock = createScenarioClock();
+  const feed = new SyntheticEventFeed();
+  const spoken: Events[] = [];
+  const session = mountSession(feed, (run) => run(), clock.schedule);
+  feed.addEventListener("character:speak", (event) => spoken.push(event));
+
+  session.sceneReady();
+  session.dispose();
+  // A new consumer on that feed must not receive the disposed session's lines.
+  feed.start();
+  clock.advance(12_000);
+  expect(spoken).toEqual([]);
 });
 
 test("the shared feed rejects malformed moves before delivery", () => {

@@ -1,19 +1,28 @@
 import type { AppEvent } from "./app-event";
 import { councilScenario, type ScenarioEntry } from "./council-scenario";
 
+export type Schedule = (delayMs: number, resume: () => void) => () => void;
+
+const scheduleTimeout: Schedule = (delayMs, resume) => {
+  const timer = setTimeout(resume, delayMs);
+  return () => clearTimeout(timer);
+};
+
 export function createDemoRunner(
   feed: Pick<AppEvent, "dispatchEvent">,
   scenario: readonly ScenarioEntry[] = councilScenario,
+  schedule: Schedule = scheduleTimeout,
 ) {
-  let available = true;
-  let next = 0;
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let canRun = true;
+  let nextEntry = 0;
+  let cancelSleep: (() => void) | undefined;
 
   function sendUntilSleep() {
-    while (next < scenario.length) {
-      const entry = scenario[next++];
+    cancelSleep = undefined;
+    while (nextEntry < scenario.length) {
+      const entry = scenario[nextEntry++];
       if (entry.type === "sleep") {
-        timer = setTimeout(sendUntilSleep, entry.ms);
+        cancelSleep = schedule(entry.ms, sendUntilSleep);
         return;
       }
       feed.dispatchEvent(entry);
@@ -22,15 +31,16 @@ export function createDemoRunner(
 
   return {
     run() {
-      if (!available) return false;
-      available = false;
+      if (!canRun) return false;
+      canRun = false;
       sendUntilSleep();
       return true;
     },
     cancel() {
-      available = false;
-      next = scenario.length;
-      clearTimeout(timer);
+      canRun = false;
+      nextEntry = scenario.length;
+      cancelSleep?.();
+      cancelSleep = undefined;
     },
   };
 }

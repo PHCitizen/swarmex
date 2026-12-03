@@ -55,15 +55,7 @@ export class Character {
     const action = this.#queue[0];
     if (!action) return;
     if (action.type === "character:speak") {
-      if (this.#state.speech === null) {
-        this.#state = { ...this.#state, speech: action.text };
-        this.#speechRemainingMs = speechDurationMs;
-        return;
-      }
-      this.#speechRemainingMs -= elapsedMs;
-      if (this.#speechRemainingMs > 0) return;
-      this.#state = { ...this.#state, speech: null };
-      this.#queue.shift();
+      this.#advanceSpeech(action.text, elapsedMs);
       return;
     }
     const move = action;
@@ -106,5 +98,18 @@ export class Character {
       this.#walk = null;
       this.#queue.shift();
     }
+  }
+
+  #advanceSpeech(text: string, elapsedMs: number): void {
+    if (this.#state.speech === null) {
+      // Start the display timer when the line first becomes visible.
+      this.#state = { ...this.#state, speech: text };
+      this.#speechRemainingMs = speechDurationMs;
+      return;
+    }
+    this.#speechRemainingMs -= elapsedMs;
+    if (this.#speechRemainingMs > 0) return;
+    this.#state = { ...this.#state, speech: null };
+    this.#queue.shift();
   }
 }

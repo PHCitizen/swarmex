@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
 import { createDemoRunner } from "../src/demo-runner";
 import { SyntheticEventFeed } from "../src/game/event-feed";
+import { createScenarioClock } from "./scenario-clock";
 
 const cue = { type: "council:start" } as const;
 const first = {
@@ -17,37 +18,33 @@ const second = {
 
 function startFeed() {
   const feed = new SyntheticEventFeed();
-  const received: { event: Events; at: number }[] = [];
-  const record = (event: Events) =>
-    received.push({ event, at: performance.now() });
+  const transcript: Events[] = [];
+  const record = (event: Events) => transcript.push(event);
   feed.addEventListener("council:start", record);
   feed.addEventListener("character:speak", record);
   feed.start();
-  return {
-    feed,
-    received,
-    transcript: () => received.map(({ event }) => event),
-  };
+  return { feed, transcript };
 }
 
-test("sleep delays the next send without publishing a feed event", async () => {
-  const { feed, received, transcript } = startFeed();
-  const demo = createDemoRunner(feed, [cue, { type: "sleep", ms: 80 }, first]);
+test("sleep delays the next send without publishing a feed event", () => {
+  const { feed, transcript } = startFeed();
+  const clock = createScenarioClock();
+  const demo = createDemoRunner(
+    feed,
+    [cue, { type: "sleep", ms: 80 }, first],
+    clock.schedule,
+  );
 
-  try {
-    demo.run();
-    expect(transcript()).toEqual([cue]);
-    await expect.poll(transcript).toEqual([cue, first]);
-    // Timers can round to the nearest millisecond.
-    expect(received[1].at - received[0].at).toBeGreaterThanOrEqual(78);
-  } finally {
-    demo.cancel();
-  }
+  demo.run();
+  clock.advance(79);
+  expect(transcript).toEqual([cue]);
+  clock.advance(1);
+  expect(transcript).toEqual([cue, first]);
 });
 
 test("with no sleep, adjacent sends publish immediately", () => {
   const { feed, transcript } = startFeed();
   const demo = createDemoRunner(feed, [cue, first, second]);
   demo.run();
-  expect(transcript()).toEqual([cue, first, second]);
+  expect(transcript).toEqual([cue, first, second]);
 });
