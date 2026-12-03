@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import { floorSize } from "./building";
-import { drawCharacter } from "./character-art";
+import { drawCharacter } from "./character/character-art";
 import { drawFloor } from "./floor-art";
 import type { Game } from "./game";
 

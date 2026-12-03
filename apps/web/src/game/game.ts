@@ -1,5 +1,9 @@
 import { frontdeskTables } from "./building";
-import { Character, type CharacterName, characterNames } from "./character";
+import {
+  Character,
+  type CharacterName,
+  characterNames,
+} from "./character/character";
 
 const assignedDesks = {
   Mira: "BTC",

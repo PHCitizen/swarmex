@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import type { Position } from "./building";
+import type { Position } from "../building";
 import type { CharacterName } from "./character";
 
 // Original pixel stencils drafted in Antigravity, with one palette per Character.

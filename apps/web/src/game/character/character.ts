@@ -1,4 +1,4 @@
-import type { Position } from "./building";
+import type { Position } from "../building";
 
 export const characterNames = ["Mira", "Orin", "Sable"] as const;
 export type CharacterName = (typeof characterNames)[number];
