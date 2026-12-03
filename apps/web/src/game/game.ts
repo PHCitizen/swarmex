@@ -1,11 +1,15 @@
 import { frontdeskTables } from "./building";
-import { Character } from "./character";
+import { Character, type CharacterName, characterNames } from "./character";
 
-const roster = ["Mira", "Orin", "Sable"] as const;
+const assignedDesks = {
+  Mira: "BTC",
+  Orin: "ETH",
+  Sable: "HBAR",
+} satisfies Record<CharacterName, keyof typeof frontdeskTables>;
 
 export class Game {
-  readonly characters: readonly Character[] = roster.map((name, index) => {
-    const desk = frontdeskTables[index];
+  readonly characters: readonly Character[] = characterNames.map((name) => {
+    const desk = frontdeskTables[assignedDesks[name]];
     return new Character(name, { x: desk.x + 24, y: desk.y });
   });
 }

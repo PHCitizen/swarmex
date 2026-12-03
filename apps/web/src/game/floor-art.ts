@@ -7,7 +7,6 @@ import {
   councilTable,
   doors,
   floorSize,
-  frontdeskBounds,
   frontdeskTables,
   rooms,
   troughs,
@@ -29,12 +28,12 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
   const tri = (
     x: number,
     y: number,
-    a: number,
-    b: number,
-    c: number,
-    d: number,
+    x2: number,
+    y2: number,
+    x3: number,
+    y3: number,
     color: number,
-  ) => art.fillStyle(color).fillTriangle(x, y, a, b, c, d);
+  ) => art.fillStyle(color).fillTriangle(x, y, x2, y2, x3, y3);
   function lettering(
     x: number,
     y: number,
@@ -81,13 +80,20 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
       rect(x - 2, y, 4, 1, mint);
     }
   }
-  rect(0, 0, floorSize.width, floorSize.height, 0x182b35);
-  for (let x = 6; x < 341; x += 12) rect(x, 8, 6, 1, steel);
-  rect(349, 0, 44, 284, steel);
-  rect(352, 0, 38, 284, 0x263543);
-  for (let y = 0; y < 284; y += 24) rect(372, y, 2, 10, lip);
   const drawBay = ({ x, y, width, height }: Area, color: number) =>
     bay(x, y, width, height, color);
+
+  rect(0, 0, floorSize.width, floorSize.height, 0x182b35);
+  for (let x = 6; x < buildingBounds.x + buildingBounds.width; x += 12)
+    rect(x, 8, 6, 1, steel);
+
+  // Direction arrows keep the driveway visibly one lane.
+  rect(349, 0, 44, floorSize.height, steel);
+  rect(352, 0, 38, floorSize.height, 0x263543);
+  for (let y = 34; y < floorSize.height - 14; y += 62) {
+    tri(371, y - 5, 367, y + 1, 375, y + 1, lip);
+    rect(370, y + 1, 2, 7, lip);
+  }
   drawBay(buildingBounds, 0x435a66);
   drawBay(rooms.council, 0x354b60);
   drawBay(rooms.treasury, 0x314f55);
@@ -97,7 +103,7 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
   rect(339, 108, 22, 18, steel);
   for (let x = 342; x < 361; x += 4) rect(x, 109, 1, 16, lip);
   portal(336, 104, 129);
-  lettering(340, 94, "ENTRY  ›", 6);
+  lettering(340, 94, "‹  ENTRY", 6);
   vent(166, 24, 27);
   vent(295, 137, 31);
   // Paired conduits along the service spine.
@@ -107,91 +113,101 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
   }
   for (const y of [43, 65, 91]) rect(166, y, 10, 3, steel);
 
-  rect(25, 26, 128, 14, ink);
-  lettering(29, 28, "01  /  COUNCIL", 8);
-  vent(126, 29, 21);
-  for (const { x, y } of councilChairs) {
-    rect(x - 7, y - 6, 14, 14, ink);
-    rect(x - 5, y - 5, 10, 9, steel);
-    rect(x - 5, y + 4, 10, 2, mint);
+  function drawCouncil() {
+    rect(25, 26, 128, 14, ink);
+    lettering(29, 28, "01  /  COUNCIL", 8);
+    vent(126, 29, 21);
+    for (const { x, y } of councilChairs) {
+      rect(x - 7, y - 6, 14, 14, ink);
+      rect(x - 5, y - 5, 10, 9, steel);
+      rect(x - 5, y + 4, 10, 2, mint);
+    }
+    councilTable.forEach(({ x, y, radius }, i) => {
+      disc(x, y, radius, i === 0 ? ink : lip);
+    });
+    const { x, y } = councilTable[1];
+    disc(x, y, 22, 0x233848);
+    disc(x, y, 18, 0x43898e);
+    disc(x, y, 17, 0x193744);
+    // Orbital projection inset in the conference table.
+    art
+      .lineStyle(1, 0x68bebd)
+      .strokeEllipse(x, y, 26, 10)
+      .strokeEllipse(x, y, 11, 23);
+    disc(x, y, 5, 0x6ad7c4);
+    disc(x + 12, y - 2, 2, amber);
   }
-  councilTable.forEach(({ x, y, radius }, i) => {
-    disc(x, y, radius, i === 0 ? ink : lip);
-  });
-  disc(87, 78, 22, 0x233848);
-  disc(87, 78, 18, 0x43898e);
-  disc(87, 78, 17, 0x193744);
-  // Orbital projection inset in the conference table.
-  art
-    .lineStyle(1, 0x68bebd)
-    .strokeEllipse(87, 78, 26, 10)
-    .strokeEllipse(87, 78, 11, 23);
-  disc(87, 78, 5, 0x6ad7c4);
-  disc(99, 76, 2, amber);
+  drawCouncil();
 
-  rect(25, 164, 128, 13, ink);
-  lettering(29, 166, "02  /  TREASURY", 8);
-  vent(125, 167, 22);
-  // Cutaway bullion cage; the wheel and locking bolts sit on its east bulkhead.
-  rect(vault.x, vault.y, vault.width, vault.height, ink);
-  rect(26, 184, 36, 66, steel);
-  rect(29, 188, 26, 58, 0x263643);
-  lettering(31, 190, "VAULT", 6);
-  for (const y of [206, 221, 236]) {
-    rect(30, y + 1, 23, 3, ink);
-    for (const x of [31, 42]) {
-      rect(x, y - 3, 10, 4, 0xb57531);
-      rect(x + 1, y - 5, 8, 3, 0xffce65);
-      rect(x + 2, y - 5, 5, 1, 0xffefaa);
+  function drawTreasury() {
+    rect(25, 164, 128, 13, ink);
+    lettering(29, 166, "02  /  TREASURY", 8);
+    vent(125, 167, 22);
+    drawVault();
+    const coinColors = { BTC: 0xffbf50, ETH: 0xa8adff, HBAR: 0x79dec8 };
+    for (const ticker of ["BTC", "ETH", "HBAR"] as const) {
+      const { x, y } = frontdeskTables[ticker];
+      rect(x - 11, y - 15, 22, 21, ink);
+      rect(x - 10, y - 14, 20, 15, steel);
+      rect(x - 9, y - 14, 18, 1, lip);
+      rect(x - 8, y - 12, 16, 6, ink);
+      lettering(x - 6, y - 12, ticker, 5);
+      for (const dx of [-4, 3]) {
+        disc(x + dx, y - 2, 3, 0x574335);
+        disc(x + dx, y - 4, 3, coinColors[ticker]);
+        rect(x + dx - 1, y - 5, 2, 1, 0xf9f4d9);
+      }
     }
   }
-  rect(55, 201, 10, 30, ink);
-  rect(56, 203, 8, 26, lip);
-  rect(57, 205, 6, 22, steel);
-  for (const y of [206, 224]) rect(54, y, 7, 2, 0x283745);
-  disc(60, 216, 6, ink);
-  disc(60, 216, 4, amber);
-  disc(60, 216, 2, steel);
-  rect(58, 196, 4, 2, 0xf47b68);
-  const currencies = [
-    ["BTC", 0xffbf50],
-    ["ETH", 0xa8adff],
-    ["HBAR", 0x79dec8],
-  ] as const;
-  frontdeskTables.forEach((table, i) => {
-    const { x, y } = table;
-    const [ticker, tone] = currencies[i];
-    const bounds = frontdeskBounds(table);
-    rect(bounds.x, bounds.y, bounds.width, bounds.height, ink);
-    rect(x - 10, y - 14, 20, 15, steel);
-    rect(x - 9, y - 14, 18, 1, lip);
-    rect(x - 8, y - 12, 16, 6, ink);
-    lettering(x - 6, y - 12, ticker, 5);
-    for (const dx of [-4, 3]) {
-      disc(x + dx, y - 2, 3, 0x574335);
-      disc(x + dx, y - 4, 3, tone);
-      rect(x + dx - 1, y - 5, 2, 1, 0xf9f4d9);
+  drawTreasury();
+
+  function drawVault() {
+    const { x, y, width, height } = vault;
+    rect(x, y, width, height, ink);
+    rect(x + 2, y + 2, width - 4, height - 4, steel);
+    rect(x + 5, y + 6, width - 14, height - 12, 0x263643);
+    lettering(x + 7, y + 8, "VAULT", 6);
+    for (const shelf of [y + 24, y + 39, y + 54]) {
+      rect(x + 6, shelf + 1, 23, 3, ink);
+      for (const bar of [x + 7, x + 18]) {
+        rect(bar, shelf - 3, 10, 4, 0xb57531);
+        rect(bar + 1, shelf - 5, 8, 3, 0xffce65);
+        rect(bar + 2, shelf - 5, 5, 1, 0xffefaa);
+      }
     }
-  });
+    // The wheel and locking bolts sit on the east bulkhead.
+    const door = x + width - 9;
+    rect(door, y + 19, 10, 30, ink);
+    rect(door + 1, y + 21, 8, 26, lip);
+    rect(door + 2, y + 23, 6, 22, steel);
+    for (const bolt of [y + 24, y + 42]) rect(door - 1, bolt, 7, 2, 0x283745);
+    disc(door + 5, y + 34, 6, ink);
+    disc(door + 5, y + 34, 4, amber);
+    disc(door + 5, y + 34, 2, steel);
+    rect(door + 3, y + 14, 4, 2, 0xf47b68);
+  }
 
   function worksBay(area: Area, id: string) {
-    const { y, height: h } = area;
+    const { x, y, width, height } = area;
     drawBay(area, 0x30404d);
-    const py = y + Math.floor((h - 35) / 2);
+    const placardWidth = 106;
+    const placardHeight = 35;
+    const px = x + Math.floor((width - placardWidth) / 2);
+    const py = y + Math.floor((height - placardHeight) / 2);
     // Bolted enamel placard: hazard band, hard-hat pictogram and access notice.
-    rect(216, py + 2, 106, 36, ink);
-    rect(215, py, 106, 35, lip);
-    rect(217, py + 2, 102, 31, 0x202c37);
-    for (let x = 218; x < 314; x += 8) {
-      rect(x, py + 2, 5, 2, amber);
-      rect(x + 2, py + 4, 5, 2, amber);
+    rect(px + 1, py + 2, placardWidth, placardHeight + 1, ink);
+    rect(px, py, placardWidth, placardHeight, lip);
+    rect(px + 2, py + 2, placardWidth - 4, placardHeight - 4, 0x202c37);
+    for (let offset = 3; offset < placardWidth - 7; offset += 8) {
+      rect(px + offset, py + 2, 5, 2, amber);
+      rect(px + offset + 2, py + 4, 5, 2, amber);
     }
-    tri(231, py + 9, 220, py + 29, 242, py + 29, amber);
-    disc(231, py + 23, 4, ink);
-    rect(225, py + 24, 12, 2, ink);
-    lettering(246, py + 9, "CONSTRUCTION", 8, "#ffcf76");
-    lettering(246, py + 21, `SITE ${id} / NO ENTRY`, 6);
-    vent(304, y + h - 13, 24);
+    tri(px + 16, py + 9, px + 5, py + 29, px + 27, py + 29, amber);
+    disc(px + 16, py + 23, 4, ink);
+    rect(px + 10, py + 24, 12, 2, ink);
+    lettering(px + 31, py + 9, "CONSTRUCTION", 8, "#ffcf76");
+    lettering(px + 31, py + 21, `SITE ${id} / NO ENTRY`, 6);
+    vent(x + width - 32, y + height - 13, 24);
   }
   constructionSites.forEach((area, i) => {
     worksBay(area, `0${i + 1}`);

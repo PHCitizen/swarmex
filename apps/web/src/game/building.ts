@@ -4,11 +4,11 @@ export type Area = Position & Readonly<{ width: number; height: number }>;
 export const floorSize = { width: 400, height: 284 } as const;
 export const buildingBounds = { x: 16, y: 16, width: 325, height: 248 };
 
-export const frontdeskTables = [
-  { x: 95, y: 196 },
-  { x: 95, y: 222 },
-  { x: 95, y: 248 },
-] as const;
+export const frontdeskTables = {
+  BTC: { x: 95, y: 196 },
+  ETH: { x: 95, y: 222 },
+  HBAR: { x: 95, y: 248 },
+} as const;
 
 export const councilChairs = [
   { x: 49, y: 79 },
@@ -42,10 +42,3 @@ export const councilTable = [
   { x: 87, y: 82, radius: 25 },
   { x: 87, y: 78, radius: 24 },
 ] as const;
-
-export const frontdeskBounds = ({ x, y }: Position): Area => ({
-  x: x - 11,
-  y: y - 15,
-  width: 22,
-  height: 21,
-});

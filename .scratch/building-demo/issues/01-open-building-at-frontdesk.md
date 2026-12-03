@@ -14,4 +14,4 @@
 
 ## Answer
 
-The frontend-only floor runs from `apps/web`. React hosts Phaser, while plain TypeScript owns the game and idle Character states. The web app's Playwright smoke check opens the floor without a backend and verifies all three Frontdesk starting positions. The browser walkthrough also confirmed the Treasury, Vault, Council Room, construction sites, driveway, and single entrance.
+The frontend-only floor runs from `apps/web`. React hosts Phaser, while plain TypeScript owns the game and idle Character states. The web app's Playwright smoke check opens the floor without a backend and verifies the floor landmarks and all three Frontdesk starting positions. The browser walkthrough also confirmed the room layout and the single entrance.

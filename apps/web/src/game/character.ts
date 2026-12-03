@@ -1,6 +1,7 @@
 import type { Position } from "./building";
 
-export type CharacterName = "Mira" | "Orin" | "Sable";
+export const characterNames = ["Mira", "Orin", "Sable"] as const;
+export type CharacterName = (typeof characterNames)[number];
 
 type CharacterState = Readonly<{
   name: CharacterName;
