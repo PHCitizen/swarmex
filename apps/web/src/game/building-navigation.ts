@@ -1,5 +1,6 @@
 import {
   type Area,
+  areaContains,
   buildingBounds,
   constructionSites,
   councilTable,
@@ -29,15 +30,6 @@ function pad(area: Area, marginX: number, marginY: number): Area {
   };
 }
 
-function contains(area: Area, { x, y }: Position) {
-  return (
-    x >= area.x &&
-    x < area.x + area.width &&
-    y >= area.y &&
-    y < area.y + area.height
-  );
-}
-
 const publicFloor = pad(buildingBounds, -insetX, -insetY);
 const roomLayouts = (["treasury", "council"] as const).map((name) => {
   const room = rooms[name];
@@ -61,17 +53,17 @@ const obstacles = [
 ].map((area) => pad(area, clearance.x, clearance.y));
 
 const findFloorPath = createNavigation(floorSize, (position) => {
-  if (!contains(publicFloor, position)) return false;
+  if (!areaContains(publicFloor, position)) return false;
   for (const { outer, interior, doorway } of roomLayouts) {
     if (
-      contains(outer, position) &&
-      !contains(interior, position) &&
-      !contains(doorway, position)
+      areaContains(outer, position) &&
+      !areaContains(interior, position) &&
+      !areaContains(doorway, position)
     )
       return false;
   }
   return (
-    !obstacles.some((area) => contains(area, position)) &&
+    !obstacles.some((area) => areaContains(area, position)) &&
     !councilTable.some(({ x, y, radius }) => {
       const dx = Math.max(0, Math.abs(position.x - x) - clearance.x);
       const dy = Math.max(0, Math.abs(position.y - y) - clearance.y);

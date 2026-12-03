@@ -1,6 +1,15 @@
 export type Position = Readonly<{ x: number; y: number }>;
 export type Area = Position & Readonly<{ width: number; height: number }>;
 
+export function areaContains(area: Area, { x, y }: Position) {
+  return (
+    x >= area.x &&
+    x < area.x + area.width &&
+    y >= area.y &&
+    y < area.y + area.height
+  );
+}
+
 export const floorSize = { width: 400, height: 284 } as const;
 export const buildingBounds = { x: 16, y: 16, width: 325, height: 248 };
 

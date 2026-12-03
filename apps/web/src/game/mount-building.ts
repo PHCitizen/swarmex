@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { floorSize } from "./building";
+import { areaContains, floorSize } from "./building";
 import {
   characterSpriteBounds,
   drawCharacter,
@@ -23,8 +23,8 @@ export function mountBuilding(
 
   function render(scene: Phaser.Scene) {
     const mouse = scene.input.mousePointer;
-    const mouseOverFloor = scene.input.manager.isOver;
-    if (mouseOverFloor) {
+    const mouseOverCanvas = scene.input.manager.isOver;
+    if (mouseOverCanvas) {
       scene.cameras.main.getWorldPoint(mouse.x, mouse.y, worldPointer);
     }
     nameLabel.setVisible(false);
@@ -37,20 +37,16 @@ export function mountBuilding(
         state.name,
         state.activity === "walking" ? stride : 0,
       );
-      if (mouseOverFloor) {
-        const { x, y, width, height } = characterSpriteBounds(
-          state.position,
-          state.name,
-        );
-        if (
-          worldPointer.x >= x &&
-          worldPointer.x < x + width &&
-          worldPointer.y >= y &&
-          worldPointer.y < y + height
-        ) {
+      if (mouseOverCanvas) {
+        const bounds = characterSpriteBounds(state.position, state.name);
+        if (areaContains(bounds, worldPointer)) {
+          // Place the label beside the sprite so it doesn't cover the next desk's Character.
           nameLabel
             .setText(state.name)
-            .setPosition(x + width / 2, y + height + 2)
+            .setPosition(
+              bounds.x + bounds.width + 2,
+              bounds.y + bounds.height / 2,
+            )
             .setVisible(true);
         }
       }
@@ -108,7 +104,7 @@ export function mountBuilding(
             backgroundColor: "#241b25",
             padding: { x: 4, y: 2 },
           })
-          .setOrigin(0.5, 0);
+          .setOrigin(0, 0.5);
         render(this);
         onReady();
       },
