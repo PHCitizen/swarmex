@@ -1,0 +1,60 @@
+export type Position = Readonly<{ x: number; y: number }>;
+export type Area = Position & Readonly<{ width: number; height: number }>;
+
+export function areaContains(area: Area, { x, y }: Position) {
+  return (
+    x >= area.x &&
+    x < area.x + area.width &&
+    y >= area.y &&
+    y < area.y + area.height
+  );
+}
+
+export const floorSize = { width: 400, height: 284 } as const;
+export const buildingBounds = { x: 16, y: 16, width: 325, height: 248 };
+
+export const frontdeskTables = {
+  BTC: { x: 95, y: 196 },
+  ETH: { x: 95, y: 222 },
+  HBAR: { x: 95, y: 248 },
+} as const;
+
+export const frontdeskBounds = ({ x, y }: Position): Area => ({
+  x: x - 11,
+  y: y - 15,
+  width: 22,
+  height: 21,
+});
+
+export const councilChairs = [
+  { x: 49, y: 79 },
+  { x: 125, y: 79 },
+  { x: 87, y: 112 },
+] as const;
+
+export const rooms = {
+  treasury: { x: 20, y: 158, width: 140, height: 102 },
+  council: { x: 20, y: 20, width: 140, height: 114 },
+} as const;
+
+export const doors = {
+  treasury: { x: 156, top: 182, bottom: 210 },
+  council: { x: 156, top: 105, bottom: 133 },
+} as const;
+
+export const constructionSites = [
+  { x: 201, y: 20, width: 135, height: 78 },
+  { x: 201, y: 147, width: 135, height: 113 },
+] as const;
+
+export const vault = { x: 24, y: 182, width: 40, height: 70 };
+export const troughs = [30, 117].map((x) => ({
+  x,
+  y: 142,
+  width: 29,
+  height: 9,
+}));
+export const councilTable = [
+  { x: 87, y: 82, radius: 25 },
+  { x: 87, y: 78, radius: 24 },
+] as const;

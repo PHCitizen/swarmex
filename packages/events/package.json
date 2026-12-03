@@ -1,0 +1,11 @@
+{
+  "name": "@swarmex/events",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/events/index.ts"
+  },
+  "dependencies": {
+    "@sinclair/typebox": "0.34.41"
+  }
+}

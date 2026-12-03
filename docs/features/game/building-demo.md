@@ -1,0 +1,27 @@
+# Building demo
+
+The first release is a frontend-only, top-down pixel game. It uses synthetic events and does not run a backend or live agents.
+
+The floor scales to fit the available viewport width and height without changing its aspect ratio or render resolution.
+
+The current demo exposes **Run Demo** above the floor once the scene is ready. The debugger described below is a planned extension.
+
+The planned development-only **Debugger** toggle button sits at the top-left and opens a floating overlay popup on the left side containing **Controls** (**Run Demo** and **Show obstacles**), schema-driven **Events** triggers, and a live **Event Log**. Production builds omit the debugger and render only the floor.
+
+## Building layout
+
+- The building has one floor.
+- The Council Room is at the top-left, with a round table and one chair per character.
+- The Treasury is at the bottom-left. Gold bars are visible in the cutaway Vault on the left. Its closed wheel-lock door separates the bullion from three Frontdesk tables arranged vertically on the right, displaying BTC, ETH, and HBAR coins.
+- Two visible but inaccessible rooms under construction occupy the middle/right of the floor, each marked by a numbered construction safety poster. A one-lane driveway runs along the right edge, and the single building entrance is at the upper-right.
+
+## Events and behavior
+
+- Characters share one incoming event feed. Each character responds to events for its backing agent; building-wide events can affect all characters.
+- Three characters start at their Treasury desks. **Run Demo** emits `council:start`. The council handler looks up the roster and sends each character a `character:move` with its assigned chair's floor coordinates. Each Character follows a route planned against the fixed floor to its assigned chair through the doors and corridor, avoiding walls, furniture, and closed-off areas. If no path exists, the character stays put. Characters do not block one another. The dialogue script delays the first lines by six seconds; it does not wait for an arrival signal.
+- In the debugger, **Character Move** lets you select a Character, enter whole-number floor coordinates, and optionally have the Character sit on arrival. Blocked or unreachable destinations leave the Character in place. The Event Log shows both manual and council-triggered moves.
+- **Show obstacles** toggles a red overlay on the floor. Red marks where a character's ground position cannot go, including room for the full width of the character sprite beside walls and furniture. The toggle is off by default and does not change movement.
+- An agent-targeted `character:speak` event carries an agent ID and text. The matching character displays the line in a speech bubble. Each character finishes its current action before starting the next; different characters can speak at the same time if their lines are sent without a delay.
+- Hovering over a Character shows only their name. Moving away hides it. Clicking a Character does not open an inspection panel or issue a game command.
+- The demo runs once per app session. After the last line, the speech bubbles clear, the Characters stay seated, and the game produces no further scripted activity. There is no replay or reset control.
+- The eventual backend will drive the characters through this same single-feed architecture over one WebSocket connection. For the demo, the feed is synthetic.

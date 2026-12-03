@@ -1,0 +1,115 @@
+import type { Events } from "@swarmex/events";
+import type { AppEvent } from "../../app-event";
+import type { Position } from "../building";
+
+type CharacterEvent = Extract<Events, { type: `character:${string}` }>;
+type FindPath = (
+  start: Position,
+  destination: Position,
+) => readonly Position[] | null;
+const walkingSpeed = 95;
+const speechDurationMs = 2_400;
+
+export const characterNames = ["Mira", "Orin", "Sable"] as const;
+export type CharacterName = (typeof characterNames)[number];
+
+type CharacterState = Readonly<{
+  name: CharacterName;
+  position: Position;
+  activity: "idle" | "walking" | "seated";
+  speech: string | null;
+}>;
+
+export class Character {
+  #state: CharacterState;
+  readonly #queue: CharacterEvent[] = [];
+  #walk: { route: readonly Position[]; waypoint: number } | null = null;
+  #speechRemainingMs = 0;
+
+  constructor(
+    name: CharacterName,
+    private readonly agentId: string,
+    position: Position,
+    private readonly findPath: FindPath,
+  ) {
+    this.#state = { name, position, activity: "idle", speech: null };
+  }
+
+  get state(): CharacterState {
+    return this.#state;
+  }
+
+  connect(events: Pick<AppEvent, "addEventListener">): () => void {
+    const enqueue = (event: CharacterEvent) => {
+      if (event.agentId === this.agentId) this.#queue.push(event);
+    };
+    const stopMoving = events.addEventListener("character:move", enqueue);
+    const stopSpeaking = events.addEventListener("character:speak", enqueue);
+    return () => {
+      stopMoving();
+      stopSpeaking();
+    };
+  }
+
+  advance(elapsedMs: number): void {
+    const action = this.#queue[0];
+    if (!action) return;
+    if (action.type === "character:speak") {
+      this.#advanceSpeech(action.text, elapsedMs);
+      return;
+    }
+    const move = action;
+    let { position } = this.#state;
+    if (!this.#walk) {
+      const route = this.findPath(position, move);
+      if (!route) {
+        this.#queue.shift();
+        return;
+      }
+      this.#walk = { route, waypoint: 0 };
+    }
+
+    const walk = this.#walk;
+    let remaining = (elapsedMs * walkingSpeed) / 1_000;
+    while (remaining > 0 && walk.waypoint < walk.route.length) {
+      const next = walk.route[walk.waypoint];
+      const dx = next.x - position.x;
+      const dy = next.y - position.y;
+      const distance = Math.hypot(dx, dy);
+      if (remaining < distance) {
+        position = {
+          x: position.x + (dx * remaining) / distance,
+          y: position.y + (dy * remaining) / distance,
+        };
+        break;
+      }
+      position = next;
+      remaining -= distance;
+      walk.waypoint++;
+    }
+
+    const arrived = walk.waypoint === walk.route.length;
+    this.#state = {
+      ...this.#state,
+      position,
+      activity: arrived ? (move.sitOnArrival ? "seated" : "idle") : "walking",
+    };
+    if (arrived) {
+      this.#walk = null;
+      this.#queue.shift();
+    }
+  }
+
+  #advanceSpeech(text: string, elapsedMs: number): void {
+    if (this.#state.speech === null) {
+      // Start the display timer when the line first becomes visible.
+      this.#state = { ...this.#state, speech: text };
+      this.#speechRemainingMs = speechDurationMs;
+      return;
+    }
+    this.#speechRemainingMs -= elapsedMs;
+    if (this.#speechRemainingMs > 0) return;
+    this.#state = { ...this.#state, speech: null };
+    this.#queue.shift();
+  }
+}

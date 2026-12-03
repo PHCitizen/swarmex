@@ -1,0 +1,110 @@
+import type Phaser from "phaser";
+import type { Area, Position } from "../building";
+import type { CharacterName } from "./character";
+
+// Original pixel stencils drafted in Antigravity, with one palette per Character.
+const portraits = {
+  Mira: {
+    rows: [
+      "....HHHH....",
+      "..HHHHHHHH..",
+      "..HHHHHHHH..",
+      "..HHHSSSHH..",
+      "..HSDSSDSH..",
+      "..HHSSSSHH..",
+      "...SSSSSS...",
+      "..DDAAAADD..",
+      ".SDCCACCCDS.",
+      ".SDCCCACCDS.",
+      "..DCCCCACD..",
+      "..DDCCCCDD..",
+      "...DD..DD...",
+    ],
+    colors: { H: 0x5a3825, S: 0xf2c29b, C: 0x5985ad, D: 0x1f242d, A: 0xf7ad42 },
+  },
+  Orin: {
+    rows: [
+      "...HHHHHH...",
+      "..HHHHHHHH..",
+      "..HHSHHSHH..",
+      "..HSSSSSSH..",
+      "..HSDSSDSH..",
+      "..HSSSSSSH..",
+      "...SSSSSS...",
+      "..CCDAADCC..",
+      ".SDCDAADCDS.",
+      ".SDCCDDCADS.",
+      "..DCCDDCCD..",
+      "..DDCCCCDD..",
+      "...DD..DD...",
+    ],
+    colors: { H: 0x2e2a3b, S: 0xd99b72, C: 0xa85364, D: 0x1b1924, A: 0xe6d39a },
+  },
+  Sable: {
+    rows: [
+      "....CCCC....",
+      "..CCCAACCC..",
+      "..CCCCCCCC..",
+      "..CHHHHHHC..",
+      "..CSDSSDSC..",
+      "..CDSSSSDC..",
+      "...DDDDDD...",
+      "..CCACCACC..",
+      ".SDCACCACDS.",
+      ".SDCCAACCDS.",
+      "..DCCAACCD..",
+      "..DDCCCCDD..",
+      "...DD..DD...",
+    ],
+    colors: { H: 0xc97a3d, S: 0xad7654, C: 0x3a8060, D: 0x18241e, A: 0x6be0a4 },
+  },
+} as const;
+
+const pixelSize = 2;
+
+// Positions are ground anchors; the sprite extends above them.
+export function characterSpriteBounds(
+  position: Position,
+  name: CharacterName,
+): Area {
+  const { rows } = portraits[name];
+  const width = rows[0].length * pixelSize;
+  return {
+    x: Math.round(position.x) - width / 2,
+    y: Math.round(position.y) - 18,
+    width,
+    height: rows.length * pixelSize,
+  };
+}
+
+export function drawCharacter(
+  graphics: Phaser.GameObjects.Graphics,
+  position: Position,
+  name: CharacterName,
+  stride: -1 | 0 | 1,
+) {
+  const { rows, colors } = portraits[name];
+  const { x: left, y: top } = characterSpriteBounds(position, name);
+  graphics
+    .fillStyle(0x1e161a, 0.35)
+    .fillEllipse(position.x, position.y + 7, 22, 8);
+  rows.forEach((row, rowIndex) => {
+    for (let column = 0; column < row.length; column++) {
+      const color = colors[row[column] as keyof typeof colors];
+      if (color === undefined) continue;
+      const footLift =
+        rowIndex === rows.length - 1 &&
+        (column < row.length / 2 ? stride > 0 : stride < 0)
+          ? 1
+          : 0;
+      graphics
+        .fillStyle(color)
+        .fillRect(
+          left + column * pixelSize,
+          top + rowIndex * pixelSize - footLift,
+          pixelSize,
+          pixelSize,
+        );
+    }
+  });
+}
