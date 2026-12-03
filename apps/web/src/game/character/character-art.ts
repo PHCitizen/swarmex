@@ -67,20 +67,26 @@ export function drawCharacter(
   graphics: Phaser.GameObjects.Graphics,
   { x, y }: Position,
   name: CharacterName,
+  stride: -1 | 0 | 1,
 ) {
   const { rows, colors } = portraits[name];
-  const left = x - (rows[0].length * pixelSize) / 2;
-  const top = y - 18;
+  const left = Math.round(x) - (rows[0].length * pixelSize) / 2;
+  const top = Math.round(y) - 18;
   graphics.fillStyle(0x1e161a, 0.35).fillEllipse(x, y + 7, 22, 8);
   rows.forEach((row, rowIndex) => {
     for (let column = 0; column < row.length; column++) {
       const color = colors[row[column] as keyof typeof colors];
       if (color === undefined) continue;
+      const footLift =
+        rowIndex === rows.length - 1 &&
+        (column < row.length / 2 ? stride > 0 : stride < 0)
+          ? 1
+          : 0;
       graphics
         .fillStyle(color)
         .fillRect(
           left + column * pixelSize,
-          top + rowIndex * pixelSize,
+          top + rowIndex * pixelSize - footLift,
           pixelSize,
           pixelSize,
         );

@@ -7,6 +7,7 @@ import {
   councilTable,
   doors,
   floorSize,
+  frontdeskBounds,
   frontdeskTables,
   rooms,
   troughs,
@@ -147,7 +148,8 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
     const coinColors = { BTC: 0xffbf50, ETH: 0xa8adff, HBAR: 0x79dec8 };
     for (const ticker of ["BTC", "ETH", "HBAR"] as const) {
       const { x, y } = frontdeskTables[ticker];
-      rect(x - 11, y - 15, 22, 21, ink);
+      const desk = frontdeskBounds(frontdeskTables[ticker]);
+      rect(desk.x, desk.y, desk.width, desk.height, ink);
       rect(x - 10, y - 14, 20, 15, steel);
       rect(x - 9, y - 14, 18, 1, lip);
       rect(x - 8, y - 12, 16, 6, ink);

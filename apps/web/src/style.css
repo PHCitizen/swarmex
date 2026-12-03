@@ -11,12 +11,21 @@ body {
 
 main {
   --screen-gutter: clamp(8px, 2vw, 24px);
+  --controls-height: 2rem;
   box-sizing: border-box;
   display: flex;
+  flex-direction: column;
+  gap: var(--screen-gutter);
   align-items: center;
   justify-content: center;
   min-height: 100dvh;
   padding: var(--screen-gutter);
+}
+
+main > button {
+  height: var(--controls-height);
+  padding-inline: 1rem;
+  font: inherit;
 }
 
 .floor {
@@ -27,6 +36,6 @@ main {
 .floor canvas {
   display: block;
   max-width: 100%;
-  max-height: calc(100dvh - 2 * var(--screen-gutter));
+  max-height: calc(100dvh - 3 * var(--screen-gutter) - var(--controls-height));
   image-rendering: pixelated;
 }

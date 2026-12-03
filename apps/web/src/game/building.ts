@@ -10,6 +10,13 @@ export const frontdeskTables = {
   HBAR: { x: 95, y: 248 },
 } as const;
 
+export const frontdeskBounds = ({ x, y }: Position): Area => ({
+  x: x - 11,
+  y: y - 15,
+  width: 22,
+  height: 21,
+});
+
 export const councilChairs = [
   { x: 49, y: 79 },
   { x: 125, y: 79 },
