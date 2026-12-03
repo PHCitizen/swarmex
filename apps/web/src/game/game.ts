@@ -1,6 +1,6 @@
 import type { AppEvent } from "../app-event";
-import { councilChairs, frontdeskTables, type Position } from "./building";
-import { findFloorPath } from "./building-navigation";
+import { councilChairs, frontdeskTables } from "./building";
+import { planFloorTrip } from "./building-navigation";
 import {
   Character,
   type CharacterName,
@@ -18,15 +18,13 @@ const roster = characterNames.map((name, index) => {
   const desk = frontdeskTables[assignedDesks[name]];
   const start = { x: desk.x + 24, y: desk.y };
   const chair = councilChairs[index];
-  // Plan the fixed council routes before the demo starts.
-  const councilRoute = findFloorPath(start, chair);
-  const samePosition = (a: Position, b: Position) => a.x === b.x && a.y === b.y;
-  const findPath: typeof findFloorPath = (from, to) =>
-    samePosition(from, start) && samePosition(to, chair)
-      ? councilRoute
-      : findFloorPath(from, to);
-
-  return { name, agentId: name.toLowerCase(), start, chair, findPath };
+  return {
+    name,
+    agentId: name.toLowerCase(),
+    start,
+    chair,
+    findPath: planFloorTrip(start, chair),
+  };
 });
 
 export class Game {
@@ -35,7 +33,9 @@ export class Game {
       new Character(name, agentId, start, findPath),
   );
 
-  connect(events: AppEvent): () => void {
+  connect(
+    events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
+  ): () => void {
     const disconnectCharacters = this.characters.map((character) =>
       character.connect(events),
     );

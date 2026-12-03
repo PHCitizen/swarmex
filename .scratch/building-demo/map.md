@@ -9,3 +9,4 @@
 ## Decisions-so-far
 
 - [01 resolved](issues/01-open-building-at-frontdesk.md#answer): The frontend-only floor opens with three idle Characters at the Frontdesk; browser verification lives in `apps/web`.
+- [02 resolved](issues/02-gather-for-council.md#answer): One shared feed delivers the council cue; each Character walks to its assigned chair.

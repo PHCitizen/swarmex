@@ -1,9 +1,12 @@
 import type { Events } from "@swarmex/events";
 import type { AppEvent } from "../../app-event";
 import type { Position } from "../building";
-import type { findFloorPath } from "../building-navigation";
 
 type Move = Extract<Events, { type: "character:move" }>;
+type FindPath = (
+  start: Position,
+  destination: Position,
+) => readonly Position[] | null;
 const walkingSpeed = 95;
 
 export const characterNames = ["Mira", "Orin", "Sable"] as const;
@@ -24,7 +27,7 @@ export class Character {
     name: CharacterName,
     private readonly agentId: string,
     position: Position,
-    private readonly findPath: typeof findFloorPath,
+    private readonly findPath: FindPath,
   ) {
     this.#state = { name, position, activity: "idle" };
   }

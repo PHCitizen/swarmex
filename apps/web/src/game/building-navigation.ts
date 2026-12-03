@@ -20,12 +20,12 @@ const wall = 4;
 const insetX = wall + clearance.x;
 const insetY = wall + clearance.y;
 
-function pad(area: Area, x: number, y: number): Area {
+function pad(area: Area, marginX: number, marginY: number): Area {
   return {
-    x: area.x - x,
-    y: area.y - y,
-    width: area.width + 2 * x,
-    height: area.height + 2 * y,
+    x: area.x - marginX,
+    y: area.y - marginY,
+    width: area.width + 2 * marginX,
+    height: area.height + 2 * marginY,
   };
 }
 
@@ -60,7 +60,7 @@ const obstacles = [
   ...troughs,
 ].map((area) => pad(area, clearance.x, clearance.y));
 
-export const findFloorPath = createNavigation(floorSize, (position) => {
+const findFloorPath = createNavigation(floorSize, (position) => {
   if (!contains(publicFloor, position)) return false;
   for (const { outer, interior, doorway } of roomLayouts) {
     if (
@@ -79,3 +79,17 @@ export const findFloorPath = createNavigation(floorSize, (position) => {
     })
   );
 });
+
+// Plan a fixed trip once, but still route from a Character's actual position
+// when another action takes it somewhere else.
+export function planFloorTrip(
+  start: Position,
+  destination: Position,
+): typeof findFloorPath {
+  const route = findFloorPath(start, destination);
+  const samePosition = (a: Position, b: Position) => a.x === b.x && a.y === b.y;
+  return (from, to) =>
+    samePosition(from, start) && samePosition(to, destination)
+      ? route
+      : findFloorPath(from, to);
+}

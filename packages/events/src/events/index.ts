@@ -1,14 +1,16 @@
 import * as t from "@sinclair/typebox";
 
-const councilStart = t.Object({ type: t.Literal("council:start") });
+import {
+  type Events as CharacterEvents,
+  eventValidation as characterValidation,
+} from "./character-actions";
+import {
+  type Events as CouncilEvents,
+  eventValidation as councilValidation,
+} from "./council";
 
-const characterMove = t.Object({
-  type: t.Literal("character:move"),
-  agentId: t.String(),
-  x: t.Integer(),
-  y: t.Integer(),
-  sitOnArrival: t.Optional(t.Boolean()),
-});
-
-export const eventValidation = t.Union([councilStart, characterMove]);
-export type Events = t.Static<typeof eventValidation>;
+export const eventValidation = t.Union([
+  councilValidation,
+  characterValidation,
+]);
+export type Events = CouncilEvents | CharacterEvents;
