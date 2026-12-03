@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { areaContains, floorSize } from "./building";
+import { blockedFloorAreas } from "./building-navigation";
 import {
   characterSpriteBounds,
   drawCharacter,
@@ -14,14 +15,28 @@ export function mountBuilding(
   parent: HTMLElement,
   game: Game,
   onReady: () => void,
+  showObstacles?: () => boolean,
 ): () => void {
   let graphics: Phaser.GameObjects.Graphics;
+  let obstacleOverlay: Phaser.GameObjects.Graphics | undefined;
   let bubbles: Phaser.GameObjects.Text[];
   let nameLabel: Phaser.GameObjects.Text;
   let elapsedMs = 0;
   const worldPointer = new Phaser.Math.Vector2();
 
   function render(scene: Phaser.Scene) {
+    const showOverlay = showObstacles?.() ?? false;
+    if (showOverlay && !obstacleOverlay) {
+      obstacleOverlay = scene.add
+        .graphics()
+        .setDepth(1)
+        .fillStyle(0xff4b62, 0.32);
+      for (const { x, y, width, height } of blockedFloorAreas()) {
+        obstacleOverlay.fillRect(x, y, width, height);
+      }
+    }
+    obstacleOverlay?.setVisible(showOverlay);
+
     const mouse = scene.input.mousePointer;
     const mouseOverCanvas = scene.input.manager.isOver;
     if (mouseOverCanvas) {
@@ -81,7 +96,7 @@ export function mountBuilding(
         this.cameras.main.setOrigin(0, 0).setZoom(renderScale);
         drawFloor(this, renderScale);
 
-        graphics = this.add.graphics();
+        graphics = this.add.graphics().setDepth(2);
         bubbles = game.characters.map(() =>
           this.add
             .text(0, 0, "", {
@@ -93,7 +108,8 @@ export function mountBuilding(
               padding: { x: 4, y: 3 },
               wordWrap: { width: 104, useAdvancedWrap: true },
             })
-            .setOrigin(0.5, 1),
+            .setOrigin(0.5, 1)
+            .setDepth(3),
         );
         nameLabel = this.add
           .text(0, 0, "", {
@@ -104,7 +120,8 @@ export function mountBuilding(
             backgroundColor: "#241b25",
             padding: { x: 4, y: 2 },
           })
-          .setOrigin(0, 0.5);
+          .setOrigin(0, 0.5)
+          .setDepth(4);
         render(this);
         onReady();
       },

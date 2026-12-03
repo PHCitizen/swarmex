@@ -1,0 +1,116 @@
+import { expect, test } from "@playwright/test";
+import { buildEvent, eventControls } from "../src/debugger/event-controls";
+import {
+  type LogEntry,
+  observeEvents,
+  prependEvent,
+} from "../src/debugger/event-log";
+import { SyntheticEventFeed } from "../src/game/event-feed";
+import { Game } from "../src/game/game";
+
+const [council, speak, move] = eventControls;
+
+test("debugger controls produce targeted events from valid inputs", () => {
+  expect(buildEvent(council, {})).toEqual({ type: "council:start" });
+  expect(buildEvent(speak, { agentId: "orin", text: "Ledger next." })).toEqual({
+    type: "character:speak",
+    agentId: "orin",
+    text: "Ledger next.",
+  });
+  expect(buildEvent(speak, { agentId: "orin", text: "  " })).toBeNull();
+  expect(buildEvent(speak, { agentId: "missing", text: "Hello" })).toBeNull();
+
+  const draft = { agentId: "sable", x: "49", y: "79", sitOnArrival: "true" };
+  expect(buildEvent(move, draft)).toEqual({
+    type: "character:move",
+    agentId: "sable",
+    x: 49,
+    y: 79,
+    sitOnArrival: true,
+  });
+  for (const x of ["", "-1", "49.5", "400"]) {
+    expect(buildEvent(move, { ...draft, x })).toBeNull();
+  }
+  expect(buildEvent(move, { ...draft, y: "284" })).toBeNull();
+});
+
+test("the log records delivered manual events and the council's follow-up moves", () => {
+  const feed = new SyntheticEventFeed();
+  let log: readonly LogEntry[] = [];
+  const stop = observeEvents(feed, (entry) => {
+    log = prependEvent(log, entry);
+  });
+  const disconnect = new Game().connect(feed);
+
+  try {
+    expect(feed.dispatchEvent({ type: "council:start" })).toBe(false);
+    expect(log).toEqual([]);
+
+    feed.start();
+    const manual = {
+      type: "character:move",
+      agentId: "mira",
+      x: 300,
+      y: 110,
+    } as const;
+    feed.dispatchEvent(manual);
+    feed.dispatchEvent({ type: "council:start" });
+
+    expect(log.map(({ event }) => event)).toEqual([
+      {
+        type: "character:move",
+        agentId: "sable",
+        x: 87,
+        y: 112,
+        sitOnArrival: true,
+      },
+      {
+        type: "character:move",
+        agentId: "orin",
+        x: 125,
+        y: 79,
+        sitOnArrival: true,
+      },
+      {
+        type: "character:move",
+        agentId: "mira",
+        x: 49,
+        y: 79,
+        sitOnArrival: true,
+      },
+      { type: "council:start" },
+      manual,
+    ]);
+    expect(log.every(({ at }) => Number.isFinite(at.getTime()))).toBe(true);
+
+    stop();
+    feed.dispatchEvent(manual);
+    expect(log).toHaveLength(5);
+  } finally {
+    stop();
+    disconnect();
+    feed.stop();
+  }
+});
+
+test("the log keeps only the latest 50 events", () => {
+  const feed = new SyntheticEventFeed();
+  let log: readonly LogEntry[] = [];
+  const stop = observeEvents(feed, (entry) => {
+    log = prependEvent(log, entry);
+  });
+
+  feed.start();
+  for (let index = 1; index <= 51; index++) {
+    feed.dispatchEvent({
+      type: "character:speak",
+      agentId: "mira",
+      text: String(index),
+    });
+  }
+  stop();
+
+  expect(log).toHaveLength(50);
+  expect(log[0].event).toMatchObject({ text: "51" });
+  expect(log[49].event).toMatchObject({ text: "2" });
+});

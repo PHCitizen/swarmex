@@ -52,25 +52,26 @@ const obstacles = [
   ...troughs,
 ].map((area) => pad(area, clearance.x, clearance.y));
 
-const findFloorPath = createNavigation(floorSize, (position) => {
-  if (!areaContains(publicFloor, position)) return false;
-  for (const { outer, interior, doorway } of roomLayouts) {
-    if (
-      areaContains(outer, position) &&
-      !areaContains(interior, position) &&
-      !areaContains(doorway, position)
-    )
-      return false;
-  }
-  return (
-    !obstacles.some((area) => areaContains(area, position)) &&
-    !councilTable.some(({ x, y, radius }) => {
-      const dx = Math.max(0, Math.abs(position.x - x) - clearance.x);
-      const dy = Math.max(0, Math.abs(position.y - y) - clearance.y);
-      return Math.hypot(dx, dy) <= radius;
-    })
-  );
-});
+export const { findPath: findFloorPath, blockedAreas: blockedFloorAreas } =
+  createNavigation(floorSize, (position) => {
+    if (!areaContains(publicFloor, position)) return false;
+    for (const { outer, interior, doorway } of roomLayouts) {
+      if (
+        areaContains(outer, position) &&
+        !areaContains(interior, position) &&
+        !areaContains(doorway, position)
+      )
+        return false;
+    }
+    return (
+      !obstacles.some((area) => areaContains(area, position)) &&
+      !councilTable.some(({ x, y, radius }) => {
+        const dx = Math.max(0, Math.abs(position.x - x) - clearance.x);
+        const dy = Math.max(0, Math.abs(position.y - y) - clearance.y);
+        return Math.hypot(dx, dy) <= radius;
+      })
+    );
+  });
 
 // Plan a fixed trip once, but still route from a Character's actual position
 // when another action takes it somewhere else.

@@ -4,9 +4,7 @@ The first release is a frontend-only, top-down pixel game. It uses synthetic eve
 
 The floor scales to fit the available viewport width and height without changing its aspect ratio or render resolution.
 
-The current demo exposes **Run Demo** above the floor once the scene is ready. The debugger described below is a planned extension.
-
-The planned development-only **Debugger** toggle button sits at the top-left and opens a floating overlay popup on the left side containing **Controls** (**Run Demo** and **Show obstacles**), schema-driven **Events** triggers, and a live **Event Log**. Production builds omit the debugger and render only the floor.
+In development, the **Debugger** button at the top-left opens a floating panel over the floor. It contains **Controls** (**Run Demo** and **Show obstacles**), **Events** triggers, and a live **Event Log**. Production builds omit the debugger and render only the floor.
 
 ## Building layout
 
@@ -19,7 +17,7 @@ The planned development-only **Debugger** toggle button sits at the top-left and
 
 - Characters share one incoming event feed. Each character responds to events for its backing agent; building-wide events can affect all characters.
 - Three characters start at their Treasury desks. **Run Demo** emits `council:start`. The council handler looks up the roster and sends each character a `character:move` with its assigned chair's floor coordinates. Each Character follows a route planned against the fixed floor to its assigned chair through the doors and corridor, avoiding walls, furniture, and closed-off areas. If no path exists, the character stays put. Characters do not block one another. The dialogue script delays the first lines by six seconds; it does not wait for an arrival signal.
-- In the debugger, **Character Move** lets you select a Character, enter whole-number floor coordinates, and optionally have the Character sit on arrival. Blocked or unreachable destinations leave the Character in place. The Event Log shows both manual and council-triggered moves.
+- In the debugger, **Council Start** sends Characters to their chairs without starting the scripted dialogue. **Character Speak** sends a line to the selected Character. **Character Move** lets you select a Character, enter whole-number floor coordinates, and optionally have the Character sit on arrival. Blocked or unreachable destinations leave the Character in place. The Event Log shows the latest 50 events, newest first, including manual, scripted, and council-triggered moves. Clearing the log does not change the game.
 - **Show obstacles** toggles a red overlay on the floor. Red marks where a character's ground position cannot go, including room for the full width of the character sprite beside walls and furniture. The toggle is off by default and does not change movement.
 - An agent-targeted `character:speak` event carries an agent ID and text. The matching character displays the line in a speech bubble. Each character finishes its current action before starting the next; different characters can speak at the same time if their lines are sent without a delay.
 - Hovering over a Character shows only their name. Moving away hides it. Clicking a Character does not open an inspection panel or issue a game command.

@@ -1,0 +1,80 @@
+.event-debugger {
+  position: fixed;
+  z-index: 1;
+  inset: var(--screen-gutter) auto auto var(--screen-gutter);
+  font-size: 0.875rem;
+}
+
+.event-debugger button,
+.event-debugger input,
+.event-debugger select {
+  font: inherit;
+}
+
+.event-debugger button,
+.event-debugger input:not([type="checkbox"]),
+.event-debugger select {
+  padding: 0.3rem 0.5rem;
+}
+
+.event-debugger aside {
+  box-sizing: border-box;
+  position: absolute;
+  top: 2.5rem;
+  width: min(22rem, calc(100vw - 2 * var(--screen-gutter)));
+  max-height: calc(100dvh - 2.5rem - 2 * var(--screen-gutter));
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid #5c7484;
+  border-radius: 0.5rem;
+  background: #172530;
+  box-shadow: 0 0.5rem 1.5rem #0008;
+}
+
+.event-debugger header,
+.debugger-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.event-debugger h2,
+.event-debugger h3,
+.event-debugger p {
+  margin: 0;
+}
+
+.event-debugger section {
+  display: grid;
+  gap: 0.5rem;
+  border-top: 1px solid #3c525f;
+  margin-top: 0.75rem;
+  padding-top: 0.75rem;
+}
+
+.event-debugger form,
+.debugger-field {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.event-debugger ol {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.event-debugger li {
+  padding: 0.4rem 0.5rem;
+  background: #243643;
+  border-radius: 0.25rem;
+  overflow-wrap: anywhere;
+}
+
+.debugger-payload {
+  display: block;
+}
