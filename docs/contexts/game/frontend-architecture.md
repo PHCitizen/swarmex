@@ -1,0 +1,34 @@
+# Frontend architecture
+
+The frontend lives in `apps/web`, the first app in a pnpm workspace. Pin Node.js and pnpm for tooling and use strict TypeScript. Vite builds the app, React hosts the game and surrounding UI, and Phaser renders the world. Use TypeScript 7 for type checking and Biome for formatting and linting. The frontend does not use Effect. Do not create backend or shared packages before they have a consumer.
+
+## Ownership and data flow
+
+```text
+Application parent creates and owns one AppEvent instance
+  SyntheticEventFeed extends AppEvent for the demo
+                     ↓ dispatches on the same instance
+            game listeners and plugins
+```
+
+The application parent injects one event bus. The demo uses `SyntheticEventFeed`, a subclass of `AppEvent` that validates incoming events once before dispatch. Game listeners and plugins only use the `AppEvent` interface. A future WebSocket wrapper will use the same event contract. At startup, `Game` connects its Characters and registers a council seating plugin. The plugin listens for `council:start`, looks up the roster and assigned chairs, and dispatches one `character:move` per roster entry with the chair's floor coordinates and `sitOnArrival: true`. Each Character queues only actions addressed to its backing Agent and owns pathfinding to the requested position. Characters do not know their council seat assignments.
+
+`SyntheticEventFeed` starts inactive. The game host starts it only after the Phaser scene is ready and game consumers have subscribed. On teardown, the host stops it before removing the Character and plugin listeners and destroying the game. While inactive, the synthetic feed rejects every dispatch without queueing it, including direct dispatches from plugins. The base `AppEvent` has no readiness gate. The spectator's Run Demo action is separate: it begins the scripted scenario, not bus delivery.
+
+## State ownership
+
+The game module owns shared game state. Each character is its own module and owns its individual state and FIFO event queue. It processes one matching event at a time, keeping it at the head of the queue until its action completes (arrival at the requested position or expiry of the speech bubble). Different characters process their queues independently. Keep these modules in plain TypeScript. React hosts the game and spectator controls; Phaser renders and animates the world. Neither the React UI nor the Phaser scene is the source of truth for game or character behavior.
+
+For event contracts and cross-module reactions, follow [Event conventions](../../../.agents/skills/event-conventions/SKILL.md). `@agentic-market/events` exports the shared `Events` type and TypeBox `eventValidation` schema from `packages/events/src/events/index.ts`. The package owns contracts only; the frontend owns the feed and handlers. The demo runner and debugger use the same `AppEvent` API as game consumers. The debugger logs event types exposed by its controls, including `character:move` events dispatched by the council handler. Keep the synthetic scenario in a dedicated file exporting a typed array of game events and demo-only `sleep` entries, with one entry per line and a Biome formatter ignore scoped to the array. The demo runner consumes `sleep` entries as delays before sending subsequent events; it never publishes them to the feed. It does not wait for game state or action completion.
+
+Keep transport details private to the feed implementation. The synthetic source and future WebSocket wrapper use the same consumer interface so switching sources does not change how the game receives events. See [Building demo](../../features/game/building-demo.md) for player-visible behavior.
+
+## Rendering
+
+Keep floor art and hit testing in logical floor coordinates. Phaser renders into a higher-resolution canvas and rasterizes text at the same scale, so enlarging the page does not just stretch a low-resolution frame. Keep sprite pixels aligned to the logical grid, and convert canvas pointer coordinates back to floor coordinates before hit testing.
+
+## Verification
+
+Default to plain TypeScript unit tests for functions and event-driven behavior. Send events through the injected feed and assert observable outcomes, such as which Character acts, when an action starts or completes, and what happens after teardown. Keep these tests independent of Phaser and the browser.
+
+Verify the UI only when the behavior needs a browser to observe, such as hover or visual placement. Ask a reviewer agent to run the demo, send the relevant event through the debug controls if available (otherwise use the existing UI), and return what it observed with a screenshot when helpful. Use screenshots as evidence, not as exact-pixel assertions. Add an automated browser test only when the regression warrants it and cannot be covered at the TypeScript or event seam.

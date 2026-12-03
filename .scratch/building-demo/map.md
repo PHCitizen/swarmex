@@ -1,0 +1,7 @@
+# Building Demo
+
+- [Spec](spec.md)
+- [01 — Open the building and see the Characters at the Frontdesk](issues/01-open-building-at-frontdesk.md)
+- [02 — Gather for council](issues/02-gather-for-council.md)
+- [03 — Script the council conversation](issues/03-script-council-conversation.md)
+- [04 — Reveal a Character’s name on hover](issues/04-hover-character-name.md)
