@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import type { Position } from "../building";
+import type { Area, Position } from "../building";
 import type { CharacterName } from "./character";
 
 // Original pixel stencils drafted in Antigravity, with one palette per Character.
@@ -62,17 +62,32 @@ const portraits = {
 
 const pixelSize = 2;
 
-// Position marks the Character's ground anchor next to the table.
+// Positions are ground anchors; the sprite extends above them.
+export function characterSpriteBounds(
+  position: Position,
+  name: CharacterName,
+): Area {
+  const { rows } = portraits[name];
+  const width = rows[0].length * pixelSize;
+  return {
+    x: Math.round(position.x) - width / 2,
+    y: Math.round(position.y) - 18,
+    width,
+    height: rows.length * pixelSize,
+  };
+}
+
 export function drawCharacter(
   graphics: Phaser.GameObjects.Graphics,
-  { x, y }: Position,
+  position: Position,
   name: CharacterName,
   stride: -1 | 0 | 1,
 ) {
   const { rows, colors } = portraits[name];
-  const left = Math.round(x) - (rows[0].length * pixelSize) / 2;
-  const top = Math.round(y) - 18;
-  graphics.fillStyle(0x1e161a, 0.35).fillEllipse(x, y + 7, 22, 8);
+  const { x: left, y: top } = characterSpriteBounds(position, name);
+  graphics
+    .fillStyle(0x1e161a, 0.35)
+    .fillEllipse(position.x, position.y + 7, 22, 8);
   rows.forEach((row, rowIndex) => {
     for (let column = 0; column < row.length; column++) {
       const color = colors[row[column] as keyof typeof colors];

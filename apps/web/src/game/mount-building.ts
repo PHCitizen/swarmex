@@ -1,6 +1,9 @@
 import Phaser from "phaser";
 import { floorSize } from "./building";
-import { drawCharacter } from "./character/character-art";
+import {
+  characterSpriteBounds,
+  drawCharacter,
+} from "./character/character-art";
 import { drawFloor } from "./floor-art";
 import type { Game } from "./game";
 
@@ -14,8 +17,17 @@ export function mountBuilding(
 ): () => void {
   let graphics: Phaser.GameObjects.Graphics;
   let bubbles: Phaser.GameObjects.Text[];
+  let nameLabel: Phaser.GameObjects.Text;
   let elapsedMs = 0;
-  function render() {
+  const worldPointer = new Phaser.Math.Vector2();
+
+  function render(scene: Phaser.Scene) {
+    const mouse = scene.input.mousePointer;
+    const mouseOverFloor = scene.input.manager.isOver;
+    if (mouseOverFloor) {
+      scene.cameras.main.getWorldPoint(mouse.x, mouse.y, worldPointer);
+    }
+    nameLabel.setVisible(false);
     const stride = Math.floor(elapsedMs / 110) % 2 === 0 ? 1 : -1;
     graphics.clear();
     game.characters.forEach(({ state }, index) => {
@@ -25,6 +37,24 @@ export function mountBuilding(
         state.name,
         state.activity === "walking" ? stride : 0,
       );
+      if (mouseOverFloor) {
+        const { x, y, width, height } = characterSpriteBounds(
+          state.position,
+          state.name,
+        );
+        if (
+          worldPointer.x >= x &&
+          worldPointer.x < x + width &&
+          worldPointer.y >= y &&
+          worldPointer.y < y + height
+        ) {
+          nameLabel
+            .setText(state.name)
+            .setPosition(x + width / 2, y + height + 2)
+            .setVisible(true);
+        }
+      }
+
       const bubble = bubbles[index];
       bubble.setVisible(state.speech !== null);
       if (state.speech === null) return;
@@ -69,13 +99,23 @@ export function mountBuilding(
             })
             .setOrigin(0.5, 1),
         );
-        render();
+        nameLabel = this.add
+          .text(0, 0, "", {
+            fontFamily: "monospace",
+            fontSize: "10px",
+            resolution: renderScale,
+            color: "#fff2cf",
+            backgroundColor: "#241b25",
+            padding: { x: 4, y: 2 },
+          })
+          .setOrigin(0.5, 0);
+        render(this);
         onReady();
       },
-      update(_time: number, delta: number) {
+      update(this: Phaser.Scene, _time: number, delta: number) {
         elapsedMs += delta;
         game.advance(delta);
-        render();
+        render(this);
       },
     },
   });
