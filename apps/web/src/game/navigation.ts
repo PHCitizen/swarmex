@@ -1,4 +1,4 @@
-import type { Position } from "./building";
+import type { Area, Position } from "./building";
 
 export function createNavigation(
   { width, height }: { width: number; height: number },
@@ -23,7 +23,7 @@ export function createNavigation(
       : -1;
   }
 
-  return function findPath(
+  function findPath(
     start: Position,
     destination: Position,
   ): readonly Position[] | null {
@@ -61,5 +61,22 @@ export function createNavigation(
       direction = step;
     }
     return route.reverse();
-  };
+  }
+
+  function* blockedAreas(): Iterable<Area> {
+    for (let y = 0; y < height; y++) {
+      let x = 0;
+      while (x < width) {
+        if (walkable[y * width + x]) {
+          x++;
+          continue;
+        }
+        const start = x++;
+        while (x < width && !walkable[y * width + x]) x++;
+        yield { x: start, y, width: x - start, height: 1 };
+      }
+    }
+  }
+
+  return { findPath, blockedAreas };
 }

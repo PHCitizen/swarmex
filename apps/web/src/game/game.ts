@@ -27,6 +27,11 @@ const roster = characterNames.map((name, index) => {
   };
 });
 
+export const characterRoster: readonly {
+  name: CharacterName;
+  agentId: string;
+}[] = roster;
+
 export class Game {
   readonly characters: readonly Character[] = roster.map(
     ({ name, agentId, start, findPath }) =>
