@@ -1,0 +1,20 @@
+{
+  "name": "swarmex",
+  "private": true,
+  "packageManager": "pnpm@12.18.0",
+  "engines": {
+    "node": "24.22.3"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @swarmex/web dev",
+    "build": "pnpm --filter @swarmex/web build",
+    "check": "biome check .",
+    "format": "biome format --write .",
+    "typecheck": "pnpm --filter @swarmex/web typecheck",
+    "test": "pnpm --filter @swarmex/web test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.3.10",
+    "typescript": "7.0.2"
+  }
+}

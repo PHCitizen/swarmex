@@ -1,0 +1,32 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+  color: #f4e6c9;
+  background: #151b24;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  --screen-gutter: clamp(8px, 2vw, 24px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  padding: var(--screen-gutter);
+}
+
+.floor {
+  min-width: 0;
+  background: #203031;
+}
+
+.floor canvas {
+  display: block;
+  max-width: 100%;
+  max-height: calc(100dvh - 2 * var(--screen-gutter));
+  image-rendering: pixelated;
+}
