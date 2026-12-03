@@ -8,5 +8,11 @@ const move = t.Object({
   sitOnArrival: t.Optional(t.Boolean()),
 });
 
-export const eventValidation = t.Union([move]);
+const speak = t.Object({
+  type: t.Literal("character:speak"),
+  agentId: t.String(),
+  text: t.String(),
+});
+
+export const eventValidation = t.Union([move, speak]);
 export type Events = t.Static<typeof eventValidation>;

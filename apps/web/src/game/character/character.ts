@@ -2,12 +2,13 @@ import type { Events } from "@swarmex/events";
 import type { AppEvent } from "../../app-event";
 import type { Position } from "../building";
 
-type Move = Extract<Events, { type: "character:move" }>;
+type CharacterEvent = Extract<Events, { type: `character:${string}` }>;
 type FindPath = (
   start: Position,
   destination: Position,
 ) => readonly Position[] | null;
 const walkingSpeed = 95;
+const speechDurationMs = 2_400;
 
 export const characterNames = ["Mira", "Orin", "Sable"] as const;
 export type CharacterName = (typeof characterNames)[number];
@@ -16,12 +17,14 @@ type CharacterState = Readonly<{
   name: CharacterName;
   position: Position;
   activity: "idle" | "walking" | "seated";
+  speech: string | null;
 }>;
 
 export class Character {
   #state: CharacterState;
-  readonly #queue: Move[] = [];
+  readonly #queue: CharacterEvent[] = [];
   #walk: { route: readonly Position[]; waypoint: number } | null = null;
+  #speechRemainingMs = 0;
 
   constructor(
     name: CharacterName,
@@ -29,7 +32,7 @@ export class Character {
     position: Position,
     private readonly findPath: FindPath,
   ) {
-    this.#state = { name, position, activity: "idle" };
+    this.#state = { name, position, activity: "idle", speech: null };
   }
 
   get state(): CharacterState {
@@ -37,14 +40,33 @@ export class Character {
   }
 
   connect(events: Pick<AppEvent, "addEventListener">): () => void {
-    return events.addEventListener("character:move", (move) => {
-      if (move.agentId === this.agentId) this.#queue.push(move);
-    });
+    const enqueue = (event: CharacterEvent) => {
+      if (event.agentId === this.agentId) this.#queue.push(event);
+    };
+    const stopMoving = events.addEventListener("character:move", enqueue);
+    const stopSpeaking = events.addEventListener("character:speak", enqueue);
+    return () => {
+      stopMoving();
+      stopSpeaking();
+    };
   }
 
   advance(elapsedMs: number): void {
-    const move = this.#queue[0];
-    if (!move) return;
+    const action = this.#queue[0];
+    if (!action) return;
+    if (action.type === "character:speak") {
+      if (this.#state.speech === null) {
+        this.#state = { ...this.#state, speech: action.text };
+        this.#speechRemainingMs = speechDurationMs;
+        return;
+      }
+      this.#speechRemainingMs -= elapsedMs;
+      if (this.#speechRemainingMs > 0) return;
+      this.#state = { ...this.#state, speech: null };
+      this.#queue.shift();
+      return;
+    }
+    const move = action;
     let { position } = this.#state;
     if (!this.#walk) {
       const route = this.findPath(position, move);

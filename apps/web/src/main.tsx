@@ -7,7 +7,7 @@ import "./style.css";
 
 function App() {
   const host = useRef<HTMLElement>(null);
-  const [readyFeed, setReadyFeed] = useState<SyntheticEventFeed | null>(null);
+  const [runDemo, setRunDemo] = useState<(() => boolean) | null>(null);
 
   useEffect(() => {
     const parent = host.current;
@@ -16,7 +16,7 @@ function App() {
     return mountDemo(
       feed,
       (game, onReady) => mountBuilding(parent, game, onReady),
-      () => setReadyFeed(feed),
+      (run) => setRunDemo(() => run),
     );
   }, []);
 
@@ -24,11 +24,9 @@ function App() {
     <main>
       <button
         type="button"
-        disabled={!readyFeed}
+        disabled={!runDemo}
         onClick={() => {
-          if (readyFeed?.dispatchEvent({ type: "council:start" })) {
-            setReadyFeed(null);
-          }
+          if (runDemo?.()) setRunDemo(null);
         }}
       >
         Run Demo

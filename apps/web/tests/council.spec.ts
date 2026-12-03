@@ -8,7 +8,7 @@ const cue = { type: "council:start" } as const;
 
 function mountSession(
   feed: SyntheticEventFeed,
-  onReady: () => void = () => {},
+  onReady: (runDemo: () => boolean) => void = () => {},
 ) {
   let sceneReady!: () => void;
   let game!: Game;
@@ -43,9 +43,24 @@ test("all three Characters receive the first council cue sent when the scene bec
   ]);
   session.game.advance(6_000);
   expect(session.game.characters.map(({ state }) => state)).toEqual([
-    { name: "Mira", position: { x: 49, y: 79 }, activity: "seated" },
-    { name: "Orin", position: { x: 125, y: 79 }, activity: "seated" },
-    { name: "Sable", position: { x: 87, y: 112 }, activity: "seated" },
+    {
+      name: "Mira",
+      position: { x: 49, y: 79 },
+      activity: "seated",
+      speech: null,
+    },
+    {
+      name: "Orin",
+      position: { x: 125, y: 79 },
+      activity: "seated",
+      speech: null,
+    },
+    {
+      name: "Sable",
+      position: { x: 87, y: 112 },
+      activity: "seated",
+      speech: null,
+    },
   ]);
   session.dispose();
 });
@@ -113,6 +128,59 @@ test("a second move waits for that Character to arrive at council", () => {
   expect(orin.state.activity).toBe("seated");
   expect(sable.state.activity).toBe("seated");
   session.dispose();
+});
+
+test("Run Demo sends one conversation and leaves the Characters seated with no bubbles", async () => {
+  const feed = new SyntheticEventFeed();
+  let runDemo!: () => boolean;
+  const session = mountSession(feed, (run) => {
+    runDemo = run;
+  });
+  const received: Events[] = [];
+  feed.addEventListener("council:start", (event) => received.push(event));
+  feed.addEventListener("character:speak", (event) => received.push(event));
+  const speech = () => session.game.characters.map(({ state }) => state.speech);
+
+  try {
+    session.sceneReady();
+    expect(runDemo?.()).toBe(true);
+    expect(runDemo()).toBe(false);
+    expect(received).toEqual([cue]);
+
+    session.game.advance(6_000);
+    await expect.poll(() => received.length, { timeout: 12_000 }).toBe(4);
+    expect(received).toEqual([
+      cue,
+      { type: "character:speak", agentId: "mira", text: "Welcome." },
+      {
+        type: "character:speak",
+        agentId: "sable",
+        text: "The gold is secure.",
+      },
+      { type: "character:speak", agentId: "orin", text: "Ledger next." },
+    ]);
+
+    session.game.advance(16);
+    expect(speech()).toEqual([
+      "Welcome.",
+      "Ledger next.",
+      "The gold is secure.",
+    ]);
+    session.game.advance(3_000);
+
+    const finishedTranscript = [...received];
+    expect(runDemo()).toBe(false);
+    session.game.advance(6_000);
+    expect(received).toEqual(finishedTranscript);
+    expect(speech()).toEqual([null, null, null]);
+    expect(session.game.characters.map(({ state }) => state.activity)).toEqual([
+      "seated",
+      "seated",
+      "seated",
+    ]);
+  } finally {
+    session.dispose();
+  }
 });
 
 test("the shared feed rejects malformed moves before delivery", () => {
