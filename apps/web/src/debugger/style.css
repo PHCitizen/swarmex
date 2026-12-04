@@ -1,8 +1,5 @@
 .event-debugger {
-  position: fixed;
-  z-index: 1;
-  inset: var(--screen-gutter) auto auto var(--screen-gutter);
-  font-size: 0.875rem;
+  position: relative;
 }
 
 .event-debugger button,
@@ -77,48 +74,4 @@
 
 .debugger-payload {
   display: block;
-}
-
-.completion-settings {
-  box-sizing: border-box;
-  width: min(24rem, calc(100vw - 2 * var(--screen-gutter)));
-  max-height: calc(100dvh - 4 * var(--screen-gutter));
-  overflow: auto;
-  padding: 0.75rem;
-  border: 1px solid #5c7484;
-  border-radius: 0.5rem;
-  background: #172530;
-  color: inherit;
-  box-shadow: 0 0.5rem 1.5rem #0008;
-}
-
-.completion-settings::backdrop {
-  background: #0008;
-}
-
-.completion-settings header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
-
-.completion-settings form {
-  display: grid;
-  gap: 0.5rem;
-  margin-top: 0.75rem;
-}
-
-.completion-settings h2 {
-  margin: 0;
-}
-
-.completion-settings small {
-  color: #b7c7d1;
-}
-
-.completion-warning,
-.completion-settings [role="alert"] {
-  margin: 0;
-  color: #ffd28a;
 }

@@ -6,7 +6,7 @@ import {
   isRemoteHttp,
   loadCompletionSettings,
   saveCompletionSettings,
-} from "../src/chat/completion-settings";
+} from "../src/completion-settings/settings";
 
 function memoryStorage(initial: Record<string, string> = {}) {
   const values = new Map(Object.entries(initial));

@@ -15,7 +15,7 @@ import {
   type CompletionSettings,
   completionProviderUrl,
   isCompleteSettings,
-} from "./completion-settings";
+} from "../completion-settings/settings";
 
 type Request = Extract<Events, { type: "chat:completion-request" }>;
 type MessageInput = Request["messages"][number];

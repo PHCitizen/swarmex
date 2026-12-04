@@ -1,7 +1,8 @@
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
-import { CompletionSettingsStore } from "./chat/completion-settings";
+import { CompletionSettingsControl } from "./completion-settings/completion-settings";
+import { CompletionSettingsStore } from "./completion-settings/settings";
 import { EventDebugger } from "./debugger/event-debugger";
 import { mountDemo } from "./demo-session";
 import { EventChatCompletion } from "./game/event-chat-completion";
@@ -53,16 +54,18 @@ function App() {
 
   return (
     <main>
-      {import.meta.env.DEV && (
-        <EventDebugger
-          feed={feed}
-          runDemo={runDemo}
-          completionSettings={completionSettings}
-          onShowObstacles={(show) => {
-            showObstacles.current = show;
-          }}
-        />
-      )}
+      <div className="app-controls">
+        {import.meta.env.DEV && (
+          <EventDebugger
+            feed={feed}
+            runDemo={runDemo}
+            onShowObstacles={(show) => {
+              showObstacles.current = show;
+            }}
+          />
+        )}
+        <CompletionSettingsControl store={completionSettings} />
+      </div>
       <section className="floor" aria-label="Building floor" ref={host} />
     </main>
   );

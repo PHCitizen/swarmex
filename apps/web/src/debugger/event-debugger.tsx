@@ -1,7 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { AppEvent } from "../app-event";
-import type { CompletionSettingsStore } from "../chat/completion-settings";
-import { CompletionSettingsPanel } from "./completion-settings";
 import {
   buildEvent,
   type EventControl,
@@ -13,7 +11,6 @@ import { type LogEntry, observeEvents, prependEvent } from "./event-log";
 type DebuggerProps = Readonly<{
   feed: AppEvent;
   runDemo: (() => boolean) | null;
-  completionSettings: CompletionSettingsStore;
   onShowObstacles: (show: boolean) => void;
 }>;
 
@@ -71,14 +68,12 @@ function EventField({
 export function EventDebugger({
   feed,
   runDemo,
-  completionSettings,
   onShowObstacles,
 }: DebuggerProps) {
   const panel = useId();
   const eventType = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [demoRan, setDemoRan] = useState(false);
   const [control, setControl] = useState(eventControls[0]);
   const [drafts, setDrafts] = useState<Readonly<Record<string, EventDraft>>>(
@@ -137,9 +132,6 @@ export function EventDebugger({
               }}
             >
               Run Demo
-            </button>
-            <button type="button" onClick={() => setSettingsOpen(true)}>
-              Completion Settings
             </button>
             <label>
               <input
@@ -222,11 +214,6 @@ export function EventDebugger({
           )}
         </section>
       </aside>
-      <CompletionSettingsPanel
-        store={completionSettings}
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-      />
     </div>
   );
 }

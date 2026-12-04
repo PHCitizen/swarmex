@@ -51,7 +51,6 @@ test("the selected Character speaks the intercepted provider answer", async ({
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Debugger" }).click();
   await page.getByRole("button", { name: "Completion Settings" }).click();
   await page.getByLabel("Protocol").selectOption("https");
   await page.getByLabel("Host").fill("fake.example");
@@ -64,6 +63,8 @@ test("the selected Character speaks the intercepted provider answer", async ({
     page.getByText("Settings saved for new requests."),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close settings" }).click();
+
+  await page.getByRole("button", { name: "Debugger" }).click();
 
   await expect(
     page.getByRole("button", { name: "Trigger Council Start" }),
