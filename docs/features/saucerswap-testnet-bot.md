@@ -86,5 +86,7 @@ stop the loop; process restarts do not restore a budget or retry prior swaps.
 
 Fund the testnet account with test HBAR. Execution requires a conservative
 reserve of 5 HBAR per transaction (swap plus any needed association and approval),
-not an estimate of actual fees. Association and approval can incur fees even if
-the swap fails.
+not an estimate of actual fees. The balance check uses the Mirror Node account
+snapshot because the testnet consensus balance query can return `BUSY`. The
+snapshot can lag after funding, so wait for it to update if needed. Association
+and approval can incur fees even if the swap fails.

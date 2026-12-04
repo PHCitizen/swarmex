@@ -1,6 +1,5 @@
 import {
   AccountAllowanceApproveTransaction,
-  AccountBalanceQuery,
   AccountId,
   Client,
   ContractExecuteTransaction,
@@ -19,6 +18,7 @@ import type { Quote } from "./quote.js";
 interface Account {
   evm_address: string | null;
   key: { _type: string; key: string } | null;
+  balance?: { balance: number | string | null } | null;
 }
 interface TokenRelationship {
   token_id: string;
@@ -53,6 +53,15 @@ export function decodeKey(encoded: string, account: Account): PrivateKey {
     throw new Error("PRIVATE_KEY does not match ACCOUNT_ID on testnet.");
   }
   return privateKey;
+}
+
+function mirrorBalance(value: unknown, asset: "HBAR" | "token"): bigint {
+  if (typeof value === "string" && /^\d+$/.test(value)) return BigInt(value);
+  if (typeof value === "number" && Number.isSafeInteger(value) && value >= 0)
+    return BigInt(value);
+  throw new Error(
+    `Mirror ${asset} balance is unavailable or cannot be read safely.`,
+  );
 }
 
 export function assertFunds(
@@ -138,18 +147,11 @@ export async function executeSwap(
     };
     const output = q.to.native ? undefined : await relationship(q.to.id);
     const input = q.from.native ? undefined : await relationship(q.from.id);
-    // Mirror balances may lag; fail conservatively instead of risking a paid revert.
-    if (input && !Number.isSafeInteger(Number(input.balance))) {
-      throw new Error(
-        "Mirror token balance cannot be represented safely; refusing execution.",
-      );
-    }
-    const balance = await new AccountBalanceQuery()
-      .setAccountId(accountId)
-      .execute(client);
+    // Use the mirror account snapshot: testnet's consensus balance query can return BUSY.
+    // Mirror balances can lag; the network still decides whether a transaction has funds.
     assertFunds(
-      BigInt(balance.hbars.toTinybars().toString()),
-      BigInt(input?.balance ?? 0),
+      mirrorBalance(account.balance?.balance, "HBAR"),
+      input ? mirrorBalance(input.balance, "token") : 0n,
       q.exactOut ? q.maximumIn : q.input,
       q.from.native,
       1 + Number(!q.to.native && !output) + Number(!q.from.native),

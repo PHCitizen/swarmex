@@ -2,10 +2,8 @@ import assert from "node:assert/strict";
 import { type TestContext, test } from "node:test";
 import {
   AccountAllowanceApproveTransaction,
-  type AccountBalance,
   AccountBalanceQuery,
   ContractExecuteTransaction,
-  Hbar,
   PrivateKey,
   Status,
   TokenAssociateTransaction,
@@ -25,6 +23,7 @@ function harness(
   options: {
     associated?: boolean;
     failReceipt?: boolean;
+    nativeBalance?: number | string | null;
     abortAfterApproval?: boolean;
   } = {},
 ) {
@@ -47,6 +46,12 @@ function harness(
       return Response.json({
         evm_address: recipient,
         key: { _type: "ED25519", key: key.publicKey.toStringRaw() },
+        balance: {
+          balance:
+            options.nativeBalance === undefined
+              ? 5_000_000_000
+              : options.nativeBalance,
+        },
       });
     }
     if (url.includes("/tokens?")) {
@@ -61,11 +66,11 @@ function harness(
     }
     throw new Error(`Unexpected external request in execution test: ${url}`);
   });
-  t.mock.method(
-    AccountBalanceQuery.prototype,
-    "execute",
-    async () => ({ hbars: new Hbar(50) }) as AccountBalance,
-  );
+  t.mock.method(AccountBalanceQuery.prototype, "execute", async () => {
+    throw new Error(
+      "max attempts of 3 was reached for request with last error being: BUSY",
+    );
+  });
   t.mock.method(
     Transaction.prototype,
     "execute",
@@ -177,6 +182,33 @@ test("SDK native payable amount is tinybars, with no HTS input allowance", async
   );
   assert.equal(calls.length, 2);
   router.decodeFunctionData("refundETH", calls[1]);
+});
+
+test("uses the mirror balance in tinybars when consensus balance queries return BUSY", async (t) => {
+  const h = harness(t);
+  const result = await executeSwap(h.q, h.credentials, 180);
+  assert.equal(result.status, "confirmed");
+  assert.equal(h.submitted.length, 3);
+});
+
+test("insufficient mirror HBAR balance stops before sending any transaction", async (t) => {
+  const h = harness(t, { nativeBalance: 1_499_999_999 });
+  await assert.rejects(
+    executeSwap(h.q, h.credentials, 180),
+    /Insufficient HBAR/,
+  );
+  assert.equal(h.submitted.length, 0);
+});
+
+test("a missing or unsafe mirror HBAR balance stops before submission", async (t) => {
+  for (const nativeBalance of [null, Number.MAX_SAFE_INTEGER + 1]) {
+    const h = harness(t, { nativeBalance });
+    await assert.rejects(
+      executeSwap(h.q, h.credentials, 180),
+      /Mirror HBAR balance/,
+    );
+    assert.equal(h.submitted.length, 0);
+  }
 });
 
 test("uncertain receipt stops before further transactions; no application retry", async (t) => {
