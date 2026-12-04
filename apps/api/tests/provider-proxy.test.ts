@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type TestContext, test } from "node:test";
+import { startApiHost } from "../src/api-host";
 import { createAllowlist } from "../src/provider/allowlist";
-import { createApi } from "../src/provider/proxy";
 
 test("config validates exact origins, independently of path and query", () => {
   const isAllowed = createAllowlist({
@@ -53,43 +53,10 @@ async function listenUpstream(
   return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 }
 
-type NativeServer = {
-  listening: boolean;
-  on: (event: string, listener: () => void) => void;
-  address: () => AddressInfo;
-  close: (callback: () => void) => void;
-  closeAllConnections?: () => void;
-};
-
 async function listenApi(t: TestContext, config: unknown): Promise<string> {
-  const allowedHosts = new Set<string>();
-  const app = createApi({ config, allowedHosts });
-  const server = await new Promise<NativeServer>((resolve, reject) => {
-    app.listen({ port: 0, hostname: "127.0.0.1" }, (info) => {
-      const native = (info as unknown as { node?: { server?: NativeServer } })
-        .node?.server;
-      if (!native) {
-        reject(new Error("Expected a Node server."));
-        return;
-      }
-      const ready = () => resolve(native);
-      if (native.listening) ready();
-      else native.on("listening", ready);
-    });
-  });
-
-  const address = server.address();
-  allowedHosts.add(`127.0.0.1:${address.port}`);
-  allowedHosts.add(`localhost:${address.port}`);
-
-  t.after(
-    () =>
-      new Promise<void>((resolve) => {
-        server.closeAllConnections?.();
-        server.close(() => resolve());
-      }),
-  );
-  return `http://127.0.0.1:${address.port}`;
+  const api = await startApiHost({ config, port: 0, hostname: "127.0.0.1" });
+  t.after(() => api.stop());
+  return api.url;
 }
 
 function request(api: string, target: string, init?: RequestInit) {

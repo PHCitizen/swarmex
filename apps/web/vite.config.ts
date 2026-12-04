@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 
 const proxy = {
   "/api": {
-    target: "http://127.0.0.1:8787",
+    target: process.env.SWARMEX_API_URL ?? "http://127.0.0.1:8787",
     changeOrigin: true,
   },
 };

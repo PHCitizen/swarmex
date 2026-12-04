@@ -1,5 +1,5 @@
-import { node } from "@elysiajs/node";
 import { Elysia } from "elysia";
+import { failure, securityHeaders } from "../http-response";
 import { createAllowlist } from "./allowlist";
 
 const requestHeaders = [
@@ -21,36 +21,10 @@ const responseTypes = new Set([
   "text/plain",
 ]);
 
-const securityHeaders = {
-  "Cache-Control": "no-store",
-  "Content-Security-Policy": "sandbox; default-src 'none'",
-  "X-Content-Type-Options": "nosniff",
-};
-
-export type ApiOptions = Readonly<{
-  config: unknown;
-  allowedHosts: ReadonlySet<string>;
-}>;
-
-function failure(status: number, message: string): Response {
-  return new Response(JSON.stringify({ error: { message } }), {
-    status,
-    headers: {
-      ...securityHeaders,
-      "Content-Type": "application/json",
-    },
-  });
-}
-
-export function createApi({ config, allowedHosts }: ApiOptions) {
+export function createApi({ config }: { config: unknown }) {
   const isAllowed = createAllowlist(config);
 
   const proxy = async ({ request }: { request: Request }) => {
-    const host = request.headers.get("host")?.toLowerCase() ?? "";
-    if (!allowedHosts.has(host)) {
-      return failure(403, "Use the local API address.");
-    }
-
     const url = new URL(request.url);
     if (request.method !== "GET" && request.method !== "POST") {
       return failure(405, "Only GET and POST are supported.");
@@ -125,7 +99,7 @@ export function createApi({ config, allowedHosts }: ApiOptions) {
     }
   };
 
-  return new Elysia({ adapter: node() })
+  return new Elysia()
     .get("/api/health", () => "ok")
     .all("/api/provider-proxy", proxy, { parse: "none" });
 }

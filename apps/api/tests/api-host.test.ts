@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { createServer } from "node:http";
+import { createServer, get } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { text } from "node:stream/consumers";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { startApiHost } from "../src/api-host";
@@ -55,6 +56,49 @@ test(
     await host.stop();
   },
 );
+
+test("the API host rejects unrecognized Host headers before serving mounted routes", async (t) => {
+  const host = await startApiHost({
+    config: { allowedHosts: [] },
+    port: 0,
+    hostname: "127.0.0.1",
+  });
+  t.after(() => host.stop());
+
+  const port = new URL(host.url).port;
+  const requestWithHost = async (path: string, hostname: string) => {
+    const [response] = await once(
+      get(`${host.url}${path}`, { headers: { host: `${hostname}:${port}` } }),
+      "response",
+    );
+    return { status: response.statusCode, body: await text(response) };
+  };
+
+  assert.deepEqual(await requestWithHost("/api/health", "LOCALHOST"), {
+    status: 200,
+    body: "ok",
+  });
+  for (const path of ["/api/health", "/api/provider-proxy"]) {
+    const denied = await requestWithHost(path, "unexpected.example");
+    assert.equal(denied.status, 403);
+    assert.deepEqual(JSON.parse(denied.body), {
+      error: { message: "Use the local API address." },
+    });
+  }
+});
+
+test("the API host fails rather than changing the port assigned by the dev launcher", async (t) => {
+  const blocker = createServer();
+  blocker.listen(0, "127.0.0.1");
+  await once(blocker, "listening");
+  t.after(() => blocker.close());
+  const { port } = blocker.address() as AddressInfo;
+
+  await assert.rejects(
+    startApiHost({ config: { allowedHosts: [] }, port, hostname: "127.0.0.1" }),
+    { code: "EADDRINUSE" },
+  );
+});
 
 test(
   "the API executable starts without a config file and still serves health",
