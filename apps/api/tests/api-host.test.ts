@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { startApiHost } from "./api-host";
+import { startApiHost } from "../src/api-host";
 
 function completion() {
   let resolve!: () => void;
@@ -294,7 +294,7 @@ test(
       [
         "--import",
         "tsx",
-        fileURLToPath(new URL("./server.ts", import.meta.url)),
+        fileURLToPath(new URL("../src/server.ts", import.meta.url)),
       ],
       {
         env: {

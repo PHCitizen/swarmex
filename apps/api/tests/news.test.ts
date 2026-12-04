@@ -6,8 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AppEvent } from "./app-event";
-import { createNews } from "./news";
+import { AppEvent } from "../src/app-event";
+import { createNews } from "../src/news";
 
 test(
   "a subscriber reads committed RSS News Items on wake-up using its own cursor",
@@ -16,7 +16,7 @@ test(
     const directory = await mkdtemp(join(tmpdir(), "swarmex-news-"));
     const databasePath = join(directory, "news.sqlite");
     const fixture = await readFile(
-      new URL("./news/fixtures/first-poll.xml", import.meta.url),
+      new URL("./fixtures/first-poll.xml", import.meta.url),
       "utf8",
     );
     let requests = 0;

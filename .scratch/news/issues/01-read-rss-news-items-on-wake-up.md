@@ -16,6 +16,6 @@
 
 Implemented `apps/api/src/news/index.ts` with `createNews`, `currentCursor`, `readAfter`, `start`, and asynchronous, idempotent `stop`. The feed worker owns fetching and scheduling; the module owns SQLite transactions and dispatches the shared type-only `news:added` after commit.
 
-`apps/api/src/news.test.ts` proves the flow without starting the API, using a local RSS fixture and a temporary SQLite file. It checks no polling on creation, already-published items, one wake-up for multiple committed items, exact titles and configured source names, and independent cursor subsets.
+`apps/api/tests/news.test.ts` proves the flow without starting the API, using a local RSS fixture and a temporary SQLite file. It checks no polling on creation, already-published items, one wake-up for multiple committed items, exact titles and configured source names, and independent cursor subsets.
 
 Validation: `pnpm test` (4 backend tests and 42 frontend tests), `pnpm typecheck`, and `pnpm check` pass. API composition and the broader deduplication, Atom, and timing scenarios remain in tickets 02–05.

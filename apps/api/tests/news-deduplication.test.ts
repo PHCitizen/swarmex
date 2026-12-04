@@ -6,8 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
-import { AppEvent } from "./app-event";
-import { createNews, type NewsItem } from "./news";
+import { AppEvent } from "../src/app-event";
+import { createNews, type NewsItem } from "../src/news";
 
 function rss(items: string): string {
   return `<rss version="2.0"><channel>

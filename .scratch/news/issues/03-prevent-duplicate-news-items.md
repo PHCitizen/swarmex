@@ -16,6 +16,6 @@
 
 Kept the existing source-scoped SQLite uniqueness and insert-only storage. Fixed RSS identity extraction: an empty GUID with XML attributes can be parsed as an object, causing `entry.guid?.trim is not a function` and dropping the entire poll. Only string identities are now trimmed; a missing GUID uses the article URL, and an entry with neither is skipped.
 
-Added four public-module integration tests in `apps/api/src/news-deduplication.test.ts`. They cover GUID precedence, URL fallback, missing identities, duplicates within and across polls, immutable stored titles, silent duplicate-only and empty polls, independent source identities, SQLite reopens, and older articles discovered after the cursor. A controlled local HTTP fixture observes the next request to establish poll completion, without arbitrary sleeps or private worker hooks.
+Added four public-module integration tests in `apps/api/tests/news-deduplication.test.ts`. They cover GUID precedence, URL fallback, missing identities, duplicates within and across polls, immutable stored titles, silent duplicate-only and empty polls, independent source identities, SQLite reopens, and older articles discovered after the cursor. A controlled local HTTP fixture observes the next request to establish poll completion, without arbitrary sleeps or private worker hooks.
 
 The empty-GUID regression failed before the fix and passed afterward. Validation: `pnpm test` (13 backend and 42 frontend tests), `pnpm typecheck`, `pnpm check`, and `git diff --check`.

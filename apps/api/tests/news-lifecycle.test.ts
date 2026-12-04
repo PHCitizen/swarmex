@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type TestContext, test } from "node:test";
 import { setTimeout as wait } from "node:timers/promises";
-import { AppEvent } from "./app-event";
-import { createNews } from "./news";
+import { AppEvent } from "../src/app-event";
+import { createNews } from "../src/news";
 
 const intervalMs = 120;
 

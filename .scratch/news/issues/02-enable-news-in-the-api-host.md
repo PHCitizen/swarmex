@@ -20,6 +20,6 @@ The synchronous subscriber logs `[News] <source display name>: <title>`, ignores
 
 Added example configuration and [operator setup notes](../../../docs/features/news.md#enable-ingestion-in-the-api-host). The existing local `config.json` remains unchanged, so ingestion stays opt-in.
 
-`apps/api/src/api-host.test.ts` verifies disabled behavior and provider forwarding, invalid settings and inaccessible SQLite startup failures, restart without replay, batch retry after logging failure, and a real executable process that ingests News and exits cleanly on SIGTERM.
+`apps/api/tests/api-host.test.ts` verifies disabled behavior and provider forwarding, invalid settings and inaccessible SQLite startup failures, restart without replay, batch retry after logging failure, and a real executable process that ingests News and exits cleanly on SIGTERM.
 
 Validation: `pnpm test` (9 backend and 42 frontend tests), `pnpm typecheck`, `pnpm check`, and `git diff --check` pass.

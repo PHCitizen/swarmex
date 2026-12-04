@@ -15,6 +15,6 @@
 
 The existing parser already recognizes Atom feeds. Updated the feed worker to use the parsed Atom entry ID before the article URL fallback, retaining string guards for empty XML identity elements. No host configuration, storage schema, or event contract changes were needed.
 
-Added `apps/api/src/news-atom.test.ts` and a local Atom fixture. The public-module integration test verifies exact titles and configured source names, ID-only entries, ID precedence over changing or shared article URLs, URL fallback, skipped entries without identities, one type-only wake-up with rows readable inside the callback, cursor subsets, silent duplicate polls, and persistence/deduplication after reopening SQLite.
+Added `apps/api/tests/news-atom.test.ts` and a local Atom fixture. The public-module integration test verifies exact titles and configured source names, ID-only entries, ID precedence over changing or shared article URLs, URL fallback, skipped entries without identities, one type-only wake-up with rows readable inside the callback, cursor subsets, silent duplicate polls, and persistence/deduplication after reopening SQLite.
 
 The test failed before the fix because ID-only entries were dropped and entries were deduplicated by URL instead of Atom ID. Validation passes: `pnpm test` (14 backend and 42 frontend tests), `pnpm typecheck`, `pnpm check`, and `git diff --check`.

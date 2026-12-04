@@ -6,8 +6,8 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { AppEvent } from "./app-event";
-import { createNews, type NewsItem } from "./news";
+import { AppEvent } from "../src/app-event";
+import { createNews, type NewsItem } from "../src/news";
 
 test(
   "Atom News Items use entry IDs or article URLs and share committed wake-ups, cursors, and persistent deduplication",
@@ -15,7 +15,7 @@ test(
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "swarmex-news-atom-"));
     const fixture = await readFile(
-      new URL("./news/fixtures/first-atom-poll.xml", import.meta.url),
+      new URL("./fixtures/first-atom-poll.xml", import.meta.url),
       "utf8",
     );
     const server = createServer();

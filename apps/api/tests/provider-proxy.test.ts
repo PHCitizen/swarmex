@@ -3,8 +3,8 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type TestContext, test } from "node:test";
-import { createAllowlist } from "./provider-allowlist";
-import { createApi } from "./provider-proxy";
+import { createAllowlist } from "../src/provider-allowlist";
+import { createApi } from "../src/provider-proxy";
 
 test("config validates exact origins, independently of path and query", () => {
   const isAllowed = createAllowlist({
