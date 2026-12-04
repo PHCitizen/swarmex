@@ -50,7 +50,8 @@ function selectModel(connection: Connection) {
     name: connection.modelId,
     provider: "openai-compatible",
     api: "openai-completions",
-    baseUrl: host.href.replace(/\/+$/, ""),
+    // Pi appends this path itself; accept a pasted full endpoint as well as a base URL.
+    baseUrl: host.href.replace(/\/+$/, "").replace(/\/chat\/completions$/, ""),
     reasoning: false,
     input: ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -64,13 +65,39 @@ function selectModel(connection: Connection) {
   } satisfies Model<"openai-completions">;
 }
 
+const proxyFetch: typeof fetch = async (input, init) => {
+  if (input instanceof Request) {
+    const request = new Request(input, init);
+    return proxyFetch(request.url, {
+      method: request.method,
+      headers: request.headers,
+      signal: request.signal,
+      body: request.body ? await request.arrayBuffer() : undefined,
+    });
+  }
+  const headers = new Headers(init?.headers);
+  headers.set("x-swarmex-proxy", "1");
+  return fetch(
+    `/api/provider-proxy?${new URLSearchParams({ url: String(input) })}`,
+    { ...init, headers },
+  );
+};
+
 export async function connect(connection: Connection, callbacks: Callbacks) {
   if (!navigator.locks)
     throw new Error(
       "Open this page on localhost or HTTPS to use browser storage.",
     );
   const model = selectModel(connection);
-  const codex = openAICodexResponsesApi();
+  const api =
+    connection.kind === "codex"
+      ? openAICodexResponsesApi()
+      : openAICompletionsApi();
+  // Both adapters accept a custom fetch; Codex must use HTTP SSE, not WebSocket.
+  const transport = {
+    fetch: proxyFetch,
+    ...(connection.kind === "codex" ? { transport: "sse" as const } : {}),
+  };
   const models = createModels();
   models.setProvider(
     createProvider<"openai-completions" | "openai-codex-responses">({
@@ -83,21 +110,12 @@ export async function connect(connection: Connection, callbacks: Callbacks) {
         },
       },
       models: [model],
-      api:
-        connection.kind === "compatible"
-          ? openAICompletionsApi()
-          : {
-              stream: (target, transcript, options) =>
-                codex.stream(target, transcript, {
-                  ...options,
-                  transport: "sse",
-                }),
-              streamSimple: (target, transcript, options) =>
-                codex.streamSimple(target, transcript, {
-                  ...options,
-                  transport: "sse",
-                }),
-            },
+      api: {
+        stream: (target, transcript, options) =>
+          api.stream(target, transcript, { ...options, ...transport }),
+        streamSimple: (target, transcript, options) =>
+          api.streamSimple(target, transcript, { ...options, ...transport }),
+      },
     }),
   );
 

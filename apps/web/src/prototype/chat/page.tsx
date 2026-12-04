@@ -235,7 +235,7 @@ function App() {
           {kind === "compatible" ? (
             <>
               <label>
-                API base URL{" "}
+                API base URL or Chat Completions endpoint{" "}
                 <input
                   name="host"
                   type="url"
@@ -277,11 +277,11 @@ function App() {
       )}
       <p>
         <small>
-          Requests go directly to the provider; it must allow this origin
-          (CORS). Codex requires an existing OAuth access token, not an OpenAI
-          API key. Chats are saved in IndexedDB per endpoint and model;
-          credentials are kept in memory only. Nothing runs while the page is
-          closed.
+          Requests go through the local proxy. The provider must be listed in
+          apps/proxy/config.json. Codex requires an existing OAuth access token,
+          not an OpenAI API key. Chats are saved in IndexedDB per endpoint and
+          model; credentials are kept in memory only. Nothing runs while the
+          page is closed.
         </small>
       </p>
     </main>

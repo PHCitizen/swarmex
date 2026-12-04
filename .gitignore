@@ -1,4 +1,5 @@
 .pi/
+/apps/proxy/config.json
 node_modules/
 dist/
 playwright-report/

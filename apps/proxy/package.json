@@ -1,0 +1,12 @@
+{
+  "name": "@swarmex/proxy",
+  "private": true,
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@sinclair/typebox": "0.34.41"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "allowedHosts": [
+    { "protocol": "https", "host": "chatgpt.com" },
+    { "protocol": "https", "host": "api.openai.com" }
+  ]
+}
