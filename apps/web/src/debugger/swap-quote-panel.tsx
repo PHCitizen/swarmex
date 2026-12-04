@@ -1,5 +1,6 @@
 import { createSaucerSwap, type SwapRequest } from "@swarmex/saucerswap";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import type { SigningSession } from "../swap-settings/signing-session";
 import { ManualSwapControls } from "./manual-swap-controls";
 import { ManualSwapSession } from "./manual-swap-session";
 import { SwapQuoteAmounts } from "./swap-quote-amounts";
@@ -20,16 +21,21 @@ function assetFor(symbol: string) {
   return assets.find((asset) => asset.symbol === symbol);
 }
 
-export function SwapQuotePanel() {
+export function SwapQuotePanel({ signing }: { signing: SigningSession }) {
   const id = useId();
   const [session] = useState(() => new SwapQuoteSession(client.quoteSwap));
   const state = useSyncExternalStore(session.subscribe, session.current);
   const [manualSwap] = useState(
     () =>
-      new ManualSwapSession(() => {
-        const current = session.current();
-        return current.status === "quoted" ? current.quote : undefined;
-      }, client.executeQuotedSwap),
+      new ManualSwapSession(
+        () => {
+          const current = session.current();
+          return current.status === "quoted" ? current.quote : undefined;
+        },
+        client.executeQuotedSwap,
+        Date.now,
+        signing,
+      ),
   );
   const [terms, setTerms] = useState<Terms>(() => {
     const from = assets.find((asset) => asset.native);
