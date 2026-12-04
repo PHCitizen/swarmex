@@ -27,6 +27,7 @@ export function startFeedWorker(
       try {
         const response = await fetch(source.url, { signal });
         if (!response.ok) {
+          await response.body?.cancel();
           throw new Error(`Feed returned HTTP ${response.status}`);
         }
         const feed = await parser.parseString(await response.text());
