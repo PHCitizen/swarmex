@@ -6,6 +6,26 @@ shift
 if [[ ${1:-} == -- ]]; then shift; fi
 export HOST=${HOST:-127.0.0.1}
 
+# --host belongs to Vite. Keep it separate from the API's HOST and port flags.
+if [[ $mode == all ]]; then
+  api_args=()
+  while (( $# )); do
+    case $1 in
+      --host)
+        export SWARMEX_WEB_HOST=''
+        if [[ -n ${2:-} && $2 != -* ]]; then
+          export SWARMEX_WEB_HOST=$2
+          shift
+        fi
+        ;;
+      --host=*) export SWARMEX_WEB_HOST=${1#*=} ;;
+      *) api_args+=("$1") ;;
+    esac
+    shift
+  done
+  set -- "${api_args[@]}"
+fi
+
 # Bash cannot bind a TCP port itself. Use Node to test the same host as the API.
 port=$(node --input-type=module - "$@" <<'JS'
 import { once } from "node:events";

@@ -7,7 +7,9 @@ const proxy = {
   },
 };
 
+const webHost = process.env.SWARMEX_WEB_HOST;
+
 export default defineConfig({
-  server: { proxy },
+  server: { host: webHost === "" ? true : webHost, proxy },
   preview: { proxy },
 });

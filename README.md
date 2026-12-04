@@ -18,6 +18,8 @@ pnpm dev --port 9000 --strict-port  # fail if API port 9000 is taken
 
 `--port` sets the API port, not Vite’s. It overrides `PORT`, which defaults to `8787`. The same options work with `pnpm dev:api`. If you run `pnpm dev:web` separately and your API isn’t on the default address, set `SWARMEX_API_URL` to the URL printed by the API.
 
+Use `pnpm dev --host` to expose Vite on all interfaces, or `pnpm dev --host <address>` to choose a frontend bind address. This does not change where the API listens.
+
 The API host rejects unexpected `Host` headers before routing to protect against DNS rebinding. Vite rewrites the header to match its API target. This check is separate from `config.json`’s `allowedHosts`, which controls outbound provider requests.
 
 ```sh
