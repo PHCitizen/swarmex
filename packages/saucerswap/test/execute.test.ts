@@ -147,6 +147,44 @@ void test("a missing swap receipt preserves the confirmed association and never 
   assert.ok(!JSON.stringify(result).includes(key.toStringRaw()));
 });
 
+void test("verifies a swap by its original transaction ID when the submission response is lost", async (t) => {
+  const key = PrivateKey.generateED25519();
+  mockTestnet(t, { publicKey: key.publicKey.toStringRaw(), associated: true });
+  let submittedId: string | undefined;
+  let queriedId: string | undefined;
+  const submission = t.mock.method(
+    ContractExecuteTransaction.prototype,
+    "execute",
+    async function (this: ContractExecuteTransaction) {
+      submittedId = this.transactionId?.toString();
+      throw new Error("No submission response");
+    },
+  );
+  t.mock.method(
+    TransactionReceiptQuery.prototype,
+    "execute",
+    async function (this: TransactionReceiptQuery) {
+      queriedId = this.transactionId?.toString();
+      return { status: Status.Success };
+    },
+  );
+  const client = createSaucerSwap({ network: "testnet" });
+  const quote = await client.quoteSwap({
+    from: "HBAR",
+    to: "SAUCE",
+    amount: "0.01",
+  });
+  const result = await client.executeQuotedSwap(quote, {
+    accountId: "0.0.42",
+    privateKey: key.toStringRaw(),
+  });
+  assert.equal(result.status, "confirmed");
+  assert.ok(submittedId);
+  assert.equal(queriedId, submittedId);
+  assert.equal(result.transactions[0]?.id, submittedId);
+  assert.equal(submission.mock.callCount(), 1);
+});
+
 void test("a definitive failed receipt is distinct from an unknown outcome", async (t) => {
   const key = PrivateKey.generateED25519();
   mockTestnet(t, { publicKey: key.publicKey.toStringRaw(), associated: true });

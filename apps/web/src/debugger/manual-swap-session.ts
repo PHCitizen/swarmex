@@ -1,9 +1,10 @@
-import type {
-  createSaucerSwap,
-  SigningCredentials,
-  SwapOutcome,
-  SwapQuote,
-  SwapTransaction,
+import {
+  type createSaucerSwap,
+  isNumericTestnetAccountId,
+  type SigningCredentials,
+  type SwapOutcome,
+  type SwapQuote,
+  type SwapTransaction,
 } from "@swarmex/saucerswap";
 
 type Execute = ReturnType<typeof createSaucerSwap>["executeQuotedSwap"];
@@ -58,9 +59,13 @@ export class ManualSwapSession {
     this.#update({ hasKey: this.#key.length > 0, confirmation: undefined });
   }
 
-  leavePage() {
+  clearKey() {
     this.setKey("");
+  }
+
+  leavePage() {
     this.#active?.abort();
+    this.clearKey();
   }
 
   canReview(quote: SwapQuote | undefined): quote is SwapQuote {
@@ -70,8 +75,14 @@ export class ManualSwapSession {
       !this.#used.has(quote) &&
       !this.#active &&
       this.#view.hasKey &&
-      /^0\.0\.[1-9]\d{0,18}$/.test(this.#view.accountId)
+      isNumericTestnetAccountId(this.#view.accountId)
     );
+  }
+
+  activeConfirmation(quote: SwapQuote | undefined): Confirmation | undefined {
+    const confirmation = this.#view.confirmation;
+    if (confirmation?.quote === quote && this.canReview(quote))
+      return confirmation;
   }
 
   review(): Confirmation | undefined {
@@ -87,12 +98,7 @@ export class ManualSwapSession {
 
   async confirm(confirmation: Confirmation | undefined): Promise<boolean> {
     const quote = this.currentQuote();
-    if (
-      !confirmation ||
-      confirmation !== this.#view.confirmation ||
-      confirmation.quote !== quote ||
-      !this.canReview(quote)
-    )
+    if (!confirmation || confirmation !== this.activeConfirmation(quote))
       return false;
 
     const credentials: SigningCredentials = {
@@ -101,14 +107,14 @@ export class ManualSwapSession {
     };
     const active = new AbortController();
     this.#active = active;
-    this.#used.add(quote);
+    this.#used.add(confirmation.quote);
     this.#update({
       confirmation: undefined,
       attempt: { status: "running", transactions: [] },
     });
     let transactions: readonly SwapTransaction[] = [];
     try {
-      const outcome = await this.execute(quote, credentials, {
+      const outcome = await this.execute(confirmation.quote, credentials, {
         signal: active.signal,
         onTransaction: (update) => {
           if (this.#active !== active) return;

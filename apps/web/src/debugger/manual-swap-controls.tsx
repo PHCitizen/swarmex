@@ -13,15 +13,17 @@ export function ManualSwapControls({
 }) {
   const id = useId();
   const keyInput = useRef<HTMLInputElement>(null);
-  const { accountId, hasKey, confirmation, attempt } = useSyncExternalStore(
+  const { accountId, hasKey, attempt } = useSyncExternalStore(
     session.subscribe,
     session.current,
   );
   const canReview = session.canReview(quote);
+  const confirmation = session.activeConfirmation(quote);
 
   useEffect(() => {
+    const input = keyInput.current;
     function leavePage() {
-      if (keyInput.current) keyInput.current.value = "";
+      if (input) input.value = "";
       session.leavePage();
     }
     window.addEventListener("pagehide", leavePage);
@@ -63,24 +65,23 @@ export function ManualSwapControls({
           disabled={!hasKey}
           onClick={() => {
             if (keyInput.current) keyInput.current.value = "";
-            session.setKey("");
+            session.clearKey();
           }}
         >
           Clear key
         </button>
         <p>Clearing the key does not cancel a confirmed attempt.</p>
       </section>
-      {quote &&
-        (!confirmation || confirmation.quote !== quote || !canReview) && (
-          <button
-            type="button"
-            disabled={!canReview}
-            onClick={() => session.review()}
-          >
-            Review testnet swap
-          </button>
-        )}
-      {confirmation && confirmation.quote === quote && canReview && (
+      {quote && !confirmation && (
+        <button
+          type="button"
+          disabled={!canReview}
+          onClick={() => session.review()}
+        >
+          Review testnet swap
+        </button>
+      )}
+      {confirmation && (
         <section aria-labelledby={`${id}-confirm`}>
           <h4 id={`${id}-confirm`}>Review Hedera testnet swap</h4>
           <p>Signing account: {confirmation.accountId}</p>

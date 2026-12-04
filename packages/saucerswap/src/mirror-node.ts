@@ -5,13 +5,15 @@ export function evmAddress(id: string) {
 export async function requestMirrorNode<T>(
   url: string,
   body?: { to: string; data: string },
+  signal?: AbortSignal,
 ): Promise<T> {
+  const timeout = AbortSignal.timeout(30_000);
   const response = await fetch(url, {
     method: body ? "POST" : "GET",
     headers: body ? { "content-type": "application/json" } : undefined,
     body: body ? JSON.stringify({ block: "latest", ...body }) : undefined,
     redirect: "error",
-    signal: AbortSignal.timeout(30_000),
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
   });
   if (!response.ok)
     throw new Error(

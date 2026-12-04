@@ -13,6 +13,7 @@ export type {
   SwapOutcome,
   SwapTransaction,
 } from "./execution.js";
+export { isNumericTestnetAccountId } from "./execution.js";
 export type { SwapQuote, SwapRequest } from "./quote.js";
 
 /** Create a SaucerSwap V2 client for the named deployment. */

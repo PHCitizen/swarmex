@@ -1,3 +1,10 @@
+export function isNumericTestnetAccountId(accountId: string): boolean {
+  return (
+    /^0\.0\.[1-9]\d{0,18}$/.test(accountId) &&
+    BigInt(accountId.slice(4)) <= (1n << 63n) - 1n
+  );
+}
+
 export type SigningCredentials = Readonly<{
   accountId: string;
   privateKey: string;
