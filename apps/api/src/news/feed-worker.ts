@@ -1,0 +1,59 @@
+import { setTimeout as wait } from "node:timers/promises";
+import Parser from "rss-parser";
+
+export type FeedSource = {
+  url: string;
+  displayName: string;
+  pollIntervalMs: number;
+};
+
+export type FetchedItem = {
+  identity: string;
+  title: string;
+};
+
+// Workers own fetching and scheduling, never storage or event dispatch.
+export function startFeedWorker(
+  source: FeedSource,
+  save: (items: FetchedItem[]) => void,
+): () => Promise<void> {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const parser = new Parser();
+  const finished = run();
+
+  async function run(): Promise<void> {
+    while (!signal.aborted) {
+      try {
+        const response = await fetch(source.url, { signal });
+        if (!response.ok) {
+          throw new Error(`Feed returned HTTP ${response.status}`);
+        }
+        const feed = await parser.parseString(await response.text());
+        const items: FetchedItem[] = [];
+        for (const entry of feed.items) {
+          const identity = entry.guid?.trim() || entry.link?.trim();
+          if (identity) items.push({ identity, title: entry.title ?? "" });
+        }
+        if (!signal.aborted) save(items);
+      } catch (error) {
+        if (signal.aborted) return;
+        console.error(
+          `Could not poll News Source ${source.displayName}.`,
+          error,
+        );
+      }
+      try {
+        await wait(source.pollIntervalMs, undefined, { signal });
+      } catch (error) {
+        if (signal.aborted) return;
+        throw error;
+      }
+    }
+  }
+
+  return async () => {
+    controller.abort();
+    await finished;
+  };
+}

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Feed title is not the configured source name</title>
+    <link>https://observatory.example/</link>
+    <description>Local News Source fixture</description>
+    <item>
+      <guid>morning</guid>
+      <title>Morning &amp; stars</title>
+      <pubDate>Mon, 02 Jan 2023 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <guid>older</guid>
+      <title>An older discovery</title>
+      <pubDate>Sat, 01 Jan 2000 08:00:00 GMT</pubDate>
+    </item>
+    <item>
+      <guid>evening</guid>
+      <title>Evening report</title>
+      <pubDate>Mon, 02 Jan 2023 20:00:00 GMT</pubDate>
+    </item>
+  </channel>
+</rss>
