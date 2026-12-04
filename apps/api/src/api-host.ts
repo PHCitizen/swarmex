@@ -2,9 +2,9 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { AppEvent } from "./app-event";
 import { createNews } from "./news";
-import { parseNewsConfig } from "./news-config";
-import { registerNewsLogger } from "./news-logger";
-import { createApi } from "./provider-proxy";
+import { parseNewsConfig } from "./news/config";
+import { registerNewsLogger } from "./news/logger";
+import { createApi } from "./provider/proxy";
 
 type HostOptions = {
   config: unknown;

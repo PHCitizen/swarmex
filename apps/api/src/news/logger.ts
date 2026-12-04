@@ -1,5 +1,5 @@
-import type { AppEvent } from "./app-event";
-import type { createNews } from "./news";
+import type { AppEvent } from "../app-event";
+import type { createNews } from "./index";
 
 /** Subscribe at the current end; existing News Items are not replayed. */
 export function registerNewsLogger(
