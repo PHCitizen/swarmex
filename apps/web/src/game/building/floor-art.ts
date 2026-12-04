@@ -171,11 +171,6 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
     lettering(x + 7, y + 8, "VAULT", 6);
     for (const shelf of [y + 24, y + 39, y + 54]) {
       rect(x + 6, shelf + 1, 23, 3, ink);
-      for (const bar of [x + 7, x + 18]) {
-        rect(bar, shelf - 3, 10, 4, 0xb57531);
-        rect(bar + 1, shelf - 5, 8, 3, 0xffce65);
-        rect(bar + 2, shelf - 5, 5, 1, 0xffefaa);
-      }
     }
     // The wheel and locking bolts sit on the east bulkhead.
     const door = x + width - 9;

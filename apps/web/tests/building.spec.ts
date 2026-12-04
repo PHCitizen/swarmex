@@ -86,7 +86,7 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
     )
     .toEqual({
       councilTable: true,
-      vaultGold: true,
+      vaultGold: false,
       frontdeskCoins: true,
       upperConstructionSite: true,
       lowerConstructionSite: true,

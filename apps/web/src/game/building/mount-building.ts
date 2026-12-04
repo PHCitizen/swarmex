@@ -1,10 +1,11 @@
 import Phaser from "phaser";
+import type { PortfolioView } from "../../treasury/portfolio-session";
 import {
   characterSpriteBounds,
   drawCharacter,
 } from "../character/character-art";
 import type { Game } from "../game";
-import { areaContains, floorSize } from "./building";
+import { areaContains, floorSize, vault } from "./building";
 import { blockedFloorAreas } from "./building-navigation";
 import { drawFloor } from "./floor-art";
 
@@ -16,6 +17,7 @@ export function mountBuilding(
   game: Game,
   onReady: () => void,
   showObstacles?: () => boolean,
+  treasury?: () => PortfolioView,
 ): () => void {
   let graphics: Phaser.GameObjects.Graphics;
   let obstacleOverlay: Phaser.GameObjects.Graphics | undefined;
@@ -45,6 +47,32 @@ export function mountBuilding(
     nameLabel.setVisible(false);
     const stride = Math.floor(elapsedMs / 110) % 2 === 0 ? 1 : -1;
     graphics.clear();
+    const portfolio = treasury?.().portfolio;
+    // Bound the artwork for large balances; the panel keeps exact counts.
+    if (portfolio) {
+      for (
+        let i = 0;
+        i < Number(portfolio.diamonds > 6n ? 6n : portfolio.diamonds);
+        i++
+      ) {
+        const x = vault.x + 10 + (i % 3) * 7;
+        const y = vault.y + 20 + Math.floor(i / 3) * 8;
+        graphics
+          .fillStyle(0x8eeafa)
+          .fillTriangle(x - 3, y, x + 3, y, x, y + 5)
+          .fillStyle(0xe0fbff)
+          .fillTriangle(x - 3, y, x + 3, y, x, y - 3);
+      }
+      for (let i = 0; i < Number(portfolio.goldBars); i++) {
+        const x = vault.x + 7 + (i % 3) * 7;
+        const y = vault.y + 40 + Math.floor(i / 3) * 6;
+        graphics
+          .fillStyle(0xb57531)
+          .fillRect(x, y, 6, 4)
+          .fillStyle(0xffce65)
+          .fillRect(x + 1, y - 1, 5, 3);
+      }
+    }
     game.characters.forEach(({ state }, index) => {
       drawCharacter(
         graphics,
