@@ -20,6 +20,33 @@ const lip = 0x95adb6;
 const mint = 0x74ead8;
 const amber = 0xffbf53;
 
+export function drawFloorApproach(scene: Phaser.Scene) {
+  // Match the centered driveway repeat and the dashed line in the fitted view.
+  const tileHeight = 62;
+  const phase = (floorSize.height - tileHeight) / 2;
+  const driveway = scene.add
+    .tileSprite(349, 0, 44, tileHeight, "driveway")
+    .setOrigin(0)
+    .setDepth(-2);
+  const approach = scene.add.graphics().setDepth(-1);
+  let firstDash: number | undefined;
+
+  return ({ x, y, height }: Area) => {
+    // Extend the scenery to the camera edges without changing the repeat phase.
+    const top = phase + Math.floor((y - phase) / tileHeight) * tileHeight;
+    const bottom =
+      phase + Math.ceil((y + height - phase) / tileHeight) * tileHeight;
+    driveway.setY(top).setSize(44, bottom - top);
+
+    const start = 342 + Math.floor((x - 342) / 12) * 12;
+    if (start === firstDash) return;
+    firstDash = start;
+    approach.clear().fillStyle(steel);
+    for (let dash = start; dash <= 342; dash += 12)
+      approach.fillRect(dash, 8, 6, 1);
+  };
+}
+
 export function drawFloor(scene: Phaser.Scene, textResolution: number) {
   const art = scene.add.graphics();
   const rect = (x: number, y: number, w: number, h: number, color: number) =>
@@ -84,17 +111,6 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
   const drawBay = ({ x, y, width, height }: Area, color: number) =>
     bay(x, y, width, height, color);
 
-  rect(0, 0, floorSize.width, floorSize.height, 0x182b35);
-  for (let x = 6; x < buildingBounds.x + buildingBounds.width; x += 12)
-    rect(x, 8, 6, 1, steel);
-
-  // Direction arrows keep the driveway visibly one lane.
-  rect(349, 0, 44, floorSize.height, steel);
-  rect(352, 0, 38, floorSize.height, 0x263543);
-  for (let y = 34; y < floorSize.height - 14; y += 62) {
-    tri(371, y - 5, 367, y + 1, 375, y + 1, lip);
-    rect(370, y + 1, 2, 7, lip);
-  }
   drawBay(buildingBounds, 0x435a66);
   drawBay(rooms.council, 0x354b60);
   drawBay(rooms.treasury, 0x314f55);
@@ -104,7 +120,6 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
   rect(339, 108, 22, 18, steel);
   for (let x = 342; x < 361; x += 4) rect(x, 109, 1, 16, lip);
   portal(336, 104, 129);
-  lettering(340, 94, "‹  ENTRY", 6);
   vent(166, 24, 27);
   vent(295, 137, 31);
   // Paired conduits along the service spine.

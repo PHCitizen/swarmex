@@ -2,7 +2,7 @@
   color-scheme: dark;
   font-family: system-ui, sans-serif;
   color: #f4e6c9;
-  background: #151b24;
+  background: #182b35;
 }
 
 body {
@@ -11,12 +11,9 @@ body {
 
 main {
   --screen-gutter: clamp(8px, 2vw, 24px);
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 100dvh;
-  padding: var(--screen-gutter);
+  position: relative;
+  height: 100dvh;
+  overflow: clip;
 }
 
 .app-controls {
@@ -30,13 +27,23 @@ main {
 }
 
 .floor {
-  min-width: 0;
-  background: #203031;
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.floor:active {
+  cursor: grabbing;
+}
+
+.floor:focus-visible {
+  outline-offset: -2px;
 }
 
 .floor canvas {
   display: block;
-  max-width: 100%;
-  max-height: calc(100dvh - 2 * var(--screen-gutter));
+  width: 100%;
+  height: 100%;
   image-rendering: pixelated;
 }

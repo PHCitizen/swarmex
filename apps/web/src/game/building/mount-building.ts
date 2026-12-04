@@ -6,17 +6,27 @@ import {
   drawCharacter,
 } from "../character/character-art";
 import type { Game } from "../game";
-import { areaContains, floorSize, vault } from "./building";
+import { areaContains, floorSize, type Position, vault } from "./building";
 import { blockedFloorAreas } from "./building-navigation";
-import { drawFloor } from "./floor-art";
+import driveway from "./driveway.svg?inline";
+import { drawFloor, drawFloorApproach } from "./floor-art";
+import { type FloorView, fitFloor, floorPointAt } from "./floor-view";
 
-// Render at higher density without changing logical floor coordinates.
-const renderScale = 3;
+const textResolution = 3;
+
+function canvasSize(parent: HTMLElement) {
+  const density = Math.min(window.devicePixelRatio, 2);
+  return {
+    width: Math.max(1, Math.round(parent.clientWidth * density)),
+    height: Math.max(1, Math.round(parent.clientHeight * density)),
+  };
+}
 
 export function mountBuilding(
   parent: HTMLElement,
   game: Game,
   onReady: () => void,
+  readView: () => FloorView,
   showObstacles?: () => boolean,
   treasury?: () => PortfolioView,
 ): () => void {
@@ -26,9 +36,31 @@ export function mountBuilding(
   let nameLabel: Phaser.GameObjects.Text;
   let vaultLabel: Phaser.GameObjects.Text;
   let elapsedMs = 0;
-  const worldPointer = new Phaser.Math.Vector2();
+  let extendApproach: ReturnType<typeof drawFloorApproach>;
+  let resizeObserver: ResizeObserver | undefined;
+  const pointerListeners = new AbortController();
+  let mouse: Position | undefined;
+
+  function trackMouse(event: PointerEvent) {
+    mouse =
+      event.pointerType === "mouse" && event.buttons === 0
+        ? { x: event.clientX, y: event.clientY }
+        : undefined;
+  }
 
   function render(scene: Phaser.Scene) {
+    const view = readView();
+    const camera = scene.cameras.main;
+    const fit = fitFloor(camera);
+    const zoom = fit.scale * view.zoom;
+    const origin = floorPointAt(view, { x: 0, y: 0 });
+    const x = origin.x - fit.x / zoom;
+    const y = origin.y - fit.y / zoom;
+    const worldWidth = camera.width / zoom;
+    const worldHeight = camera.height / zoom;
+    camera.setZoom(zoom).setScroll(x, y);
+    extendApproach({ x, y, width: worldWidth, height: worldHeight });
+
     const showOverlay = showObstacles?.() ?? false;
     if (showOverlay && !obstacleOverlay) {
       obstacleOverlay = scene.add
@@ -41,10 +73,16 @@ export function mountBuilding(
     }
     obstacleOverlay?.setVisible(showOverlay);
 
-    const mouse = scene.input.mousePointer;
-    const mouseOverCanvas = scene.input.manager.isOver;
-    if (mouseOverCanvas) {
-      scene.cameras.main.getWorldPoint(mouse.x, mouse.y, worldPointer);
+    let worldPointer: Position | undefined;
+    if (mouse) {
+      const { left, top, width, height } =
+        scene.game.canvas.getBoundingClientRect();
+      if (width && height) {
+        worldPointer = {
+          x: x + ((mouse.x - left) / width) * worldWidth,
+          y: y + ((mouse.y - top) / height) * worldHeight,
+        };
+      }
     }
     nameLabel.setVisible(false);
     const stride = Math.floor(elapsedMs / 110) % 2 === 0 ? 1 : -1;
@@ -52,7 +90,7 @@ export function mountBuilding(
     const treasuryView = treasury?.();
     const portfolio = treasuryView?.portfolio;
     vaultLabel.setVisible(false);
-    if (treasuryView && mouseOverCanvas && areaContains(vault, worldPointer)) {
+    if (treasuryView && worldPointer && areaContains(vault, worldPointer)) {
       const text = vaultTooltip(treasuryView);
       if (vaultLabel.text !== text) vaultLabel.setText(text);
       vaultLabel.setVisible(true);
@@ -89,7 +127,7 @@ export function mountBuilding(
         state.name,
         state.activity === "walking" ? stride : 0,
       );
-      if (mouseOverCanvas) {
+      if (worldPointer) {
         const bounds = characterSpriteBounds(state.position, state.name);
         if (areaContains(bounds, worldPointer)) {
           // Place the label beside the sprite so it doesn't cover the next desk's Character.
@@ -124,14 +162,38 @@ export function mountBuilding(
   const renderer = new Phaser.Game({
     type: Phaser.CANVAS,
     parent,
-    width: floorSize.width * renderScale,
-    height: floorSize.height * renderScale,
+    ...canvasSize(parent),
     pixelArt: true,
+    transparent: true,
+    input: { mouse: false, touch: false, keyboard: false },
     fps: { smoothStep: false },
     scene: {
+      preload(this: Phaser.Scene) {
+        this.load.image("driveway", driveway);
+      },
       create(this: Phaser.Scene) {
-        this.cameras.main.setOrigin(0, 0).setZoom(renderScale);
-        drawFloor(this, renderScale);
+        const canvas = this.game.canvas;
+        const options = { signal: pointerListeners.signal };
+        canvas.addEventListener("pointerenter", trackMouse, options);
+        canvas.addEventListener("pointermove", trackMouse, options);
+        canvas.addEventListener("pointerdown", trackMouse, options);
+        canvas.addEventListener(
+          "pointerleave",
+          () => {
+            mouse = undefined;
+          },
+          options,
+        );
+        resizeObserver = new ResizeObserver(() => {
+          const { width, height } = canvasSize(parent);
+          if (canvas.width !== width || canvas.height !== height) {
+            this.scale.resize(width, height);
+          }
+        });
+        resizeObserver.observe(parent);
+        this.cameras.main.setOrigin(0, 0);
+        extendApproach = drawFloorApproach(this);
+        drawFloor(this, textResolution);
 
         graphics = this.add.graphics().setDepth(2);
         bubbles = game.characters.map(() =>
@@ -139,7 +201,7 @@ export function mountBuilding(
             .text(0, 0, "", {
               fontFamily: "monospace",
               fontSize: "9px",
-              resolution: renderScale,
+              resolution: textResolution,
               color: "#241b25",
               backgroundColor: "#fff2cf",
               padding: { x: 4, y: 3 },
@@ -152,7 +214,7 @@ export function mountBuilding(
           .text(0, 0, "", {
             fontFamily: "monospace",
             fontSize: "10px",
-            resolution: renderScale,
+            resolution: textResolution,
             color: "#fff2cf",
             backgroundColor: "#241b25",
             padding: { x: 4, y: 2 },
@@ -163,7 +225,7 @@ export function mountBuilding(
           .text(vault.x + vault.width + 4, vault.y + vault.height / 2, "", {
             fontFamily: "monospace",
             fontSize: "9px",
-            resolution: renderScale,
+            resolution: textResolution,
             color: "#fff2cf",
             backgroundColor: "#241b25",
             padding: { x: 5, y: 4 },
@@ -182,5 +244,11 @@ export function mountBuilding(
     },
   });
 
-  return () => renderer.destroy(true);
+  return () => {
+    resizeObserver?.disconnect();
+    pointerListeners.abort();
+    // Phaser defers destruction until the next frame. Detach before a remount.
+    renderer.canvas?.remove();
+    renderer.destroy(true);
+  };
 }

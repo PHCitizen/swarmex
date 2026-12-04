@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+// Match the floor aspect ratio so the canvas-relative landmark samples need no offsets.
+test.use({ viewport: { width: 800, height: 568 } });
+
 test("opens the floor with all three Characters at the Frontdesk without a backend", async ({
   page,
 }) => {
