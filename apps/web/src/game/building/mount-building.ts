@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import type { PortfolioView } from "../../treasury/portfolio-session";
+import { vaultTooltip } from "../../treasury/vault-tooltip";
 import {
   characterSpriteBounds,
   drawCharacter,
@@ -23,6 +24,7 @@ export function mountBuilding(
   let obstacleOverlay: Phaser.GameObjects.Graphics | undefined;
   let bubbles: Phaser.GameObjects.Text[];
   let nameLabel: Phaser.GameObjects.Text;
+  let vaultLabel: Phaser.GameObjects.Text;
   let elapsedMs = 0;
   const worldPointer = new Phaser.Math.Vector2();
 
@@ -47,8 +49,15 @@ export function mountBuilding(
     nameLabel.setVisible(false);
     const stride = Math.floor(elapsedMs / 110) % 2 === 0 ? 1 : -1;
     graphics.clear();
-    const portfolio = treasury?.().portfolio;
-    // Bound the artwork for large balances; the panel keeps exact counts.
+    const treasuryView = treasury?.();
+    const portfolio = treasuryView?.portfolio;
+    vaultLabel.setVisible(false);
+    if (treasuryView && mouseOverCanvas && areaContains(vault, worldPointer)) {
+      const text = vaultTooltip(treasuryView);
+      if (vaultLabel.text !== text) vaultLabel.setText(text);
+      vaultLabel.setVisible(true);
+    }
+    // Bound the artwork for large balances.
     if (portfolio) {
       for (
         let i = 0;
@@ -150,6 +159,18 @@ export function mountBuilding(
           })
           .setOrigin(0, 0.5)
           .setDepth(4);
+        vaultLabel = this.add
+          .text(vault.x + vault.width + 4, vault.y + vault.height / 2, "", {
+            fontFamily: "monospace",
+            fontSize: "9px",
+            resolution: renderScale,
+            color: "#fff2cf",
+            backgroundColor: "#241b25",
+            padding: { x: 5, y: 4 },
+            wordWrap: { width: 180, useAdvancedWrap: true },
+          })
+          .setOrigin(0, 0.5)
+          .setDepth(5);
         render(this);
         onReady();
       },
