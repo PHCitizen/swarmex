@@ -9,3 +9,26 @@ See the [News glossary](../contexts/news/GLOSSARY.md) for terminology.
 - Workers hand fetched items to the `news` module. The module deduplicates and saves them in SQLite, then emits a payload-free notification only if new items were committed. One wake-up can cover multiple items.
 - The POC listener runs in the backend host and reads titles and source display names from storage for console logging. It starts at the current end of the database, keeps its cursor in memory, and advances it after successfully logging a batch. The cursor tracks insertion order, not publication time. The POC listener drains synchronously until no rows remain and ignores wake-ups while draining.
 - News is opt-in through an optional `news` section in the API config, with the SQLite file path and feed settings. If the section is present but invalid, or the database cannot open, API startup fails with an error.
+
+## Enable ingestion in the API host
+
+Copy `apps/api/config.example.json` to `apps/api/config.json` and edit its `news` section:
+
+```json
+{
+  "databasePath": "./news.sqlite",
+  "source": {
+    "url": "https://feeds.bbci.co.uk/news/rss.xml",
+    "displayName": "BBC News",
+    "pollIntervalMs": 60000
+  }
+}
+```
+
+The object above is the value of `news`, alongside the existing `allowedHosts` configuration. Remove `news` entirely to disable ingestion; `null` is not a disabled setting. The feed URL must use HTTP or HTTPS without credentials or a fragment. The path and display name must not be blank, and the polling interval is an integer from 1 to 2147483647 milliseconds.
+
+Run `pnpm dev:api`. SQLite paths are relative to the process working directory (normally `apps/api` for this command), not the config file. The parent directory must already exist. `SWARMEX_API_CONFIG` can select a different JSON config file.
+
+The host logs new items as `[News] BBC News: Article title`. It captures the existing database position before starting ingestion, so a restart does not replay stored items. The logger advances its in-memory cursor only after the entire batch logs successfully; a logging failure leaves that batch eligible for retry on a later wake-up and may repeat lines already printed from it.
+
+`apps/api/src/api-host.ts` owns host composition through `startApiHost(...)`. It validates configuration and opens storage before listening, subscribes the logger before starting workers, and returns the listening `url` and an asynchronous, idempotent `stop()`. Shutdown unregisters the logger, stops ingestion, closes SQLite, and closes the HTTP server. The executable calls this cleanup on SIGINT or SIGTERM. News does not add HTTP routes or send events to browsers.
