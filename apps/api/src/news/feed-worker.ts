@@ -34,8 +34,9 @@ export function startFeedWorker(
         for (const entry of feed.items) {
           // Empty XML elements with attributes can be objects despite parser typings.
           const guid = typeof entry.guid === "string" ? entry.guid.trim() : "";
+          const atomId = typeof entry.id === "string" ? entry.id.trim() : "";
           const link = typeof entry.link === "string" ? entry.link.trim() : "";
-          const identity = guid || link;
+          const identity = guid || atomId || link;
           if (identity) items.push({ identity, title: entry.title ?? "" });
         }
         if (!signal.aborted) save(items);
