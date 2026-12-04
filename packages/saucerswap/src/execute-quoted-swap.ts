@@ -69,8 +69,9 @@ function swapTransaction(
         route.path,
         route.to.native ? evmAddress(deployment.router) : recipient,
         route.deadline,
-        exactOut ? route.output : route.input,
-        route.limit,
+        ...(exactOut
+          ? [route.receiveFloor, route.spendCap]
+          : [route.spendCap, route.receiveFloor]),
       ],
     ],
   );
@@ -83,7 +84,7 @@ function swapTransaction(
           [
             swap,
             router.encodeFunctionData("unwrapWHBAR", [
-              exactOut ? route.output : route.limit,
+              route.receiveFloor,
               recipient,
             ]),
           ],
@@ -136,11 +137,11 @@ export async function executeQuotedSwap(
         "Enter the matching ED25519 or ECDSA private key for this testnet account.",
       );
     const recipient = account.evm_address ?? evmAddress(credentials.accountId);
-    const maximumSpend =
-      route.quote.mode === "exact-out" ? route.limit : route.input;
     const transaction = swapTransaction(deployment, route, recipient);
     if (route.from.native)
-      transaction.setPayableAmount(Hbar.fromTinybars(maximumSpend.toString()));
+      transaction.setPayableAmount(
+        Hbar.fromTinybars(route.spendCap.toString()),
+      );
     const signer = Client.forTestnet();
     client = signer;
     signer.setOperator(accountId, key).setGrpcDeadline(10_000);
@@ -190,7 +191,7 @@ export async function executeQuotedSwap(
           route.from.id,
           accountId,
           deployment.router,
-          maximumSpend,
+          route.spendCap,
         ),
       );
       if (approval.status !== "confirmed")

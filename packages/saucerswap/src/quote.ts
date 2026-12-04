@@ -115,9 +115,8 @@ export type QuotedRoute = Readonly<{
   from: Asset;
   to: Asset;
   path: string;
-  input: bigint;
-  output: bigint;
-  limit: bigint;
+  spendCap: bigint;
+  receiveFloor: bigint;
   deadline: number;
 }>;
 
@@ -149,7 +148,7 @@ export async function quoteRoute(
     throw new Error("Deadline must be 30–1200 seconds.");
   }
   const exactOut = mode === "exact-out";
-  const specified = parseAmount(amount, (exactOut ? to : from).decimals);
+  const requestedAmount = parseAmount(amount, (exactOut ? to : from).decimals);
   const whbar = deployment.wrappedHbar;
   const via = from.id === whbar.id || to.id === whbar.id ? [] : [whbar];
   // For exact output the V2 callback traverses the route backwards.
@@ -161,19 +160,20 @@ export async function quoteRoute(
   const quoterResult = await readContract(
     deployment.mirror,
     deployment.quoter,
-    quoter.encodeFunctionData(method, [path, specified]),
+    quoter.encodeFunctionData(method, [path, requestedAmount]),
   );
-  const quoted = positiveAmount(
+  const estimatedAmount = positiveAmount(
     BigInt(quoter.decodeFunctionResult(method, quoterResult)[0]),
   );
-  const input = exactOut ? quoted : specified;
-  const output = exactOut ? specified : quoted;
+  const input = exactOut ? estimatedAmount : requestedAmount;
+  const output = exactOut ? requestedAmount : estimatedAmount;
   // Round up the allowed spend, and down the guaranteed receive.
-  const limit = positiveAmount(
-    exactOut
-      ? (input * BigInt(10_000 + slippageBps) + 9_999n) / 10_000n
-      : (output * BigInt(10_000 - slippageBps)) / 10_000n,
-  );
+  const spendCap = exactOut
+    ? positiveAmount((input * BigInt(10_000 + slippageBps) + 9_999n) / 10_000n)
+    : input;
+  const receiveFloor = exactOut
+    ? output
+    : positiveAmount((output * BigInt(10_000 - slippageBps)) / 10_000n);
   const deadline = Math.floor(Date.now() / 1000) + deadlineSeconds;
   return {
     quote: Object.freeze({
@@ -182,17 +182,16 @@ export async function quoteRoute(
       amountIn: formatUnits(input, from.decimals),
       amountOut: formatUnits(output, to.decimals),
       ...(exactOut
-        ? { mode, maxAmountIn: formatUnits(limit, from.decimals) }
-        : { mode, minAmountOut: formatUnits(limit, to.decimals) }),
+        ? { mode, maxAmountIn: formatUnits(spendCap, from.decimals) }
+        : { mode, minAmountOut: formatUnits(receiveFloor, to.decimals) }),
       route: Object.freeze([from, ...via, to].map(({ symbol }) => symbol)),
       expiresAt: new Date(deadline * 1000).toISOString(),
     }),
     from,
     to,
     path,
-    input,
-    output,
-    limit,
+    spendCap,
+    receiveFloor,
     deadline,
   };
 }

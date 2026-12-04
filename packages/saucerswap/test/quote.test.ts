@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createSaucerSwap } from "@swarmex/saucerswap";
+import { Interface } from "ethers";
 import { mockTestnet } from "./testnet-fixture.js";
 
 void test("quotes 0.01 HBAR for 0.1 SAUCE with a 0.0995 SAUCE minimum", async (t) => {
@@ -38,13 +39,17 @@ void test("quotes exactly 0.01 HBAR with the maximum SAUCE spend rounded up", as
   mockTestnet(t, undefined, {
     quoted: 100_001n,
     checkQuote(data) {
-      // Exact-output selector, with the WHBAR destination first in the path.
-      assert.equal(data.slice(0, 10), "0x2f80bb1d");
-      assert.equal(BigInt(`0x${data.slice(74, 138)}`), 1_000_000n);
-      assert.ok(
-        data.includes(
-          "0000000000000000000000000000000000003ad2000bb80000000000000000000000000000000000120f46",
-        ),
+      const quoter = new Interface([
+        "function quoteExactOutput(bytes,uint256)",
+      ]);
+      const [path, amountOut] = quoter.decodeFunctionData(
+        "quoteExactOutput",
+        data,
+      );
+      assert.equal(amountOut, 1_000_000n);
+      assert.equal(
+        path,
+        "0x0000000000000000000000000000000000003ad2000bb80000000000000000000000000000000000120f46",
       );
     },
   });
@@ -72,7 +77,7 @@ void test("rejects invalid amounts and unsupported pairs before contacting testn
     /at most 8 decimal places/,
   );
   await assert.rejects(
-    client.quoteSwap({ from: "HBAR", to: "HBAR", amount: "0.01" }),
+    client.quoteSwap({ from: "HBAR", to: "WHBAR", amount: "0.01" }),
     /No supported testnet route/,
   );
 });

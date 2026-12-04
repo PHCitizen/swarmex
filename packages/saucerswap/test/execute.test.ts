@@ -12,6 +12,14 @@ import { createSaucerSwap } from "@swarmex/saucerswap";
 import { Interface } from "ethers";
 import { mockTestnet } from "./testnet-fixture.js";
 
+const router = new Interface([
+  "function multicall(bytes[] data) payable returns (bytes[])",
+  "function exactInput((bytes path,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum) params) payable returns (uint256)",
+  "function exactOutput((bytes path,address recipient,uint256 deadline,uint256 amountOut,uint256 amountInMaximum) params) payable returns (uint256)",
+  "function refundETH() payable",
+  "function unwrapWHBAR(uint256 amountMinimum,address recipient) payable",
+]);
+
 void test("associates the receiving token and submits only the original HBAR quote", async (t) => {
   const key = PrivateKey.generateED25519();
   mockTestnet(t, { publicKey: key.publicKey.toStringRaw() });
@@ -24,11 +32,6 @@ void test("associates the receiving token and submits only the original HBAR quo
       assert.equal(this.tokenIds?.[0]?.toString(), "0.0.1183558");
     },
   );
-  const router = new Interface([
-    "function multicall(bytes[] data) payable returns (bytes[])",
-    "function exactInput((bytes path,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum) params) payable returns (uint256)",
-    "function refundETH() payable",
-  ]);
   t.mock.method(
     ContractExecuteTransaction.prototype,
     "execute",
@@ -194,9 +197,6 @@ for (const status of ["failed", "unknown"] as const) {
         );
       },
     );
-    const router = new Interface([
-      "function exactOutput((bytes path,address recipient,uint256 deadline,uint256 amountOut,uint256 amountInMaximum) params) payable returns (uint256)",
-    ]);
     t.mock.method(
       ContractExecuteTransaction.prototype,
       "execute",
@@ -332,13 +332,6 @@ for (const nativeInput of [true, false]) {
       tx.payableAmount?.toTinybars().toString() ?? "0",
       nativeInput ? "100500" : "0",
     );
-    const router = new Interface([
-      "function multicall(bytes[] data) payable returns (bytes[])",
-      "function exactInput((bytes path,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum) params) payable returns (uint256)",
-      "function exactOutput((bytes path,address recipient,uint256 deadline,uint256 amountOut,uint256 amountInMaximum) params) payable returns (uint256)",
-      "function refundETH() payable",
-      "function unwrapWHBAR(uint256 amountMinimum,address recipient) payable",
-    ]);
     const [calls] = router.decodeFunctionData(
       "multicall",
       tx.functionParameters,
