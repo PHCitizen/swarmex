@@ -56,28 +56,95 @@ test(
   },
 );
 
+test(
+  "the API executable starts without a config file and still serves health",
+  { timeout: 10_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), "swarmex-host-noconfig-"));
+    let stopChild = async () => {};
+    t.after(async () => {
+      await stopChild();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const child = spawn(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        fileURLToPath(new URL("../src/server.ts", import.meta.url)),
+      ],
+      {
+        env: {
+          ...process.env,
+          SWARMEX_API_CONFIG: join(directory, "missing.json"),
+          PORT: "0",
+          HOST: "127.0.0.1",
+        },
+        // Resolve `tsx` from the api package, wherever the suite was invoked from.
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    const exited = once(child, "exit");
+    stopChild = async () => {
+      if (child.exitCode === null && child.signalCode === null)
+        child.kill("SIGKILL");
+      await exited;
+    };
+    let output = "";
+    let errors = "";
+    const ready = completion();
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+      if (output.includes("Swarmex API listening on ")) ready.resolve();
+    });
+    child.stderr.on("data", (chunk) => {
+      errors += chunk;
+    });
+    await Promise.race([
+      ready.promise,
+      exited.then(() => {
+        throw new Error(`Host exited without a config file: ${errors}`);
+      }),
+    ]);
+    assert.match(output, /No API config at .*missing\.json/);
+    const url = output.match(/Swarmex API listening on (http:\/\/\S+)/)?.[1];
+    assert.ok(url, output);
+    assert.equal(await (await fetch(`${url}/api/health`)).text(), "ok");
+    // Without a config there is no allowlist, so the provider proxy denies.
+    const denied = await fetch(
+      `${url}/api/provider-proxy?${new URLSearchParams({ url: "https://api.openai.com/v1/models" })}`,
+      { headers: { "x-swarmex-proxy": "1" } },
+    );
+    assert.equal(denied.status, 403);
+    assert.match(await denied.text(), /not allowed by config/);
+  },
+);
+
 test("invalid News config and an inaccessible SQLite file fail host startup clearly", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "swarmex-host-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
+  const validSource = {
+    url: "http://127.0.0.1:1/rss",
+    displayName: "Observatory",
+    pollIntervalMs: 60_000,
+  };
   const valid = {
     databasePath: join(directory, "news.sqlite"),
-    source: {
-      url: "http://127.0.0.1:1/rss",
-      displayName: "Observatory",
-      pollIntervalMs: 60_000,
-    },
+    sources: [validSource],
   };
   for (const news of [
     null,
     false,
     {},
     { ...valid, databasePath: " " },
-    { ...valid, source: { ...valid.source, url: "not a URL" } },
-    { ...valid, source: { ...valid.source, url: "file:///feed.xml" } },
-    { ...valid, source: { ...valid.source, displayName: "" } },
+    { ...valid, sources: [] },
+    { ...valid, sources: [{ ...validSource, url: "not a URL" }] },
+    { ...valid, sources: [{ ...validSource, url: "file:///feed.xml" }] },
+    { ...valid, sources: [{ ...validSource, displayName: "" }] },
     ...[0, -1, 1.5, 2_147_483_648, "1000"].map((pollIntervalMs) => ({
       ...valid,
-      source: { ...valid.source, pollIntervalMs },
+      sources: [{ ...validSource, pollIntervalMs }],
     })),
   ]) {
     await assert.rejects(
@@ -141,11 +208,13 @@ test(
       allowedHosts: [],
       news: {
         databasePath: join(directory, "news.sqlite"),
-        source: {
-          url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/rss`,
-          displayName: "Local Observatory",
-          pollIntervalMs: 60_000,
-        },
+        sources: [
+          {
+            url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/rss`,
+            displayName: "Local Observatory",
+            pollIntervalMs: 60_000,
+          },
+        ],
       },
     };
     const seeded = completion();
@@ -186,6 +255,73 @@ test(
 );
 
 test(
+  "two News Sources ingest independently and log under their own display names",
+  { timeout: 5_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), "swarmex-host-multi-"));
+    let stopHost = async () => {};
+    const feeds = [
+      { displayName: "BBC News", title: "General report" },
+      { displayName: "CoinDesk", title: "Crypto report" },
+    ];
+    const upstreams = feeds.map(({ title }) => {
+      const server = createServer((_request, response) => {
+        response.writeHead(200, { "content-type": "application/rss+xml" });
+        response.end(`<rss version="2.0"><channel>
+          <title>Fixture</title><link>https://example.com</link><description>Fixture</description>
+          <item><guid>${title}</guid><title>${title}</title></item>
+        </channel></rss>`);
+      });
+      return server;
+    });
+    t.after(async () => {
+      await stopHost();
+      for (const upstream of upstreams) {
+        upstream.closeAllConnections();
+        await new Promise<void>((resolve) => upstream.close(() => resolve()));
+      }
+      await rm(directory, { recursive: true, force: true });
+    });
+    for (const upstream of upstreams) {
+      upstream.listen(0, "127.0.0.1");
+      await once(upstream, "listening");
+    }
+    const logs: string[] = [];
+    const logged = completion();
+    const host = await startApiHost({
+      config: {
+        allowedHosts: [],
+        news: {
+          databasePath: join(directory, "news.sqlite"),
+          sources: upstreams.map((upstream, index) => ({
+            url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/rss`,
+            displayName: feeds[index].displayName,
+            pollIntervalMs: 60_000,
+          })),
+        },
+      },
+      port: 0,
+      hostname: "127.0.0.1",
+      logger: {
+        log: (line: string) => {
+          logs.push(line);
+          if (logs.length >= feeds.length) logged.resolve();
+        },
+        error: assert.fail,
+      },
+    });
+    stopHost = () => host.stop();
+    await logged.promise;
+    assert.deepEqual(logs.sort(), [
+      "[News] BBC News: General report",
+      "[News] CoinDesk: Crypto report",
+    ]);
+    assert.equal(await (await fetch(`${host.url}/api/health`)).text(), "ok");
+    await host.stop();
+  },
+);
+
+test(
   "a failed log leaves the batch cursor unchanged for the next News wake-up",
   { timeout: 5_000 },
   async (t) => {
@@ -216,11 +352,13 @@ test(
         allowedHosts: [],
         news: {
           databasePath: join(directory, "news.sqlite"),
-          source: {
-            url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/rss`,
-            displayName: "Retry Source",
-            pollIntervalMs: 10,
-          },
+          sources: [
+            {
+              url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/rss`,
+              displayName: "Retry Source",
+              pollIntervalMs: 10,
+            },
+          ],
         },
       },
       port: 0,
@@ -256,7 +394,15 @@ test(
 
 test(
   "the API executable ingests News and exits cleanly on SIGTERM",
-  { timeout: 10_000 },
+  {
+    timeout: 10_000,
+    // Windows has no signal delivery: child.kill("SIGTERM") terminates the child
+    // unconditionally, so the handler never runs. POSIX CI still covers this.
+    skip:
+      process.platform === "win32"
+        ? "Windows cannot deliver SIGTERM to the handler."
+        : false,
+  },
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "swarmex-host-process-"));
     let stopChild = async () => {};
@@ -281,11 +427,13 @@ test(
         allowedHosts: [],
         news: {
           databasePath: join(directory, "news.sqlite"),
-          source: {
-            url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/rss`,
-            displayName: "CLI Source",
-            pollIntervalMs: 60_000,
-          },
+          sources: [
+            {
+              url: `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/rss`,
+              displayName: "CLI Source",
+              pollIntervalMs: 60_000,
+            },
+          ],
         },
       }),
     );
@@ -303,6 +451,8 @@ test(
           PORT: "0",
           HOST: "127.0.0.1",
         },
+        // Resolve `tsx` from the api package, wherever the suite was invoked from.
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
         stdio: ["ignore", "pipe", "pipe"],
       },
     );

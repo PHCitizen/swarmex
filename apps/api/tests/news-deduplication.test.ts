@@ -38,11 +38,13 @@ async function createRssFixture(t: TestContext) {
     open(sourceUrl = url) {
       const news = createNews({
         databasePath: join(directory, "news.sqlite"),
-        source: {
-          url: sourceUrl,
-          displayName: "Fixture Wire",
-          pollIntervalMs: 5,
-        },
+        sources: [
+          {
+            url: sourceUrl,
+            displayName: "Fixture Wire",
+            pollIntervalMs: 5,
+          },
+        ],
         events,
       });
       modules.push(news);

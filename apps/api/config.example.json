@@ -7,10 +7,17 @@
   ],
   "news": {
     "databasePath": "./news.sqlite",
-    "source": {
-      "url": "https://feeds.bbci.co.uk/news/rss.xml",
-      "displayName": "BBC News",
-      "pollIntervalMs": 60000
-    }
+    "sources": [
+      {
+        "url": "https://feeds.bbci.co.uk/news/rss.xml",
+        "displayName": "BBC News",
+        "pollIntervalMs": 60000
+      },
+      {
+        "url": "https://www.coindesk.com/arc/outboundfeeds/rss/",
+        "displayName": "CoinDesk",
+        "pollIntervalMs": 60000
+      }
+    ]
   }
 }

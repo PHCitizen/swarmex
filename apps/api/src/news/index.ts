@@ -14,12 +14,12 @@ export type NewsItem = {
 
 export type NewsOptions = {
   databasePath: string;
-  source: FeedSource;
+  sources: FeedSource[];
   events: Pick<AppEvent, "dispatchEvent">;
 };
 
 /** Open storage first so subscribers can capture their cursor before start(). */
-export function createNews({ databasePath, source, events }: NewsOptions) {
+export function createNews({ databasePath, sources, events }: NewsOptions) {
   const database = new DatabaseSync(databasePath);
   try {
     database.exec(`
@@ -48,10 +48,10 @@ export function createNews({ databasePath, source, events }: NewsOptions) {
   const current = database.prepare(
     "SELECT COALESCE(MAX(cursor), 0) AS cursor FROM news_items",
   );
-  let stopWorker: (() => Promise<void>) | undefined;
+  let stopWorkers: (() => Promise<void>)[] | undefined;
   let stopping: Promise<void> | undefined;
 
-  function save(items: FetchedItem[]): void {
+  function save(source: FeedSource, items: FetchedItem[]): void {
     let added = 0;
     database.exec("BEGIN");
     try {
@@ -78,11 +78,15 @@ export function createNews({ databasePath, source, events }: NewsOptions) {
     },
     start(): void {
       if (stopping) throw new Error("Cannot start a stopped News module.");
-      stopWorker ??= startFeedWorker(source, save);
+      stopWorkers ??= sources.map((source) =>
+        startFeedWorker(source, (items) => save(source, items)),
+      );
     },
     stop(): Promise<void> {
       stopping ??= (async () => {
-        await stopWorker?.();
+        if (stopWorkers) {
+          await Promise.all(stopWorkers.map((stop) => stop()));
+        }
         database.close();
       })();
       return stopping;

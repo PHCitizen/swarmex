@@ -38,11 +38,13 @@ test(
     const events = new AppEvent();
     const news = createNews({
       databasePath,
-      source: {
-        url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/rss`,
-        displayName: "Local Observatory",
-        pollIntervalMs: 60_000,
-      },
+      sources: [
+        {
+          url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/rss`,
+          displayName: "Local Observatory",
+          pollIntervalMs: 60_000,
+        },
+      ],
       events,
     });
     stopNews = () => news.stop();

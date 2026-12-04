@@ -1,27 +1,29 @@
 import { readFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
 import { startApiHost } from "./api-host";
 
-const configPath =
+const configSource =
   process.env.SWARMEX_API_CONFIG ?? new URL("../config.json", import.meta.url);
+const configUrl =
+  configSource instanceof URL ? configSource : pathToFileURL(configSource);
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST ?? "127.0.0.1";
 
-let config: unknown;
+let config: unknown = { allowedHosts: [] };
 try {
-  config = JSON.parse(
-    readFileSync(
-      configPath instanceof URL
-        ? configPath
-        : new URL(configPath, import.meta.url),
-      "utf8",
-    ),
-  );
+  config = JSON.parse(readFileSync(configUrl, "utf8"));
 } catch (error) {
-  console.error(
-    `Could not read API config at ${String(configPath)}. See config.example.json.`,
-    error,
-  );
-  process.exit(1);
+  if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    console.log(
+      `No API config at ${String(configSource)}; starting without a provider allowlist or News ingestion. See config.example.json.`,
+    );
+  } else {
+    console.error(
+      `Could not read API config at ${String(configSource)}. See config.example.json.`,
+      error,
+    );
+    process.exit(1);
+  }
 }
 
 try {

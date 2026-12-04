@@ -51,11 +51,13 @@ async function createFeedFixture(t: TestContext) {
     open() {
       const news = createNews({
         databasePath: join(directory, "news.sqlite"),
-        source: {
-          url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/rss`,
-          displayName: "Lifecycle Wire",
-          pollIntervalMs: intervalMs,
-        },
+        sources: [
+          {
+            url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/rss`,
+            displayName: "Lifecycle Wire",
+            pollIntervalMs: intervalMs,
+          },
+        ],
         events,
       });
       modules.push(news);
