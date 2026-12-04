@@ -6,13 +6,15 @@
     "node": "24.22.3"
   },
   "scripts": {
-    "dev": "pnpm --filter @swarmex/web dev",
+    "dev": "pnpm --parallel --filter @swarmex/web --filter @swarmex/api run dev",
+    "dev:web": "pnpm --filter @swarmex/web dev",
+    "dev:api": "pnpm --filter @swarmex/api dev",
     "prototype": "pnpm --filter @swarmex/web dev --open /prototype/saucerswap",
     "build": "pnpm --filter @swarmex/web build",
     "check": "biome check .",
     "format": "biome format --write .",
-    "typecheck": "pnpm --filter @swarmex/web typecheck",
-    "test": "pnpm --filter @swarmex/web test"
+    "typecheck": "pnpm --filter @swarmex/web typecheck && pnpm --filter @swarmex/api typecheck",
+    "test": "pnpm --filter @swarmex/api test && pnpm --filter @swarmex/web test"
   },
   "devDependencies": {
     "@biomejs/biome": "2.3.10",

@@ -9,6 +9,9 @@
     "test": "playwright test"
   },
   "dependencies": {
+    "@earendil-works/chord": "1.8.0",
+    "@earendil-works/pi-ai": "1.8.0",
+    "@earendil-works/pi-durable": "1.8.0",
     "@sinclair/typebox": "0.34.41",
     "@swarmex/events": "workspace:*",
     "ethers": "6.17.0",

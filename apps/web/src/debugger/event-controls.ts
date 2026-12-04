@@ -1,5 +1,6 @@
 import type { Events } from "@swarmex/events";
-import { councilChairs, floorSize } from "../game/building";
+import { councilChairs, floorSize } from "../game/building/building";
+import { createMoveId } from "../game/character/move-id";
 import { characterRoster } from "../game/game";
 
 type Field = Readonly<{ name: string; label: string; initial: string }> &
@@ -8,6 +9,15 @@ type Field = Readonly<{ name: string; label: string; initial: string }> &
     | { kind: "number"; max: number }
     | { kind: "select"; options: typeof characterRoster }
   );
+
+type CommandEventType = Exclude<
+  Events["type"],
+  | "character:move-succeeded"
+  | "character:move-failed"
+  | "chat:completion-request"
+  | "chat:completion-succeeded"
+  | "chat:completion-failed"
+>;
 
 export type EventDraft = Readonly<Record<string, string>>;
 
@@ -70,6 +80,7 @@ const controls = {
     ],
     event: ({ agentId, x, y, sitOnArrival }) => ({
       type: "character:move",
+      moveId: createMoveId(),
       agentId,
       x: Number(x),
       y: Number(y),
@@ -77,7 +88,7 @@ const controls = {
     }),
   },
 } satisfies {
-  [K in Events["type"]]: EventControl<Extract<Events, { type: K }>>;
+  [K in CommandEventType]: EventControl<Extract<Events, { type: K }>>;
 };
 
 export const eventControls: readonly EventControl[] = Object.values(controls);

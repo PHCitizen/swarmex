@@ -1,0 +1,35 @@
+import * as t from "@sinclair/typebox";
+
+const message = t.Object({
+  role: t.Union([
+    t.Literal("system"),
+    t.Literal("user"),
+    t.Literal("assistant"),
+  ]),
+  content: t.String(),
+});
+
+const requested = t.Object({
+  type: t.Literal("chat:completion-request"),
+  requestId: t.String({ minLength: 1 }),
+  sessionId: t.String({ minLength: 1 }),
+  messages: t.Array(message),
+});
+
+const succeeded = t.Object({
+  type: t.Literal("chat:completion-succeeded"),
+  requestId: t.String({ minLength: 1 }),
+  sessionId: t.String({ minLength: 1 }),
+  text: t.String(),
+});
+
+const failed = t.Object({
+  type: t.Literal("chat:completion-failed"),
+  requestId: t.String({ minLength: 1 }),
+  sessionId: t.String({ minLength: 1 }),
+  message: t.String(),
+});
+
+export const eventValidation = t.Union([requested, succeeded, failed]);
+
+export type Events = t.Static<typeof eventValidation>;
