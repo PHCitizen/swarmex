@@ -1,16 +1,21 @@
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
 import { CompletionSettingsControl } from "./completion-settings/completion-settings";
 import { CompletionSettingsStore } from "./completion-settings/settings";
-import { EventDebugger } from "./debugger/event-debugger";
 import { mountDemo } from "./demo-session";
 import { mountBuilding } from "./game/building/mount-building";
 import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
 import "./style.css";
 
-if (import.meta.env.DEV) void import("./debugger/style.css");
+const DevDebugger = import.meta.env.DEV
+  ? lazy(async () => {
+      await import("./debugger/style.css");
+      const { EventDebugger } = await import("./debugger/event-debugger");
+      return { default: EventDebugger };
+    })
+  : null;
 
 function App() {
   const host = useRef<HTMLElement>(null);
@@ -55,14 +60,16 @@ function App() {
   return (
     <main>
       <div className="app-controls">
-        {import.meta.env.DEV && (
-          <EventDebugger
-            feed={feed}
-            runDemo={runDemo}
-            onShowObstacles={(show) => {
-              showObstacles.current = show;
-            }}
-          />
+        {DevDebugger && (
+          <Suspense fallback={null}>
+            <DevDebugger
+              feed={feed}
+              runDemo={runDemo}
+              onShowObstacles={(show) => {
+                showObstacles.current = show;
+              }}
+            />
+          </Suspense>
         )}
         <CompletionSettingsControl store={completionSettings} />
       </div>

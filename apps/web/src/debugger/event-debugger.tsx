@@ -7,6 +7,7 @@ import {
   eventControls,
 } from "./event-controls";
 import { type LogEntry, observeEvents, prependEvent } from "./event-log";
+import { SwapQuotePanel } from "./swap-quote-panel";
 
 type DebuggerProps = Readonly<{
   feed: AppEvent;
@@ -142,6 +143,7 @@ export function EventDebugger({
             </label>
           </div>
         </section>
+        <SwapQuotePanel />
         <section aria-label="Events">
           <h3>Events</h3>
           <div className="debugger-field">
