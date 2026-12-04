@@ -1,4 +1,5 @@
 import {
+  AccountAllowanceApproveTransaction,
   AccountId,
   Client,
   ContractExecuteTransaction,
@@ -22,8 +23,10 @@ import type { testnet } from "./testnet.js";
 
 const router = new Interface([
   "function exactInput((bytes path,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum) params) payable returns (uint256)",
+  "function exactOutput((bytes path,address recipient,uint256 deadline,uint256 amountOut,uint256 amountInMaximum) params) payable returns (uint256)",
   "function multicall(bytes[] data) payable returns (bytes[])",
   "function refundETH() payable",
+  "function unwrapWHBAR(uint256 amountMinimum,address recipient) payable",
 ]);
 
 type MirrorAccount = {
@@ -53,7 +56,47 @@ function matchingKey(encoded: string, key: MirrorAccount["key"]) {
   }
 }
 
-export async function executeHbarSwap(
+function swapTransaction(
+  deployment: typeof testnet,
+  route: QuotedRoute,
+  recipient: string,
+) {
+  const exactOut = route.quote.mode === "exact-out";
+  const swap = router.encodeFunctionData(
+    exactOut ? "exactOutput" : "exactInput",
+    [
+      [
+        route.path,
+        route.to.native ? evmAddress(deployment.router) : recipient,
+        route.deadline,
+        exactOut ? route.output : route.input,
+        route.limit,
+      ],
+    ],
+  );
+  const data = route.from.native
+    ? router.encodeFunctionData("multicall", [
+        [swap, router.encodeFunctionData("refundETH")],
+      ])
+    : route.to.native
+      ? router.encodeFunctionData("multicall", [
+          [
+            swap,
+            router.encodeFunctionData("unwrapWHBAR", [
+              exactOut ? route.output : route.limit,
+              recipient,
+            ]),
+          ],
+        ])
+      : swap;
+
+  return new ContractExecuteTransaction()
+    .setContractId(deployment.router)
+    .setGas(2_000_000)
+    .setFunctionParameters(getBytes(data));
+}
+
+export async function executeQuotedSwap(
   deployment: typeof testnet,
   route: QuotedRoute,
   credentials: SigningCredentials,
@@ -92,28 +135,12 @@ export async function executeHbarSwap(
         "failed",
         "Enter the matching ED25519 or ECDSA private key for this testnet account.",
       );
-    const { tokens } = await requestMirrorNode<{
-      tokens: { token_id: string }[];
-    }>(
-      `${accountUrl}/tokens?token.id=${route.outputToken}&limit=1`,
-      undefined,
-      signal,
-    );
     const recipient = account.evm_address ?? evmAddress(credentials.accountId);
-    const data = router.encodeFunctionData("multicall", [
-      [
-        router.encodeFunctionData("exactInput", [
-          [
-            route.path,
-            recipient,
-            route.deadline,
-            route.input,
-            route.minimumOut,
-          ],
-        ]),
-        router.encodeFunctionData("refundETH"),
-      ],
-    ]);
+    const maximumSpend =
+      route.quote.mode === "exact-out" ? route.limit : route.input;
+    const transaction = swapTransaction(deployment, route, recipient);
+    if (route.from.native)
+      transaction.setPayableAmount(Hbar.fromTinybars(maximumSpend.toString()));
     const signer = Client.forTestnet();
     client = signer;
     signer.setOperator(accountId, key).setGrpcDeadline(10_000);
@@ -137,24 +164,39 @@ export async function executeHbarSwap(
       });
     }
 
-    if (!tokens.some(({ token_id }) => token_id === route.outputToken)) {
-      const association = await submit(
-        "associate-output",
-        new TokenAssociateTransaction()
-          .setAccountId(accountId)
-          .setTokenIds([route.outputToken]),
+    if (!route.to.native) {
+      const { tokens } = await requestMirrorNode<{
+        tokens: { token_id: string }[];
+      }>(
+        `${accountUrl}/tokens?token.id=${route.to.id}&limit=1`,
+        undefined,
+        signal,
       );
-      if (association.status !== "confirmed")
-        return finish(association.status, association.message);
+      if (!tokens.some(({ token_id }) => token_id === route.to.id)) {
+        const association = await submit(
+          "associate-output",
+          new TokenAssociateTransaction()
+            .setAccountId(accountId)
+            .setTokenIds([route.to.id]),
+        );
+        if (association.status !== "confirmed")
+          return finish(association.status, association.message);
+      }
     }
-    const swap = await submit(
-      "swap",
-      new ContractExecuteTransaction()
-        .setContractId(deployment.router)
-        .setGas(2_000_000)
-        .setFunctionParameters(getBytes(data))
-        .setPayableAmount(Hbar.fromTinybars(route.input.toString())),
-    );
+    if (!route.from.native) {
+      const approval = await submit(
+        "approve-router",
+        new AccountAllowanceApproveTransaction().approveTokenAllowance(
+          route.from.id,
+          accountId,
+          deployment.router,
+          maximumSpend,
+        ),
+      );
+      if (approval.status !== "confirmed")
+        return finish(approval.status, approval.message);
+    }
+    const swap = await submit("swap", transaction);
     return finish(swap.status, swap.message);
   } catch {
     return finish(

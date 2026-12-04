@@ -13,6 +13,7 @@ void test("quotes 0.01 HBAR for 0.1 SAUCE with a 0.0995 SAUCE minimum", async (t
   });
   assert.equal(quote.amountIn, "0.01");
   assert.equal(quote.amountOut, "0.1");
+  assert.equal(quote.mode, "exact-in");
   assert.equal(quote.minAmountOut, "0.0995");
   assert.deepEqual(quote.route, ["HBAR", "SAUCE"]);
   assert.ok(Date.parse(quote.expiresAt) > Date.now());
@@ -33,6 +34,34 @@ void test("quotes 0.01 HBAR for 0.1 SAUCE with a 0.0995 SAUCE minimum", async (t
   assert.equal(shorthand.amountIn, "0.01");
 });
 
+void test("quotes exactly 0.01 HBAR with the maximum SAUCE spend rounded up", async (t) => {
+  mockTestnet(t, undefined, {
+    quoted: 100_001n,
+    checkQuote(data) {
+      // Exact-output selector, with the WHBAR destination first in the path.
+      assert.equal(data.slice(0, 10), "0x2f80bb1d");
+      assert.equal(BigInt(`0x${data.slice(74, 138)}`), 1_000_000n);
+      assert.ok(
+        data.includes(
+          "0000000000000000000000000000000000003ad2000bb80000000000000000000000000000000000120f46",
+        ),
+      );
+    },
+  });
+  const client = createSaucerSwap({ network: "testnet" });
+  const quote = await client.quoteSwap({
+    from: "SAUCE",
+    to: "HBAR",
+    mode: "exact-out",
+    amount: "0.01",
+  });
+  assert.equal(quote.mode, "exact-out");
+  assert.equal(quote.amountIn, "0.100001");
+  assert.equal(quote.amountOut, "0.01");
+  assert.equal(quote.maxAmountIn, "0.100502");
+  assert.deepEqual(quote.route, ["SAUCE", "HBAR"]);
+});
+
 void test("rejects invalid amounts and unsupported pairs before contacting testnet", async (t) => {
   t.mock.method(globalThis, "fetch", () =>
     assert.fail("Unexpected network request"),
@@ -44,6 +73,6 @@ void test("rejects invalid amounts and unsupported pairs before contacting testn
   );
   await assert.rejects(
     client.quoteSwap({ from: "HBAR", to: "HBAR", amount: "0.01" }),
-    /No supported HBAR-to-token route/,
+    /No supported testnet route/,
   );
 });

@@ -11,7 +11,7 @@ export type SigningCredentials = Readonly<{
 }>;
 
 export type SwapTransaction = Readonly<{
-  step: "associate-output" | "swap";
+  step: "associate-output" | "approve-router" | "swap";
   status: "submitting" | "confirmed" | "failed" | "unknown";
   id: string;
   hashscan: string;

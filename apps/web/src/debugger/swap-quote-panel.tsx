@@ -1,11 +1,24 @@
-import { createSaucerSwap } from "@swarmex/saucerswap";
+import { createSaucerSwap, type SwapRequest } from "@swarmex/saucerswap";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { ManualSwapControls } from "./manual-swap-controls";
 import { ManualSwapSession } from "./manual-swap-session";
+import { SwapQuoteAmounts } from "./swap-quote-amounts";
 import { SwapQuoteSession } from "./swap-quote-session";
 
 const client = createSaucerSwap({ network: "testnet" });
-const targets = client.supportedAssets.filter((asset) => !asset.native);
+const assets = client.supportedAssets;
+type Asset = (typeof assets)[number];
+type Terms = {
+  from: Asset;
+  to: Asset;
+  mode: NonNullable<SwapRequest["mode"]>;
+  amount: string;
+  slippage: string;
+};
+
+function assetFor(symbol: string) {
+  return assets.find((asset) => asset.symbol === symbol);
+}
 
 export function SwapQuotePanel() {
   const id = useId();
@@ -18,11 +31,17 @@ export function SwapQuotePanel() {
         return current.status === "quoted" ? current.quote : undefined;
       }, client.executeQuotedSwap),
   );
-  const [target, setTarget] = useState<
-    (typeof targets)[number]["symbol"] | undefined
-  >(targets[0]?.symbol);
-  const [amount, setAmount] = useState("");
-  const [slippage, setSlippage] = useState("");
+  const [terms, setTerms] = useState<Terms>(() => {
+    const from = assets.find((asset) => asset.native);
+    const to = assets.find((asset) => asset.id !== from?.id);
+    if (!from || !to) throw new Error("Missing testnet swap assets.");
+    return { from, to, mode: "exact-in", amount: "", slippage: "" };
+  });
+  const targets = assets.filter(({ id }) => id !== terms.from.id);
+  function editTerms(change: Partial<Terms>) {
+    session.invalidate();
+    setTerms((current) => ({ ...current, ...change }));
+  }
   const quote = state.status === "quoted" ? state.quote : undefined;
 
   useEffect(() => {
@@ -42,38 +61,64 @@ export function SwapQuotePanel() {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          if (!target || session.current().status === "loading") return;
+          if (session.current().status === "loading") return;
           void session.getQuote({
-            from: "HBAR",
-            to: target,
-            amount: amount.trim(),
-            slippageBps: slippage.trim() ? Number(slippage) : undefined,
+            from: terms.from.symbol,
+            to: terms.to.symbol,
+            mode: terms.mode,
+            amount: terms.amount.trim(),
+            slippageBps: terms.slippage.trim()
+              ? Number(terms.slippage)
+              : undefined,
           });
         }}
       >
         <div className="debugger-field">
-          <label htmlFor={`${id}-amount`}>Amount to spend (HBAR)</label>
-          <input
-            id={`${id}-amount`}
-            inputMode="decimal"
-            value={amount}
-            onChange={(event) => {
-              setAmount(event.target.value);
-              session.invalidate();
-            }}
-          />
+          <label htmlFor={`${id}-mode`}>Quote mode</label>
+          <select
+            id={`${id}-mode`}
+            value={terms.mode}
+            onChange={(event) =>
+              editTerms({
+                mode:
+                  event.target.value === "exact-out" ? "exact-out" : "exact-in",
+              })
+            }
+          >
+            <option value="exact-in">Exact input</option>
+            <option value="exact-out">Exact output</option>
+          </select>
         </div>
         <div className="debugger-field">
-          <label htmlFor={`${id}-target`}>Receive token</label>
+          <label htmlFor={`${id}-source`}>Spend asset</label>
+          <select
+            id={`${id}-source`}
+            value={terms.from.symbol}
+            onChange={(event) => {
+              const from = assetFor(event.target.value);
+              if (!from) return;
+              // If the previous destination is no longer eligible, reverse the pair.
+              editTerms({
+                from,
+                to: from.id === terms.to.id ? terms.from : terms.to,
+              });
+            }}
+          >
+            {assets.map(({ symbol }) => (
+              <option key={symbol} value={symbol}>
+                {symbol}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="debugger-field">
+          <label htmlFor={`${id}-target`}>Receive asset</label>
           <select
             id={`${id}-target`}
-            value={target}
+            value={terms.to.symbol}
             onChange={(event) => {
-              setTarget(
-                targets.find(({ symbol }) => symbol === event.target.value)
-                  ?.symbol,
-              );
-              session.invalidate();
+              const to = assetFor(event.target.value);
+              if (to) editTerms({ to });
             }}
           >
             {targets.map(({ symbol }) => (
@@ -84,19 +129,29 @@ export function SwapQuotePanel() {
           </select>
         </div>
         <div className="debugger-field">
+          <label htmlFor={`${id}-amount`}>
+            {terms.mode === "exact-in"
+              ? `Amount to spend (${terms.from.symbol})`
+              : `Amount to receive (${terms.to.symbol})`}
+          </label>
+          <input
+            id={`${id}-amount`}
+            inputMode="decimal"
+            value={terms.amount}
+            onChange={(event) => editTerms({ amount: event.target.value })}
+          />
+        </div>
+        <div className="debugger-field">
           <label htmlFor={`${id}-slippage`}>Slippage (basis points)</label>
           <input
             id={`${id}-slippage`}
             inputMode="numeric"
             placeholder="50 (default)"
-            value={slippage}
-            onChange={(event) => {
-              setSlippage(event.target.value);
-              session.invalidate();
-            }}
+            value={terms.slippage}
+            onChange={(event) => editTerms({ slippage: event.target.value })}
           />
         </div>
-        <button type="submit" disabled={state.status === "loading" || !target}>
+        <button type="submit" disabled={state.status === "loading"}>
           Get live quote
         </button>
       </form>
@@ -106,12 +161,7 @@ export function SwapQuotePanel() {
         {state.status === "expired" && <p>Quote expired. Get a fresh quote.</p>}
         {quote && (
           <>
-            <p>
-              Quoted output: {quote.amountOut} {quote.to}
-            </p>
-            <p>
-              Minimum receive: {quote.minAmountOut} {quote.to}
-            </p>
+            <SwapQuoteAmounts quote={quote} />
             <p>Route: {quote.route.join(" → ")}</p>
             <p>
               Expires at{" "}

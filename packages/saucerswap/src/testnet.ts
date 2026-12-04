@@ -1,5 +1,12 @@
 // https://docs.saucerswap.finance/developers/contracts.md
 // Reviewed pools from https://test-api.saucerswap.finance/v2/pools
+const wrappedHbar = {
+  symbol: "WHBAR",
+  id: "0.0.15058",
+  decimals: 8,
+  native: false,
+} as const;
+
 export const testnet = {
   network: "testnet",
   mirror: "https://testnet.mirrornode.hedera.com/api/v1",
@@ -8,8 +15,10 @@ export const testnet = {
   router: "0.0.1414040",
   explorer: "https://hashscan.io/testnet/transaction/",
   maxFeeHbar: 5,
+  wrappedHbar,
   assets: [
-    { symbol: "HBAR", id: "0.0.15058", decimals: 8, native: true },
+    { ...wrappedHbar, symbol: "HBAR", native: true },
+    wrappedHbar,
     { symbol: "SAUCE", id: "0.0.1183558", decimals: 6, native: false },
     { symbol: "USDC", id: "0.0.5449", decimals: 6, native: false },
   ],

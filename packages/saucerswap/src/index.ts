@@ -1,7 +1,7 @@
 import type { ExecutionOptions, SigningCredentials } from "./execution.js";
 import {
-  exactInputQuote,
   type QuotedRoute,
+  quoteRoute,
   type SwapQuote,
   type SwapRequest,
 } from "./quote.js";
@@ -29,7 +29,7 @@ export function createSaucerSwap({ network }: { network: "testnet" }) {
       testnet.assets.map((asset) => Object.freeze({ ...asset })),
     ),
     async quoteSwap(request: SwapRequest) {
-      const route = await exactInputQuote(testnet, request);
+      const route = await quoteRoute(testnet, request);
       available.set(route.quote, route);
       return route.quote;
     },
@@ -44,8 +44,8 @@ export function createSaucerSwap({ network }: { network: "testnet" }) {
       if (Date.now() >= route.deadline * 1000)
         throw new Error("Quote expired. Get a fresh quote.");
       available.delete(quote);
-      const { executeHbarSwap } = await import("./execute-hbar-swap.js");
-      return executeHbarSwap(
+      const { executeQuotedSwap } = await import("./execute-quoted-swap.js");
+      return executeQuotedSwap(
         testnet,
         route,
         { accountId, privateKey },

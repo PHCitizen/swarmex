@@ -1,6 +1,13 @@
-import type { SwapQuote } from "@swarmex/saucerswap";
+import type { SwapQuote, SwapTransaction } from "@swarmex/saucerswap";
 import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import type { ManualSwapSession } from "./manual-swap-session";
+import { SwapQuoteAmounts } from "./swap-quote-amounts";
+
+const stepLabels: Record<SwapTransaction["step"], string> = {
+  "associate-output": "Receiving-token association",
+  "approve-router": "Router allowance approval",
+  swap: "Swap",
+};
 
 export function ManualSwapControls({
   session,
@@ -85,15 +92,13 @@ export function ManualSwapControls({
         <section aria-labelledby={`${id}-confirm`}>
           <h4 id={`${id}-confirm`}>Review Hedera testnet swap</h4>
           <p>Signing account: {confirmation.accountId}</p>
+          <SwapQuoteAmounts quote={confirmation.quote} />
           <p>
-            Spend {confirmation.quote.amountIn} HBAR; receive at least{" "}
-            {confirmation.quote.minAmountOut} {confirmation.quote.to}.
-          </p>
-          <p>
-            The receiving token may need a separate association transaction.
-            Each transaction can incur a fee, even if the swap fails (up to{" "}
-            {maxFee} HBAR per transaction). Fees are not included in the swap
-            amounts.
+            Receiving a token may require association. Spending a token requires
+            a router allowance capped at the authorized spend; unused allowance
+            can remain. Each transaction can incur a fee, even if the swap fails
+            (up to {maxFee} HBAR per transaction). Fees are not included in the
+            swap amounts.
           </p>
           <button
             type="button"
@@ -123,10 +128,7 @@ export function ManualSwapControls({
               <ul>
                 {attempt.transactions.map(({ step, status, id, hashscan }) => (
                   <li key={id}>
-                    {step === "associate-output"
-                      ? "Receiving-token association"
-                      : "Swap"}
-                    : {status} —{" "}
+                    {stepLabels[step]}: {status} —{" "}
                     <a href={hashscan} target="_blank" rel="noreferrer">
                       {id} (HashScan)
                     </a>

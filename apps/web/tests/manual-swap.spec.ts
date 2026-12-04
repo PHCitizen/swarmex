@@ -5,6 +5,7 @@ import type {
   SwapQuote,
 } from "@swarmex/saucerswap";
 import { ManualSwapSession } from "../src/debugger/manual-swap-session";
+import { SwapQuoteSession } from "../src/debugger/swap-quote-session";
 
 const quote: SwapQuote = {
   from: "HBAR",
@@ -59,6 +60,53 @@ test("changing accounts requires fresh confirmation, not a fresh quote", async (
   expect(signers).toEqual([
     { accountId: "0.0.43", privateKey: "page-only-key" },
   ]);
+});
+
+test("changing quote mode requires a fresh quote and confirmation of the maximum spend", async () => {
+  const exactOutput: SwapQuote = {
+    from: "HBAR",
+    to: "SAUCE",
+    mode: "exact-out",
+    amountIn: "0.001",
+    amountOut: "0.01",
+    maxAmountIn: "0.001005",
+    route: ["HBAR", "SAUCE"],
+    expiresAt: quote.expiresAt,
+  };
+  const quotes = new SwapQuoteSession(async ({ mode }) =>
+    mode === "exact-out" ? exactOutput : quote,
+  );
+  const executed: SwapQuote[] = [];
+  const manual = new ManualSwapSession(
+    () => {
+      const state = quotes.current();
+      return state.status === "quoted" ? state.quote : undefined;
+    },
+    async (original) => {
+      executed.push(original);
+      return confirmed;
+    },
+    now,
+  );
+  manual.setAccount("0.0.42");
+  manual.setKey("page-only-key");
+  const terms = { from: "HBAR", to: "SAUCE", amount: "0.01" } as const;
+  await quotes.getQuote({ ...terms, mode: "exact-in" });
+  const old = manual.review();
+  expect(old?.quote).toBe(quote);
+
+  quotes.invalidate();
+  expect(manual.review()).toBeUndefined();
+  await quotes.getQuote({ ...terms, mode: "exact-out" });
+  expect(await manual.confirm(old)).toBe(false);
+  const next = manual.review();
+  expect(next).toMatchObject({
+    accountId: "0.0.42",
+    quote: { mode: "exact-out", maxAmountIn: "0.001005" },
+  });
+  expect(await manual.confirm(next)).toBe(true);
+  expect(executed).toHaveLength(1);
+  expect(executed[0]).toBe(exactOutput);
 });
 
 test("a confirmed attempt keeps its credentials even after Clear key and an account edit", async () => {
