@@ -1,4 +1,5 @@
 import { formatUnits, Interface, parseUnits, solidityPacked } from "ethers";
+import { evmAddress, readContract, requestMirrorNode } from "./mirror-node.js";
 import type { testnet } from "./testnet.js";
 
 type Deployment = typeof testnet;
@@ -32,10 +33,6 @@ const quoter = new Interface([
   "function quoteExactInput(bytes path,uint256 amountIn) returns (uint256 amountOut,uint160[] sqrtPriceX96AfterList,uint32[] initializedTicksCrossedList,uint256 gasEstimate)",
 ]);
 
-function address(id: string) {
-  return `0x${BigInt(id.slice(4)).toString(16).padStart(40, "0")}`;
-}
-
 function findAsset(deployment: Deployment, reference: TokenReference) {
   const asset = deployment.assets.find(
     ({ symbol, id, native }) =>
@@ -55,42 +52,13 @@ function positiveAmount(value: bigint) {
 }
 
 function parseAmount(amount: string, decimals: number) {
-  if (!/^\d+(\.\d+)?$/.test(amount)) {
+  if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(amount)) {
     throw new Error("Enter a positive decimal amount.");
   }
   if ((amount.split(".")[1]?.length ?? 0) > decimals) {
     throw new Error(`Enter at most ${decimals} decimal places.`);
   }
   return positiveAmount(parseUnits(amount, decimals));
-}
-
-async function request<T>(
-  url: string,
-  body?: { to: string; data: string },
-): Promise<T> {
-  const response = await fetch(url, {
-    method: body ? "POST" : "GET",
-    headers: body ? { "content-type": "application/json" } : undefined,
-    body: body ? JSON.stringify({ block: "latest", ...body }) : undefined,
-    redirect: "error",
-    signal: AbortSignal.timeout(30_000),
-  });
-  if (!response.ok)
-    throw new Error(
-      `Hedera testnet quote service returned HTTP ${response.status}.`,
-    );
-  return (await response.json()) as T;
-}
-
-async function readContract(deployment: Deployment, id: string, data: string) {
-  const response = await request<{ result?: string; error_message?: string }>(
-    `${deployment.mirror}/contracts/call`,
-    { to: address(id), data },
-  );
-  if (!response.result || response.error_message) {
-    throw new Error("Hedera testnet could not simulate this route.");
-  }
-  return response.result;
 }
 
 export async function exactInputQuote(
@@ -119,15 +87,15 @@ export async function exactInputQuote(
     throw new Error("Deadline must be 30–1200 seconds.");
   }
   const input = parseAmount(amount, from.decimals);
-  const tokens = [address(from.id), address(to.id)];
+  const tokens = [evmAddress(from.id), evmAddress(to.id)];
   const factoryResult = await readContract(
-    deployment,
+    deployment.mirror,
     deployment.factory,
     factory.encodeFunctionData("getPool", [...tokens, pool.fee]),
   );
   const [poolAddress] = factory.decodeFunctionResult("getPool", factoryResult);
   // CREATE2 pools have EVM aliases distinct from their long-zero contract IDs.
-  const identity = await request<{
+  const identity = await requestMirrorNode<{
     contract_id: string;
     evm_address: string;
     deleted: boolean;
@@ -143,16 +111,15 @@ export async function exactInputQuote(
     ["address", "uint24", "address"],
     [tokens[0], pool.fee, tokens[1]],
   );
-  const result = await readContract(
-    deployment,
+  const quoterResult = await readContract(
+    deployment.mirror,
     deployment.quoter,
     quoter.encodeFunctionData("quoteExactInput", [path, input]),
   );
-  const [output] = quoter.decodeFunctionResult(
-    "quoteExactInput",
-    result,
-  ) as unknown as [bigint];
-  const minimum = positiveAmount(
+  const output = BigInt(
+    quoter.decodeFunctionResult("quoteExactInput", quoterResult)[0],
+  );
+  const minimumOut = positiveAmount(
     (positiveAmount(output) * BigInt(10_000 - slippageBps)) / 10_000n,
   );
   return Object.freeze({
@@ -161,7 +128,7 @@ export async function exactInputQuote(
     mode: "exact-in",
     amountIn: formatUnits(input, from.decimals),
     amountOut: formatUnits(output, to.decimals),
-    minAmountOut: formatUnits(minimum, to.decimals),
+    minAmountOut: formatUnits(minimumOut, to.decimals),
     route: Object.freeze([from.symbol, to.symbol]),
     expiresAt: new Date(Date.now() + deadlineSeconds * 1000).toISOString(),
   });

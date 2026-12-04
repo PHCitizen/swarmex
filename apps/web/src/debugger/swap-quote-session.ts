@@ -8,44 +8,52 @@ type QuoteState =
 export class SwapQuoteSession {
   #state: QuoteState = { status: "idle" };
   #revision = 0;
+  #listeners = new Set<() => void>();
 
   constructor(
     private readonly quoteSwap: (request: SwapRequest) => Promise<SwapQuote>,
   ) {}
 
-  get state(): QuoteState {
-    return this.#state;
+  current = (): QuoteState => this.#state;
+
+  subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  #publish(state: QuoteState) {
+    this.#state = state;
+    for (const listener of this.#listeners) listener();
   }
 
   invalidate() {
     this.#revision++;
-    this.#state = { status: "idle" };
+    this.#publish({ status: "idle" });
   }
 
   async getQuote(request: SwapRequest) {
     const revision = ++this.#revision;
-    this.#state = { status: "loading" };
+    this.#publish({ status: "loading" });
     try {
       const quote = await this.quoteSwap(request);
       if (revision === this.#revision)
-        this.#state = { status: "quoted", quote };
+        this.#publish({ status: "quoted", quote });
     } catch (error) {
       if (revision === this.#revision) {
-        this.#state = {
+        this.#publish({
           status: "error",
           message:
             error instanceof Error ? error.message : "Could not get a quote.",
-        };
+        });
       }
     }
   }
 
-  expire(now = Date.now()) {
-    if (
-      this.#state.status === "quoted" &&
-      now >= Date.parse(this.#state.quote.expiresAt)
-    ) {
-      this.#state = { status: "expired" };
-    }
+  /** Expire the current quote, or return the delay until the next check. */
+  refreshExpiry(now = Date.now()): number | undefined {
+    if (this.#state.status !== "quoted") return;
+    const remaining = Date.parse(this.#state.quote.expiresAt) - now;
+    if (remaining > 0) return remaining;
+    this.#publish({ status: "expired" });
   }
 }

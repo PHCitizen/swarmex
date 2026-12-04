@@ -1,5 +1,5 @@
 import { createSaucerSwap } from "@swarmex/saucerswap";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useState, useSyncExternalStore } from "react";
 import { SwapQuoteSession } from "./swap-quote-session";
 
 const client = createSaucerSwap({ network: "testnet" });
@@ -8,7 +8,7 @@ const targets = client.supportedAssets.filter((asset) => !asset.native);
 export function SwapQuotePanel() {
   const id = useId();
   const [session] = useState(() => new SwapQuoteSession(client.quoteSwap));
-  const [state, setState] = useState(session.state);
+  const state = useSyncExternalStore(session.subscribe, session.current);
   const [target, setTarget] = useState<
     (typeof targets)[number]["symbol"] | undefined
   >(targets[0]?.symbol);
@@ -18,37 +18,28 @@ export function SwapQuotePanel() {
 
   useEffect(() => {
     if (!quote) return;
-    const timer = setTimeout(
-      () => {
-        session.expire();
-        setState(session.state);
-      },
-      Math.max(0, Date.parse(quote.expiresAt) - Date.now()),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    function checkExpiry() {
+      const remaining = session.refreshExpiry();
+      if (remaining !== undefined) timer = setTimeout(checkExpiry, remaining);
+    }
+    checkExpiry();
     return () => clearTimeout(timer);
   }, [quote, session]);
-
-  function invalidate() {
-    session.invalidate();
-    setState(session.state);
-  }
 
   return (
     <section aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>Swap · Hedera testnet</h3>
       <form
-        onSubmit={async (event) => {
+        onSubmit={(event) => {
           event.preventDefault();
-          if (!target || session.state.status === "loading") return;
-          const pending = session.getQuote({
+          if (!target || session.current().status === "loading") return;
+          void session.getQuote({
             from: "HBAR",
             to: target,
             amount: amount.trim(),
             slippageBps: slippage.trim() ? Number(slippage) : undefined,
           });
-          setState(session.state);
-          await pending;
-          setState(session.state);
         }}
       >
         <div className="debugger-field">
@@ -59,7 +50,7 @@ export function SwapQuotePanel() {
             value={amount}
             onChange={(event) => {
               setAmount(event.target.value);
-              invalidate();
+              session.invalidate();
             }}
           />
         </div>
@@ -73,7 +64,7 @@ export function SwapQuotePanel() {
                 targets.find(({ symbol }) => symbol === event.target.value)
                   ?.symbol,
               );
-              invalidate();
+              session.invalidate();
             }}
           >
             {targets.map(({ symbol }) => (
@@ -92,7 +83,7 @@ export function SwapQuotePanel() {
             value={slippage}
             onChange={(event) => {
               setSlippage(event.target.value);
-              invalidate();
+              session.invalidate();
             }}
           />
         </div>

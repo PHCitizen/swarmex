@@ -46,6 +46,13 @@ void test("quotes 0.01 HBAR for 0.1 SAUCE with a 0.0995 SAUCE minimum", async (t
   assert.equal(quote.minAmountOut, "0.0995");
   assert.deepEqual(quote.route, ["HBAR", "SAUCE"]);
   assert.ok(Date.parse(quote.expiresAt) > Date.now());
+
+  const shorthand = await client.quoteSwap({
+    from: "HBAR",
+    to: "SAUCE",
+    amount: ".01",
+  });
+  assert.equal(shorthand.amountIn, "0.01");
 });
 
 void test("rejects invalid amounts and unsupported pairs before contacting testnet", async (t) => {
