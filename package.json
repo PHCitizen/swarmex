@@ -7,6 +7,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @swarmex/web dev",
+    "prototype": "pnpm --filter @swarmex/web dev --open /prototype/saucerswap",
     "build": "pnpm --filter @swarmex/web build",
     "check": "biome check .",
     "format": "biome format --write .",

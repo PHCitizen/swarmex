@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useRef, useState } from "react";
+import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { EventDebugger } from "./debugger/event-debugger";
 import { mountDemo } from "./demo-session";
@@ -51,8 +51,20 @@ function App() {
 const root = document.getElementById("root");
 if (!root) throw new Error("Missing application root");
 
+const isSwapPrototype =
+  window.location.pathname.replace(/\/$/, "") === "/prototype/saucerswap";
+const SaucerSwapPrototype = lazy(
+  () => import("./prototypes/saucerswap/SaucerSwapPrototype"),
+);
+
 createRoot(root).render(
   <StrictMode>
-    <App />
+    {isSwapPrototype ? (
+      <Suspense fallback={<p>Loading SaucerSwap prototype…</p>}>
+        <SaucerSwapPrototype />
+      </Suspense>
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );
