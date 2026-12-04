@@ -2,7 +2,7 @@
 
 The first release is a frontend-only, top-down pixel game. It uses synthetic events and does not run a backend or live agents.
 
-The floor scales to fit the available viewport width and height without changing its aspect ratio or render resolution.
+The floor scales to fit the available viewport width and height without changing its aspect ratio or render resolution. The background fills the viewport behind and around the canvas. The driveway continues to the top and bottom edges of the viewport, and the dashed line above the building runs from the left edge to the driveway.
 
 In development, the **Debugger** button at the top-left opens a floating panel over the floor. It contains **Controls** (**Run Demo** and **Show obstacles**), **Events** triggers, and a live **Event Log**. Production builds omit the debugger and render only the floor.
 

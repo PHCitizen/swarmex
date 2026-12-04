@@ -6,7 +6,6 @@ import {
   councilChairs,
   councilTable,
   doors,
-  floorSize,
   frontdeskBounds,
   frontdeskTables,
   rooms,
@@ -84,17 +83,6 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
   const drawBay = ({ x, y, width, height }: Area, color: number) =>
     bay(x, y, width, height, color);
 
-  rect(0, 0, floorSize.width, floorSize.height, 0x182b35);
-  for (let x = 6; x < buildingBounds.x + buildingBounds.width; x += 12)
-    rect(x, 8, 6, 1, steel);
-
-  // Direction arrows keep the driveway visibly one lane.
-  rect(349, 0, 44, floorSize.height, steel);
-  rect(352, 0, 38, floorSize.height, 0x263543);
-  for (let y = 34; y < floorSize.height - 14; y += 62) {
-    tri(371, y - 5, 367, y + 1, 375, y + 1, lip);
-    rect(370, y + 1, 2, 7, lip);
-  }
   drawBay(buildingBounds, 0x435a66);
   drawBay(rooms.council, 0x354b60);
   drawBay(rooms.treasury, 0x314f55);

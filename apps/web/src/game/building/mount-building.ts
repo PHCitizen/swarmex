@@ -127,6 +127,7 @@ export function mountBuilding(
     width: floorSize.width * renderScale,
     height: floorSize.height * renderScale,
     pixelArt: true,
+    transparent: true,
     fps: { smoothStep: false },
     scene: {
       create(this: Phaser.Scene) {

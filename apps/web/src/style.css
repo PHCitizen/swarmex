@@ -2,7 +2,7 @@
   color-scheme: dark;
   font-family: system-ui, sans-serif;
   color: #f4e6c9;
-  background: #151b24;
+  background: #182b35;
 }
 
 body {
@@ -16,6 +16,7 @@ main {
   align-items: center;
   justify-content: center;
   min-height: 100dvh;
+  overflow: clip;
   padding: var(--screen-gutter);
 }
 
@@ -30,11 +31,47 @@ main {
 }
 
 .floor {
+  /* Match the scale of the 400 × 284 floor drawn at 3× density. */
+  --floor-unit: min(
+    3px,
+    calc((100vw - 2 * var(--screen-gutter)) / 400),
+    calc((100dvh - 2 * var(--screen-gutter)) / 284)
+  );
+  position: relative;
   min-width: 0;
-  background: #203031;
+}
+
+/* The driveway and its top approach continue beyond the canvas. */
+.floor::before,
+.floor::after {
+  position: absolute;
+  pointer-events: none;
+  content: "";
+}
+
+.floor::before {
+  inset-block: -100dvh;
+  left: calc(349 * var(--floor-unit));
+  width: calc(44 * var(--floor-unit));
+  background:
+    url("./game/building/driveway.svg") center / 100%
+    calc(62 * var(--floor-unit)) repeat-y;
+}
+
+.floor::after {
+  top: calc(8 * var(--floor-unit));
+  right: calc(52 * var(--floor-unit));
+  left: -100vw;
+  height: var(--floor-unit);
+  background: repeating-linear-gradient(
+    to left,
+    #52697b 0 calc(6 * var(--floor-unit)),
+    transparent calc(6 * var(--floor-unit)) calc(12 * var(--floor-unit))
+  );
 }
 
 .floor canvas {
+  position: relative;
   display: block;
   max-width: 100%;
   max-height: calc(100dvh - 2 * var(--screen-gutter));
