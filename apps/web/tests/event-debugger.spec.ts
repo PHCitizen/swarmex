@@ -23,6 +23,7 @@ test("debugger controls produce targeted events from valid inputs", () => {
   const draft = { agentId: "sable", x: "49", y: "79", sitOnArrival: "true" };
   expect(buildEvent(move, draft)).toEqual({
     type: "character:move",
+    moveId: expect.any(String),
     agentId: "sable",
     x: 49,
     y: 79,
@@ -49,6 +50,7 @@ test("the log records delivered manual events and the council's follow-up moves"
     feed.start();
     const manual = {
       type: "character:move",
+      moveId: "manual-move",
       agentId: "mira",
       x: 300,
       y: 110,
@@ -57,27 +59,30 @@ test("the log records delivered manual events and the council's follow-up moves"
     feed.dispatchEvent({ type: "council:start" });
 
     expect(log.map(({ event }) => event)).toEqual([
-      {
+      expect.objectContaining({
         type: "character:move",
+        moveId: expect.any(String),
         agentId: "sable",
         x: 87,
         y: 112,
         sitOnArrival: true,
-      },
-      {
+      }),
+      expect.objectContaining({
         type: "character:move",
+        moveId: expect.any(String),
         agentId: "orin",
         x: 125,
         y: 79,
         sitOnArrival: true,
-      },
-      {
+      }),
+      expect.objectContaining({
         type: "character:move",
+        moveId: expect.any(String),
         agentId: "mira",
         x: 49,
         y: 79,
         sitOnArrival: true,
-      },
+      }),
       { type: "council:start" },
       manual,
     ]);

@@ -1,5 +1,6 @@
 import type { AppEvent } from "../app-event";
 import type { Position } from "./building";
+import { createMoveId } from "./move-id";
 
 export function registerCouncilSeating(
   events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
@@ -9,6 +10,7 @@ export function registerCouncilSeating(
     for (const { agentId, chair } of roster) {
       events.dispatchEvent({
         type: "character:move",
+        moveId: createMoveId(),
         agentId,
         x: chair.x,
         y: chair.y,

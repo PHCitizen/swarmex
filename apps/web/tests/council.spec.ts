@@ -91,7 +91,13 @@ test("readiness does not send a cue; teardown stops delivery and destroys the sc
   feed.addEventListener("character:move", (event) => moves.push(event));
   feed.dispatchEvent(cue);
   expect(moves).toEqual([]);
-  feed.dispatchEvent({ type: "character:move", agentId: "mira", x: 49, y: 79 });
+  feed.dispatchEvent({
+    type: "character:move",
+    moveId: "after-teardown",
+    agentId: "mira",
+    x: 49,
+    y: 79,
+  });
   session.game.advance(6_000);
   expect(session.game.characters.map(({ state }) => state)).toEqual(before);
 });
@@ -115,6 +121,7 @@ test("a second move waits for that Character to arrive at council", () => {
   session.game.advance(100);
   feed.dispatchEvent({
     type: "character:move",
+    moveId: "council-then-elsewhere",
     agentId: "mira",
     x: 119,
     y: 196,

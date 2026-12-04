@@ -13,7 +13,12 @@ export function observeEvents(
   record: (entry: LogEntry) => void,
 ): () => void {
   let id = 0;
-  const unsubscribe = eventControls.map(({ type }) =>
+  const observedTypes = [
+    ...eventControls.map(({ type }) => type),
+    "character:move-succeeded",
+    "character:move-failed",
+  ] satisfies readonly Events["type"][];
+  const unsubscribe = observedTypes.map((type) =>
     feed.addEventListener(type, (event) =>
       record({ id: ++id, at: new Date(), event }),
     ),
