@@ -1,7 +1,10 @@
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
+import { CompletionSettingsStore } from "./chat/completion-settings";
 import { EventDebugger } from "./debugger/event-debugger";
 import { mountDemo } from "./demo-session";
+import { EventChatCompletion } from "./game/event-chat-completion";
 import { SyntheticEventFeed } from "./game/event-feed";
 import { mountBuilding } from "./game/mount-building";
 import "./style.css";
@@ -12,12 +15,19 @@ function App() {
   const host = useRef<HTMLElement>(null);
   const showObstacles = useRef(false);
   const [feed] = useState(() => new SyntheticEventFeed());
+  const [completionSettings] = useState(() => new CompletionSettingsStore());
   const [runDemo, setRunDemo] = useState<(() => boolean) | null>(null);
 
   useEffect(() => {
     const parent = host.current;
     if (!parent) return;
-    return mountDemo(
+
+    const completion = new EventChatCompletion(feed);
+    const stopRuntime = startBrowserCompletionRuntime({
+      events: feed,
+      settings: () => completionSettings.current(),
+    });
+    const disposeDemo = mountDemo(
       feed,
       (game, onReady) =>
         mountBuilding(
@@ -29,8 +39,17 @@ function App() {
       (run) => {
         if (import.meta.env.DEV) setRunDemo(() => run);
       },
+      undefined,
+      completion,
     );
-  }, [feed]);
+
+    return () => {
+      disposeDemo();
+      stopRuntime();
+      completion.close();
+      setRunDemo(null);
+    };
+  }, [feed, completionSettings]);
 
   return (
     <main>
@@ -38,6 +57,7 @@ function App() {
         <EventDebugger
           feed={feed}
           runDemo={runDemo}
+          completionSettings={completionSettings}
           onShowObstacles={(show) => {
             showObstacles.current = show;
           }}

@@ -12,7 +12,11 @@ type Field = Readonly<{ name: string; label: string; initial: string }> &
 
 type CommandEventType = Exclude<
   Events["type"],
-  "character:move-succeeded" | "character:move-failed"
+  | "character:move-succeeded"
+  | "character:move-failed"
+  | "chat:completion-request"
+  | "chat:completion-succeeded"
+  | "chat:completion-failed"
 >;
 
 export type EventDraft = Readonly<Record<string, string>>;
