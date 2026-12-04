@@ -9,7 +9,6 @@ import { SyntheticEventFeed } from "./game/events/event-feed";
 import { SettingsControl } from "./settings/settings-control";
 import { SigningSession } from "./swap-settings/signing-session";
 import { PortfolioSession } from "./treasury/portfolio-session";
-import { TreasuryBalance } from "./treasury/treasury-balance";
 import "./style.css";
 
 const DevDebugger = import.meta.env.DEV
@@ -101,7 +100,6 @@ function App() {
         <SettingsControl store={completionSettings} signing={signing} />
       </div>
       <section className="floor" aria-label="Building floor" ref={host} />
-      <TreasuryBalance session={treasury} />
     </main>
   );
 }
