@@ -6,6 +6,7 @@ import {
   type SwapQuote,
   type SwapTransaction,
 } from "@swarmex/saucerswap";
+import { SigningSession } from "../swap-settings/signing-session";
 
 type Execute = ReturnType<typeof createSaucerSwap>["executeQuotedSwap"];
 
@@ -27,7 +28,7 @@ type ManualSwapView = Readonly<{
 
 export class ManualSwapSession {
   #view: ManualSwapView = { accountId: "", hasKey: false };
-  #key = "";
+  #signingView;
   #active?: AbortController;
   #used = new WeakSet<SwapQuote>();
   #listeners = new Set<() => void>();
@@ -36,27 +37,41 @@ export class ManualSwapSession {
     private readonly currentQuote: () => SwapQuote | undefined,
     private readonly execute: Execute,
     private readonly now = Date.now,
-  ) {}
+    private readonly signing = new SigningSession(),
+  ) {
+    this.#signingView = signing.current();
+    this.#view = { ...this.#signingView };
+  }
 
-  current = () => this.#view;
+  current = () => {
+    const signingView = this.signing.current();
+    if (signingView !== this.#signingView) {
+      this.#signingView = signingView;
+      this.#view = { ...this.#view, ...signingView, confirmation: undefined };
+    }
+    return this.#view;
+  };
 
   subscribe = (listener: () => void) => {
     this.#listeners.add(listener);
-    return () => this.#listeners.delete(listener);
+    const unsubscribe = this.signing.subscribe(listener);
+    return () => {
+      this.#listeners.delete(listener);
+      unsubscribe();
+    };
   };
 
   #update(change: Partial<ManualSwapView>) {
-    this.#view = { ...this.#view, ...change };
+    this.#view = { ...this.current(), ...change };
     for (const listener of this.#listeners) listener();
   }
 
   setAccount(accountId: string) {
-    this.#update({ accountId: accountId.trim(), confirmation: undefined });
+    this.signing.update(accountId);
   }
 
   setKey(key: string) {
-    this.#key = key.trim();
-    this.#update({ hasKey: this.#key.length > 0, confirmation: undefined });
+    this.signing.update(this.signing.current().accountId, key);
   }
 
   clearKey() {
@@ -69,18 +84,19 @@ export class ManualSwapSession {
   }
 
   canReview(quote: SwapQuote | undefined): quote is SwapQuote {
+    const view = this.current();
     return (
       !!quote &&
       this.now() < Date.parse(quote.expiresAt) &&
       !this.#used.has(quote) &&
       !this.#active &&
-      this.#view.hasKey &&
-      isNumericTestnetAccountId(this.#view.accountId)
+      view.hasKey &&
+      isNumericTestnetAccountId(view.accountId)
     );
   }
 
   activeConfirmation(quote: SwapQuote | undefined): Confirmation | undefined {
-    const confirmation = this.#view.confirmation;
+    const confirmation = this.current().confirmation;
     if (confirmation?.quote === quote && this.canReview(quote))
       return confirmation;
   }
@@ -101,10 +117,7 @@ export class ManualSwapSession {
     if (!confirmation || confirmation !== this.activeConfirmation(quote))
       return false;
 
-    const credentials: SigningCredentials = {
-      accountId: confirmation.accountId,
-      privateKey: this.#key,
-    };
+    const credentials: SigningCredentials = this.signing.credentials();
     const active = new AbortController();
     this.#active = active;
     this.#used.add(confirmation.quote);

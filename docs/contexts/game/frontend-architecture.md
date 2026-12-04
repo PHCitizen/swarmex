@@ -29,9 +29,11 @@ For event contracts and cross-module reactions, follow [Event conventions](../..
 
 Keep transport details private to the feed implementation. The synthetic source and future WebSocket wrapper use the same consumer interface so switching sources does not change how the game receives events. See [Building demo](../../features/game/building-demo.md) for player-visible behavior.
 
-## Completion Settings
+## Settings
 
-The `apps/web/src/completion-settings/` module owns the standalone provider settings control and store. The app mounts **Completion Settings** in both development and production, independently of the development-only debugger, and shares the store with the browser completion runtime. New requests read the latest settings. Provider details persist locally; the API key stays in memory for the current tab.
+The `apps/web/src/settings/` module owns the **Open settings** dialog, mounted in both development and production independently of the development-only debugger. It contains **Completion Settings** for the AI provider and **Swap Settings** for a dedicated Hedera testnet account, with one **Save** action. The `completion-settings/` store is shared with the browser completion runtime. New requests read the latest settings. Provider details persist locally; the API key stays in memory for the current tab.
+
+The app owns one page-local `swap-settings/SigningSession`, shared by Settings and the debugger's manual swap session. Saving applies the account ID and any replacement key; a blank private-key field keeps the current key. Public snapshots expose only the account ID and whether a key is set. The key is never persisted. Closing Settings discards unsaved swap edits but preserves saved credentials; **Clear key** clears the saved signing key immediately without cancelling an already confirmed attempt.
 
 ## Rendering
 

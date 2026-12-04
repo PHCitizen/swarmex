@@ -1,12 +1,13 @@
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
-import { CompletionSettingsControl } from "./completion-settings/completion-settings";
 import { CompletionSettingsStore } from "./completion-settings/settings";
 import { mountDemo } from "./demo-session";
 import { mountBuilding } from "./game/building/mount-building";
 import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
+import { SettingsControl } from "./settings/settings-control";
+import { SigningSession } from "./swap-settings/signing-session";
 import "./style.css";
 
 const DevDebugger = import.meta.env.DEV
@@ -22,6 +23,7 @@ function App() {
   const showObstacles = useRef(false);
   const [feed] = useState(() => new SyntheticEventFeed());
   const [completionSettings] = useState(() => new CompletionSettingsStore());
+  const [signing] = useState(() => new SigningSession());
   const [runDemo, setRunDemo] = useState<(() => boolean) | null>(null);
 
   useEffect(() => {
@@ -63,6 +65,7 @@ function App() {
         {DevDebugger && (
           <Suspense fallback={null}>
             <DevDebugger
+              signing={signing}
               feed={feed}
               runDemo={runDemo}
               onShowObstacles={(show) => {
@@ -71,7 +74,7 @@ function App() {
             />
           </Suspense>
         )}
-        <CompletionSettingsControl store={completionSettings} />
+        <SettingsControl store={completionSettings} signing={signing} />
       </div>
       <section className="floor" aria-label="Building floor" ref={host} />
     </main>

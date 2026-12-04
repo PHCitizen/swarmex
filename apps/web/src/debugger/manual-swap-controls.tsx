@@ -1,5 +1,5 @@
 import type { SwapQuote, SwapTransaction } from "@swarmex/saucerswap";
-import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useSyncExternalStore } from "react";
 import type { ManualSwapSession } from "./manual-swap-session";
 import { SwapQuoteAmounts } from "./swap-quote-amounts";
 
@@ -19,18 +19,12 @@ export function ManualSwapControls({
   maxFee: number;
 }) {
   const id = useId();
-  const keyInput = useRef<HTMLInputElement>(null);
-  const { accountId, hasKey, attempt } = useSyncExternalStore(
-    session.subscribe,
-    session.current,
-  );
+  const { attempt } = useSyncExternalStore(session.subscribe, session.current);
   const canReview = session.canReview(quote);
   const confirmation = session.activeConfirmation(quote);
 
   useEffect(() => {
-    const input = keyInput.current;
     function leavePage() {
-      if (input) input.value = "";
       session.leavePage();
     }
     window.addEventListener("pagehide", leavePage);
@@ -42,43 +36,6 @@ export function ManualSwapControls({
 
   return (
     <>
-      <section aria-labelledby={`${id}-settings`}>
-        <h4 id={`${id}-settings`}>Swap Settings</h4>
-        <p>
-          Use a dedicated Hedera testnet account. The key stays on this page.
-        </p>
-        <div className="debugger-field">
-          <label htmlFor={`${id}-account`}>Testnet account ID</label>
-          <input
-            id={`${id}-account`}
-            value={accountId}
-            placeholder="0.0.…"
-            onChange={(event) => session.setAccount(event.currentTarget.value)}
-          />
-        </div>
-        <div className="debugger-field">
-          <label htmlFor={`${id}-key`}>Testnet private key</label>
-          <input
-            id={`${id}-key`}
-            ref={keyInput}
-            type="password"
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => session.setKey(event.currentTarget.value)}
-          />
-        </div>
-        <button
-          type="button"
-          disabled={!hasKey}
-          onClick={() => {
-            if (keyInput.current) keyInput.current.value = "";
-            session.clearKey();
-          }}
-        >
-          Clear key
-        </button>
-        <p>Clearing the key does not cancel a confirmed attempt.</p>
-      </section>
       {quote && !confirmation && (
         <button
           type="button"

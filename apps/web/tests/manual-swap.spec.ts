@@ -6,6 +6,7 @@ import type {
 } from "@swarmex/saucerswap";
 import { ManualSwapSession } from "../src/debugger/manual-swap-session";
 import { SwapQuoteSession } from "../src/debugger/swap-quote-session";
+import { SigningSession } from "../src/swap-settings/signing-session";
 
 const quote: SwapQuote = {
   from: "HBAR",
@@ -30,6 +31,39 @@ const swap = {
   id: "0.0.42@2.000000000",
   hashscan: "https://hashscan.io/testnet/transaction/0.0.42@2.000000000",
 } as const;
+
+test("settings credentials are shared with swap review and changes invalidate approval", async () => {
+  const signing = new SigningSession();
+  const signers: SigningCredentials[] = [];
+  const session = new ManualSwapSession(
+    () => quote,
+    async (_, signer) => {
+      signers.push(signer);
+      return confirmed;
+    },
+    now,
+    signing,
+  );
+  const observed: boolean[] = [];
+  const unsubscribe = session.subscribe(() => {
+    observed.push(session.current().hasKey);
+  });
+  expect(session.canReview(quote)).toBe(false);
+  signing.update(" 0.0.42 ", " page-only-key ");
+  const first = session.review();
+  expect(first?.accountId).toBe("0.0.42");
+  expect(JSON.stringify(signing.current())).not.toContain("page-only-key");
+  signing.update("0.0.43");
+  expect(await session.confirm(first)).toBe(false);
+  expect(await session.confirm(session.review())).toBe(true);
+  expect(signers).toEqual([
+    { accountId: "0.0.43", privateKey: "page-only-key" },
+  ]);
+  signing.clearKey();
+  expect(session.current().hasKey).toBe(false);
+  expect(observed.at(-1)).toBe(false);
+  unsubscribe();
+});
 
 test("changing accounts requires fresh confirmation, not a fresh quote", async () => {
   const signers: SigningCredentials[] = [];

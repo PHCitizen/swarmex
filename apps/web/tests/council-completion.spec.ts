@@ -51,16 +51,16 @@ test("the selected Character speaks the intercepted provider answer", async ({
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Completion Settings" }).click();
+  await page.getByRole("button", { name: "Open settings" }).click();
   await page.getByLabel("Protocol").selectOption("https");
   await page.getByLabel("Host").fill("fake.example");
   await page.getByLabel("Port").fill("");
   await page.getByLabel("API base path").fill("/v1");
   await page.getByLabel("Model").fill("test-model");
   await page.getByLabel("API key").fill("test-key");
-  await page.getByRole("button", { name: "Save completion settings" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(
-    page.getByText("Settings saved for new requests."),
+    page.getByText("Settings saved for new requests and swaps."),
   ).toBeVisible();
   await page.getByRole("button", { name: "Close settings" }).click();
 

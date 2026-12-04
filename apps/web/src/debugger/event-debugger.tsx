@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { AppEvent } from "../app-event";
+import type { SigningSession } from "../swap-settings/signing-session";
 import {
   buildEvent,
   type EventControl,
@@ -10,6 +11,7 @@ import { type LogEntry, observeEvents, prependEvent } from "./event-log";
 import { SwapQuotePanel } from "./swap-quote-panel";
 
 type DebuggerProps = Readonly<{
+  signing: SigningSession;
   feed: AppEvent;
   runDemo: (() => boolean) | null;
   onShowObstacles: (show: boolean) => void;
@@ -67,6 +69,7 @@ function EventField({
 }
 
 export function EventDebugger({
+  signing,
   feed,
   runDemo,
   onShowObstacles,
@@ -143,7 +146,7 @@ export function EventDebugger({
             </label>
           </div>
         </section>
-        <SwapQuotePanel />
+        <SwapQuotePanel signing={signing} />
         <section aria-label="Events">
           <h3>Events</h3>
           <div className="debugger-field">

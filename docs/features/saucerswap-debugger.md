@@ -8,10 +8,10 @@ A **Swap Quote** shows the expected amounts, route, expiry, and slippage bound: 
 
 ## Confirm a testnet swap
 
-1. In **Swap Settings**, enter a dedicated Hedera testnet account ID and its single-key ED25519 or ECDSA private key (raw hex or DER hex).
+1. Select **Open settings**. Under **Swap Settings**, enter a dedicated Hedera testnet account ID and its single-key ED25519 or ECDSA private key (raw hex or DER hex), then select **Save**. Completion Settings above it configures the AI provider separately.
 2. With a fresh quote, select **Review testnet swap**. Check the signing account, swap amounts, and potential fees. Receiving a token may require association, and spending a token requires a router allowance capped at the exact input or maximum spend. Fees are separate from the swap amounts. Unused allowance can remain if the swap spends less than the cap or doesn't complete.
 3. Select **Confirm testnet swap** to authorize one attempt, including these prerequisites. Each reported transaction has a testnet HashScan link. Confirmed prerequisites remain visible even if the swap fails. If you see **Outcome unknown**, check the link before attempting another swap. An unverified receipt does not mean the transaction failed.
 
-The masked key is kept in page memory. Closing the Debugger preserves the Signing Session and swap status. **Clear key** prevents new attempts but does not interrupt a confirmed one. Leaving or refreshing the page clears the key and stops steps that have not yet been submitted where possible. Already submitted transactions can still settle; nothing resumes automatically.
+The masked key is kept in page memory. Closing Settings or the Debugger preserves the Signing Session and swap status. When editing Settings again, leave the private-key field blank to keep the current key. **Clear key** in Settings immediately prevents new attempts but does not interrupt a confirmed one. Leaving or refreshing the page clears the key and stops steps that have not yet been submitted where possible. Already submitted transactions can still settle; nothing resumes automatically.
 
 The private `@swarmex/saucerswap` workspace package gets quotes from the Hedera testnet Mirror Node after verifying the pool against the SaucerSwap V2 factory. It exposes an explicit testnet client and supported asset metadata; the Debugger does not configure deployment endpoints or contract IDs.
