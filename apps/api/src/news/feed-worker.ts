@@ -32,7 +32,10 @@ export function startFeedWorker(
         const feed = await parser.parseString(await response.text());
         const items: FetchedItem[] = [];
         for (const entry of feed.items) {
-          const identity = entry.guid?.trim() || entry.link?.trim();
+          // Empty XML elements with attributes can be objects despite parser typings.
+          const guid = typeof entry.guid === "string" ? entry.guid.trim() : "";
+          const link = typeof entry.link === "string" ? entry.link.trim() : "";
+          const identity = guid || link;
           if (identity) items.push({ identity, title: entry.title ?? "" });
         }
         if (!signal.aborted) save(items);
