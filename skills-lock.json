@@ -35,6 +35,13 @@
       "source": "mattpocock/skills",
       "sourceType": "github"
     },
+    "elysiajs": {
+      "commit": "1466d85aa4f2a0fec91f71311e65bbfa91aa7dc5",
+      "computedHash": "a6c0405d2b902e2fe6227d612812d376f5ebb568ea55ec28634f92abf16485c4",
+      "skillPath": "elysia/SKILL.md",
+      "source": "elysiajs/skills",
+      "sourceType": "github"
+    },
     "grill-me": {
       "commit": "58af1d77d729302e277e034758973e42561a63f8",
       "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",

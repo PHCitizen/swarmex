@@ -6,9 +6,9 @@
     "node": "24.22.3"
   },
   "scripts": {
-    "dev": "pnpm --parallel --filter @swarmex/web --filter @swarmex/api run dev",
+    "dev": "bash scripts/dev.sh all",
     "dev:web": "pnpm --filter @swarmex/web dev",
-    "dev:api": "pnpm --filter @swarmex/api dev",
+    "dev:api": "bash scripts/dev.sh api",
     "build": "pnpm --filter @swarmex/web build",
     "check": "biome check .",
     "format": "biome format --write .",

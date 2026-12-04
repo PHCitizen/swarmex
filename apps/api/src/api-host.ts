@@ -1,6 +1,9 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { node } from "@elysiajs/node";
+import { Elysia } from "elysia";
 import { AppEvent } from "./app-event";
+import { failure } from "./http-response";
 import { createNews } from "./news";
 import { parseNewsConfig } from "./news/config";
 import { registerNewsLogger } from "./news/logger";
@@ -33,7 +36,7 @@ export async function startApiHost({
   hostname,
   logger = console,
 }: HostOptions) {
-  const allowedHosts = new Set([`${hostname}:${port}`, `localhost:${port}`]);
+  const allowedRequestHosts = new Set<string>();
   let providerConfig = config;
   let newsConfig: ReturnType<typeof parseNewsConfig> | undefined;
   if (config && typeof config === "object" && "news" in config) {
@@ -41,8 +44,17 @@ export async function startApiHost({
     newsConfig = parseNewsConfig(news);
     providerConfig = provider;
   }
-  const app = createApi({ config: providerConfig, allowedHosts });
+  const app = new Elysia({ adapter: node() })
+    .onRequest(({ request }) => {
+      // Reject unexpected authorities before routing, including DNS rebinding.
+      const host = request.headers.get("host")?.toLowerCase() ?? "";
+      if (!allowedRequestHosts.has(host)) {
+        return failure(403, "Use the local API address.");
+      }
+    })
+    .use(createApi({ config: providerConfig }));
   const events = new AppEvent();
+
   let news: ReturnType<typeof createNews> | undefined;
   let unsubscribe: (() => void) | undefined;
   if (newsConfig) {
@@ -56,6 +68,7 @@ export async function startApiHost({
     }
     unsubscribe = registerNewsLogger(events, news, logger);
   }
+
   let server: Server | undefined;
   try {
     await new Promise<void>((resolve, reject) => {
@@ -77,14 +90,20 @@ export async function startApiHost({
     if (server) await closeServer(server);
     throw error;
   }
+
   const listeningServer = server as Server;
   const actualPort = (listeningServer.address() as AddressInfo).port;
-  allowedHosts.add(`${hostname}:${actualPort}`);
-  allowedHosts.add(`localhost:${actualPort}`);
+  const urlHost = hostname.includes(":") ? `[${hostname}]` : hostname;
+  allowedRequestHosts.add(`${urlHost.toLowerCase()}:${actualPort}`);
+  allowedRequestHosts.add(`localhost:${actualPort}`);
+  if (actualPort === 80) {
+    allowedRequestHosts.add(urlHost.toLowerCase());
+    allowedRequestHosts.add("localhost");
+  }
   news?.start();
   let stopping: Promise<void> | undefined;
   return {
-    url: `http://${hostname.includes(":") ? `[${hostname}]` : hostname}:${actualPort}`,
+    url: `http://${urlHost}:${actualPort}`,
     stop(): Promise<void> {
       stopping ??= (async () => {
         unsubscribe?.();
