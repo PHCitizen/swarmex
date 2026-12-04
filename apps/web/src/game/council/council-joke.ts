@@ -1,5 +1,5 @@
 import type { Events } from "@swarmex/events";
-import type { AppEvent } from "../../app-event";
+import { type AppEvent, waitForEvent } from "../../app-event";
 import type { Position } from "../building/building";
 import type { ChatCompletion } from "../completion/chat-completion";
 
@@ -16,7 +16,6 @@ type CouncilJokeOptions = Readonly<{
   random?: () => number;
 }>;
 
-type Move = Extract<Events, { type: "character:move" }>;
 type MoveResult = Extract<
   Events,
   { type: "character:move-succeeded" | "character:move-failed" }
@@ -33,50 +32,49 @@ export function registerCouncilJoke({
   if (roster.length === 0) return () => {};
 
   let disposed = false;
-  let attempt = 0;
   let active = false;
-  let selected: CouncilJokeMember | undefined;
-  let waitingForSeating = false;
-  let expectedMoveId: string | undefined;
-  const latestSeatMoves = new Map<string, string>();
-  const completedMoves = new Set<string>();
+  let seating:
+    | { agentId: string; moveId?: string; controller: AbortController }
+    | undefined;
+  const pendingSeatMoves = new Map<string, string>();
 
-  function seatMemberFor(event: Move): CouncilJokeMember | undefined {
-    return roster.find(
-      ({ agentId, chair }) =>
-        event.agentId === agentId &&
-        event.sitOnArrival === true &&
-        event.x === chair.x &&
-        event.y === chair.y,
-    );
-  }
-
-  function clearAttempt(): void {
-    active = false;
-    selected = undefined;
-    waitingForSeating = false;
-    expectedMoveId = undefined;
-  }
-
-  async function requestJoke(
-    requestAttempt: number,
-    member: CouncilJokeMember,
-  ): Promise<void> {
+  async function tellJoke(member: CouncilJokeMember): Promise<void> {
+    const { agentId, chair } = member;
+    active = true;
     try {
+      if (!member.isSeated()) {
+        const wait = {
+          agentId,
+          moveId: pendingSeatMoves.get(agentId),
+          controller: new AbortController(),
+        };
+        seating = wait;
+        await waitForEvent(
+          events,
+          "character:move-succeeded",
+          (event) =>
+            event.agentId === agentId &&
+            event.moveId === wait.moveId &&
+            event.sat &&
+            event.x === chair.x &&
+            event.y === chair.y,
+          { signal: wait.controller.signal },
+        );
+        seating = undefined;
+        if (disposed) return;
+      }
+
       const text = await completion.createChatCompletion(
         [{ role: "user", content: jokePrompt }],
-        { sessionId: member.agentId },
+        { sessionId: agentId },
       );
-      if (disposed || requestAttempt !== attempt) return;
-      events.dispatchEvent({
-        type: "character:speak",
-        agentId: member.agentId,
-        text,
-      });
+      if (disposed) return;
+      events.dispatchEvent({ type: "character:speak", agentId, text });
     } catch {
-      // A rejected completion leaves the script unchanged.
+      // Failed seating or completion leaves the script unchanged.
     } finally {
-      if (requestAttempt === attempt) clearAttempt();
+      seating = undefined;
+      active = false;
     }
   }
 
@@ -87,55 +85,34 @@ export function registerCouncilJoke({
       Math.max(0, Math.floor(random() * roster.length)),
     );
     const member = roster[index];
-    if (!member) return;
-
-    active = true;
-    attempt += 1;
-    selected = member;
-    waitingForSeating = false;
-    expectedMoveId = undefined;
-
-    if (member.isSeated()) {
-      void requestJoke(attempt, member);
-      return;
-    }
-
-    waitingForSeating = true;
-    const pendingMoveId = latestSeatMoves.get(member.agentId);
-    if (pendingMoveId && !completedMoves.has(pendingMoveId)) {
-      expectedMoveId = pendingMoveId;
-    }
+    if (member) void tellJoke(member);
   });
 
   const stopMove = events.addEventListener("character:move", (event) => {
-    const member = seatMemberFor(event);
+    const member = roster.find(
+      ({ agentId, chair }) =>
+        event.agentId === agentId &&
+        event.sitOnArrival === true &&
+        event.x === chair.x &&
+        event.y === chair.y,
+    );
     if (!member) return;
-    latestSeatMoves.set(member.agentId, event.moveId);
-    if (waitingForSeating && selected?.agentId === member.agentId) {
-      expectedMoveId = event.moveId;
-    }
+    pendingSeatMoves.set(member.agentId, event.moveId);
+    if (seating?.agentId === member.agentId) seating.moveId = event.moveId;
   });
 
-  const settleMove = (event: MoveResult): void => {
-    completedMoves.add(event.moveId);
+  function settleMove(event: MoveResult): void {
+    if (pendingSeatMoves.get(event.agentId) === event.moveId) {
+      pendingSeatMoves.delete(event.agentId);
+    }
     if (
-      !waitingForSeating ||
-      !selected ||
-      selected.agentId !== event.agentId ||
-      event.moveId !== expectedMoveId
+      event.type === "character:move-failed" &&
+      seating?.agentId === event.agentId &&
+      seating.moveId === event.moveId
     ) {
-      return;
+      seating.controller.abort();
     }
-
-    const requestAttempt = attempt;
-    waitingForSeating = false;
-    expectedMoveId = undefined;
-    if (event.type === "character:move-failed") {
-      clearAttempt();
-      return;
-    }
-    void requestJoke(requestAttempt, selected);
-  };
+  }
 
   const stopSucceeded = events.addEventListener(
     "character:move-succeeded",
@@ -148,8 +125,7 @@ export function registerCouncilJoke({
 
   return () => {
     disposed = true;
-    attempt += 1;
-    clearAttempt();
+    seating?.controller.abort();
     stopCouncilStart();
     stopMove();
     stopSucceeded();

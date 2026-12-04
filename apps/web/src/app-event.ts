@@ -22,3 +22,51 @@ export class AppEvent {
     );
   }
 }
+
+/** Wait for the first matching event, with an optional timeout or abort signal. */
+export function waitForEvent<K extends Events["type"]>(
+  events: Pick<AppEvent, "addEventListener">,
+  type: K,
+  filter: (event: EventOf<K>) => boolean,
+  { timeout, signal }: { timeout?: number; signal?: AbortSignal },
+): Promise<EventOf<K>> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+
+    const stop = events.addEventListener(type, (event) => {
+      try {
+        if (!filter(event)) return;
+      } catch (error) {
+        cleanup();
+        reject(error);
+        return;
+      }
+      cleanup();
+      resolve(event);
+    });
+    const timer =
+      timeout === undefined
+        ? undefined
+        : setTimeout(() => {
+            cleanup();
+            reject(
+              new Error(`Timed out waiting for ${type} after ${timeout} ms.`),
+            );
+          }, timeout);
+    signal?.addEventListener("abort", abort);
+
+    function abort(): void {
+      cleanup();
+      reject(signal?.reason);
+    }
+
+    function cleanup(): void {
+      stop();
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+  });
+}

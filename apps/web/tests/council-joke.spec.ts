@@ -117,6 +117,42 @@ test("waits for the selected Character's seating acknowledgment before echoing a
   }
 });
 
+test("requires the matching acknowledgment to report seating at the assigned chair", async () => {
+  const feed = new SyntheticEventFeed();
+  const completion = new EchoCompletion();
+  const chair = { x: 49, y: 79 };
+  const stop = registerCouncilJoke({
+    events: feed,
+    roster: [{ agentId: "mira", chair, isSeated: () => false }],
+    completion,
+  });
+  feed.start();
+
+  try {
+    feed.dispatchEvent({ type: "council:start" });
+    const target = { agentId: "mira", moveId: "seat-mira", ...chair };
+    feed.dispatchEvent({
+      type: "character:move",
+      ...target,
+      sitOnArrival: true,
+    });
+    const arrival = { type: "character:move-succeeded", ...target } as const;
+    feed.dispatchEvent({ ...arrival, sat: false });
+    feed.dispatchEvent({ ...arrival, x: chair.x + 1, sat: true });
+    await settle();
+    expect(completion.calls).toEqual([]);
+
+    feed.dispatchEvent({ ...arrival, sat: true });
+    await settle();
+    expect(completion.calls.map(({ options }) => options.sessionId)).toEqual([
+      "mira",
+    ]);
+  } finally {
+    stop();
+    feed.stop();
+  }
+});
+
 test("an already seated Character requests the joke without waiting for a new move", async () => {
   const completion = new EchoCompletion();
   const session = startSession(completion);
