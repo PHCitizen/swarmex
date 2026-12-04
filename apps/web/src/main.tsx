@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
 import { CompletionSettingsStore } from "./completion-settings/settings";
 import { mountDemo } from "./demo-session";
+import { BuildingViewport } from "./game/building/building-viewport";
+import { fittedFloorView } from "./game/building/floor-view";
 import { mountBuilding } from "./game/building/mount-building";
 import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
@@ -21,6 +23,7 @@ const DevDebugger = import.meta.env.DEV
 
 function App() {
   const host = useRef<HTMLElement>(null);
+  const floorView = useRef(fittedFloorView);
   const showObstacles = useRef(false);
   const [feed] = useState(() => new SyntheticEventFeed());
   const [completionSettings] = useState(() => new CompletionSettingsStore());
@@ -64,6 +67,7 @@ function App() {
           parent,
           game,
           onReady,
+          () => floorView.current,
           import.meta.env.DEV ? () => showObstacles.current : undefined,
           treasury.current,
         ),
@@ -99,7 +103,7 @@ function App() {
         )}
         <SettingsControl store={completionSettings} signing={signing} />
       </div>
-      <section className="floor" aria-label="Building floor" ref={host} />
+      <BuildingViewport host={host} view={floorView} />
     </main>
   );
 }

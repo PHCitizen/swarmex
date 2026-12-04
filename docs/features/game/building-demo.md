@@ -2,9 +2,11 @@
 
 The first release is a frontend-only, top-down pixel game. It uses synthetic events and does not run a backend or live agents.
 
-The floor scales to fit the available viewport width and height without changing its aspect ratio or render resolution. The background fills the viewport behind and around the canvas. The driveway continues to the top and bottom edges of the viewport, and the dashed line above the building runs from the left edge to the driveway.
+The canvas fills the viewport. The camera starts with the entire floor centered and fitted without stretching it, leaving any extra space inside the canvas. The driveway continues to the top and bottom edges, and the dashed line above the building runs from the left edge to the driveway.
 
-In development, the **Debugger** button at the top-left opens a floating panel over the floor. It contains **Controls** (**Run Demo** and **Show obstacles**), **Events** triggers, and a live **Event Log**. Production builds omit the debugger and render only the floor.
+Pan and zoom move only the scene inside the canvas; the canvas frame, page background, and controls stay put. Scroll over the floor to zoom around the pointer. Drag the floor with a mouse or one finger to pan. With the floor focused, use the arrow keys to pan, **+** and **−** to zoom around the center, or **0** to restore the fitted view without resetting the demo.
+
+In development, the **Debugger** button at the top-left opens a floating panel over the floor. It contains **Controls** (**Run Demo** and **Show obstacles**), **Events** triggers, and a live **Event Log**. Production builds omit the debugger.
 
 ## Building layout
 
