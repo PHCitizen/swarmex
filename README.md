@@ -39,4 +39,8 @@ Open `/prototype/chat/` on the Vite URL. Choose one provider/model per connectio
 - **OpenAI-compatible:** enter the API base URL (including `/v1` if required) or the full `/chat/completions` endpoint, plus the model ID and API key. The endpoint must support streaming Chat Completions. Use HTTPS or a loopback HTTP URL.
 - **OpenAI Codex:** select a model and paste a current Codex OAuth access token, not an OpenAI API key. Allow `https://chatgpt.com` in the proxy config. The prototype does not sign in or refresh tokens.
 
-Open two chats and send a prompt in each to see them run independently. Reload and re-enter the same connection settings to restore chats and retry interrupted work. The browser saves chat data in IndexedDB; credentials are forwarded to the provider but not saved.
+Open two chats and send a prompt in each to see them run independently. Pi Durable saves conversations and pending runs in the browser’s IndexedDB, scoped to the provider endpoint and model. On the same browser profile and app URL, reload and reconnect to the same endpoint and model to restore chats and retry interrupted work. Nothing runs while the page is closed.
+
+Ask Pi to “roll a die” with a model that supports tool calling. Pi can call `roll_dice`, which takes no arguments and returns a random integer from 1 to 6 in the browser.
+
+The app asks the browser to protect this storage from automatic eviction. If the browser declines, storage still works across reloads but may be evicted under storage pressure. Clearing site data deletes the chats. Credentials are forwarded to the provider but not saved.

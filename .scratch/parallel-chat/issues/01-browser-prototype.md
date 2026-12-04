@@ -5,7 +5,7 @@ Status: needs-triage
 
 Can independent Pi conversations stream in parallel and recover after a reload without an app backend?
 
-Prototype: branch `pi-research`, route `/prototype/chat/` (run `pnpm dev`). Open two chats using one provider/model, send to both, and reload during a response. Re-enter the same connection settings to recover.
+Prototype: branch `prototype/parallel-pi-web-chat`, route `/prototype/chat/` (run `pnpm dev`). Open two chats using one provider/model, send to both, and reload during a response. Re-enter the same connection settings to recover.
 
 ## Answer so far
 

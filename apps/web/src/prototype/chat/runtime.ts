@@ -10,11 +10,34 @@ import {
   type ConversationView,
   type Cursor,
   createRegistry,
+  defineExtension,
+  defineTool,
   Harness,
 } from "@earendil-works/pi-durable";
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 
 export const codexModels = openaiCodexProvider().getModels();
+
+const dice = defineExtension({
+  name: "dice",
+  tools: [
+    defineTool({
+      name: "roll_dice",
+      description:
+        "Roll one six-sided die and return a random integer from 1 to 6.",
+      parameters: {
+        type: "object",
+        properties: {},
+        additionalProperties: false,
+      },
+      execute: async () => ({
+        output: [
+          { type: "text", text: String(1 + Math.floor(Math.random() * 6)) },
+        ],
+      }),
+    }),
+  ],
+});
 
 type Connection =
   | { kind: "codex"; modelId: string; key: string }
@@ -119,6 +142,10 @@ export async function connect(connection: Connection, callbacks: Callbacks) {
     }),
   );
 
+  // Ask the browser not to evict chat storage under pressure. A denial still
+  // leaves IndexedDB available for normal reload recovery.
+  void navigator.storage?.persist?.().catch(() => false);
+
   // Never resume a conversation against a different endpoint or model.
   const name = `swarmex-chat-prototype:${JSON.stringify([model.provider, model.baseUrl, model.id])}`;
   await navigator.locks.request(name, { ifAvailable: true }, async (lock) => {
@@ -127,9 +154,11 @@ export async function connect(connection: Connection, callbacks: Callbacks) {
     const storage = await IndexedDbStorage.open(name);
     let harness: Harness | undefined;
     try {
+      const registry = createRegistry();
+      registry.install(dice);
       const session = await Harness.open(
         storage,
-        { models, registry: createRegistry() },
+        { models, registry },
         context,
       );
       harness = session;
