@@ -61,6 +61,15 @@ function parseAmount(amount: string, decimals: number) {
   return positiveAmount(parseUnits(amount, decimals));
 }
 
+export type QuotedRoute = Readonly<{
+  quote: SwapQuote;
+  outputToken: Asset["id"];
+  path: string;
+  input: bigint;
+  minimumOut: bigint;
+  deadline: number;
+}>;
+
 export async function exactInputQuote(
   deployment: Deployment,
   {
@@ -70,7 +79,7 @@ export async function exactInputQuote(
     slippageBps = 50,
     deadlineSeconds = 180,
   }: SwapRequest,
-): Promise<SwapQuote> {
+): Promise<QuotedRoute> {
   const from = findAsset(deployment, source);
   const to = findAsset(deployment, target);
   const pool = deployment.pools.find(({ token }) => token === to.id);
@@ -122,14 +131,22 @@ export async function exactInputQuote(
   const minimumOut = positiveAmount(
     (positiveAmount(output) * BigInt(10_000 - slippageBps)) / 10_000n,
   );
-  return Object.freeze({
-    from: from.symbol,
-    to: to.symbol,
-    mode: "exact-in",
-    amountIn: formatUnits(input, from.decimals),
-    amountOut: formatUnits(output, to.decimals),
-    minAmountOut: formatUnits(minimumOut, to.decimals),
-    route: Object.freeze([from.symbol, to.symbol]),
-    expiresAt: new Date(Date.now() + deadlineSeconds * 1000).toISOString(),
-  });
+  const deadline = Math.floor(Date.now() / 1000) + deadlineSeconds;
+  return {
+    quote: Object.freeze({
+      from: from.symbol,
+      to: to.symbol,
+      mode: "exact-in",
+      amountIn: formatUnits(input, from.decimals),
+      amountOut: formatUnits(output, to.decimals),
+      minAmountOut: formatUnits(minimumOut, to.decimals),
+      route: Object.freeze([from.symbol, to.symbol]),
+      expiresAt: new Date(deadline * 1000).toISOString(),
+    }),
+    outputToken: to.id,
+    path,
+    input,
+    minimumOut,
+    deadline,
+  };
 }

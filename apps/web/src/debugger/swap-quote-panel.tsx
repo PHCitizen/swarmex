@@ -1,5 +1,7 @@
 import { createSaucerSwap } from "@swarmex/saucerswap";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { ManualSwapControls } from "./manual-swap-controls";
+import { ManualSwapSession } from "./manual-swap-session";
 import { SwapQuoteSession } from "./swap-quote-session";
 
 const client = createSaucerSwap({ network: "testnet" });
@@ -9,6 +11,13 @@ export function SwapQuotePanel() {
   const id = useId();
   const [session] = useState(() => new SwapQuoteSession(client.quoteSwap));
   const state = useSyncExternalStore(session.subscribe, session.current);
+  const [manualSwap] = useState(
+    () =>
+      new ManualSwapSession(() => {
+        const current = session.current();
+        return current.status === "quoted" ? current.quote : undefined;
+      }, client.executeQuotedSwap),
+  );
   const [target, setTarget] = useState<
     (typeof targets)[number]["symbol"] | undefined
   >(targets[0]?.symbol);
@@ -113,6 +122,11 @@ export function SwapQuotePanel() {
           </>
         )}
       </div>
+      <ManualSwapControls
+        session={manualSwap}
+        quote={quote}
+        maxFee={client.maxTransactionFeeHbar}
+      />
     </section>
   );
 }

@@ -5,6 +5,9 @@ export const testnet = {
   mirror: "https://testnet.mirrornode.hedera.com/api/v1",
   factory: "0.0.1197038",
   quoter: "0.0.1390002",
+  router: "0.0.1414040",
+  explorer: "https://hashscan.io/testnet/transaction/",
+  maxFeeHbar: 5,
   assets: [
     { symbol: "HBAR", id: "0.0.15058", decimals: 8, native: true },
     { symbol: "SAUCE", id: "0.0.1183558", decimals: 6, native: false },
