@@ -1,6 +1,6 @@
 import { readContract } from "../config/network.js";
 import { type Asset, address, TESTNET } from "../config/testnet.js";
-import { checkedAmount, formatUnits, slippageBounds } from "./amounts.js";
+import { checkedAmount, slippageBounds } from "./amounts.js";
 import { quoter } from "./contracts.js";
 import { packedPath, type Route, routeFor, verifyRoute } from "./routes.js";
 
@@ -44,20 +44,5 @@ export async function quote(
     output,
     ...slippageBounds(input, output, slippageBps),
     quotedAt: Math.floor(Date.now() / 1000),
-  };
-}
-
-export function describeQuote(q: Quote) {
-  return {
-    network: "testnet",
-    mode: q.exactOut ? "exact-out" : "exact-in",
-    input: `${formatUnits(q.input, q.from.decimals)} ${q.from.symbol}`,
-    output: `${formatUnits(q.output, q.to.decimals)} ${q.to.symbol}`,
-    minimumOutput: `${formatUnits(q.exactOut ? q.output : q.minimumOut, q.to.decimals)} ${q.to.symbol}`,
-    maximumInput: `${formatUnits(q.exactOut ? q.maximumIn : q.input, q.from.decimals)} ${q.from.symbol}`,
-    pools: q.route.pools,
-    association: q.to.native ? null : q.to.id,
-    allowanceSpender: q.from.native ? null : TESTNET.router,
-    quotedAt: new Date(q.quotedAt * 1000).toISOString(),
   };
 }

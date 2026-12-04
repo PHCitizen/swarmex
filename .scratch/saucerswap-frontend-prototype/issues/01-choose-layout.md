@@ -1,6 +1,6 @@
 # Choose the SaucerSwap prototype layout
 
-Status: needs-info
+Status: resolved
 Type: prototype
 
 ## Question
@@ -19,15 +19,13 @@ signing are explicit. Expand **Prototype state** to inspect the full session.
 
 Prototype source: `apps/web/src/prototypes/saucerswap/`.
 Shared development switcher: `apps/web/src/prototypes/PrototypeSwitcher.tsx`.
-The existing `/` building demo and `apps/saucerswap-bot` CLI remain intact.
+The layout experiment left the existing `/` building demo and CLI untouched.
 
 ## Verdict and capture
 
-Pending user feedback; no layout is validated yet. Once a layout wins, record
-the verdict here, capture the full prototype on a throwaway branch and link that
-branch here. Rewrite the chosen design for the real page and remove the
-throwaway variants from the main implementation. Do not commit unrelated
-existing CLI/research changes as part of prototype capture.
+The user selected A, the swap-first desk. B, C, and the switcher were removed
+from the active page. The committed three-layout prototype is preserved at
+`44afcfb` (`prototype/saucerswap-layouts`).
 
 ## Validation
 
@@ -35,5 +33,4 @@ existing CLI/research changes as part of prototype capture.
 - The browser-only adapter returned a real HBAR → SAUCE testnet quote.
 - Mirror Node CORS preflight permits browser POST requests.
 - The existing Vite server serves the new route and prototype module on port 5173.
-- No automated prototype tests were added. Browser visual review and the layout
-  verdict remain pending.
+- No presentation-only tests were added.

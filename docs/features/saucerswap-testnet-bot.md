@@ -1,38 +1,49 @@
 # SaucerSwap testnet bot
 
-## Current frontend prototype
+## Browser swap desk
 
-The feature is now exposed as a throwaway frontend page at
-`/prototype/saucerswap`, started with `pnpm prototype`. The original CLI remains
-an independent reference; no signing or secret-handling code is imported into
-the browser.
+Open `/prototype/saucerswap` with `pnpm prototype`. The swap-first desk
+(prototype A) is the selected layout. **Get live testnet quote** is read-only
+and needs no credentials. **Confirm testnet swap** submits one swap using the
+original live quote, without starting the bot or fetching a new price. The
+confirmation shows the minimum receive amount (exact input) or maximum spend
+(exact output), excluding fees. Demo prices cannot be executed. Editing swap
+settings or reaching the quote deadline requires a new quote.
 
-Three layouts (`?variant=A|B|C`) compare a swap desk, an automation-first workbench,
-and a guided flow. Live quotes use the verified V2 testnet QuoterV2; simulated
-swaps and paper-bot ticks only update local memory. Paper ticks always use
-explicitly fictional rates, even after a live quote. The UI never associates,
-approves, signs, or submits a transaction. A state inspector exposes the current
-inputs, quote source, bot progress and activity.
+The manual swap and bot share the same testnet signing fields. Only one signing
+operation runs at a time. A manual swap may submit a token association or
+allowance approval before the swap. Session activity shows HashScan links for
+submitted transactions. If confirmation fails, check those links before
+requesting another quote and trying again.
 
-The layout verdict is not yet decided. See the
-[prototype review issue](../../.scratch/saucerswap-frontend-prototype/issues/01-choose-layout.md)
-for the question and later capture/cleanup plan.
+**Start live testnet bot** runs the shared trade loop in the browser. The page
+gets a fresh testnet quote each check, signs with the dedicated testnet key
+entered by the user, and submits directly to Hedera's testnet nodes using
+the browser SDK. No Swarmex API, wallet connection, or frontend `.env` is
+needed. The account ID can be remembered; the key is kept only in memory.
+Never enter a mainnet key.
+
+Each page permits one active job with 1–10 exact-input checks and intervals
+of 15–86400 seconds. The input budget must cover amount × checks and excludes
+fees. A target rate uses the slippage-protected output. Closing, leaving, or
+reloading the page stops future submissions; a transaction already sent may
+still settle. Jobs are not resumed, and background tabs may run late.
 
 ## Scope
 
-A standalone Node.js/TypeScript workspace in `apps/saucerswap-bot`, separate from
-the browser demo. It submits transactions from a dedicated Hedera testnet account,
-not from HashPack. Mainnet execution and mainnet API calls are out of scope.
+[`@swarmex/saucerswap`](../../packages/saucerswap/README.md) is a source-only
+TypeScript package used by the browser. It submits from a dedicated Hedera
+testnet account, not from HashPack. Mainnet execution and mainnet API calls are
+out of scope.
 
 ## Required behavior
 
 - Quote and swap HBAR/token and token/token pairs programmatically.
 - Use official, source-cited deployments and contract interfaces.
 - Expose exact-input/exact-output amounts, slippage limits, and deadlines.
-- Default to quote-only mode. Only an explicit execution flag may sign transactions.
+- Keep quotes read-only; require explicit confirmation before signing.
 - Associate the receiving HTS token before a swap and approve only the required
   input amount, without unlimited allowances.
-- Keep `ACCOUNT_ID`, `PRIVATE_KEY`, and `NETWORK=testnet` in an ignored `.env`.
 - Log transaction IDs and HashScan testnet links, including submitted transactions
   whose receipts fail.
 - Provide a bounded DCA/target-rate trade loop, with no blind swap retries after
@@ -45,11 +56,12 @@ not prerequisites for the swap/trade implementation.
 
 ## Validation agreement
 
-The user selected **quote-only validation** because no funded testnet account is
-configured in this workspace. Validate core decisions with automated tests and
-exercise read-only quotes against live Hedera testnet contracts. Do not describe
-this as a successfully executed on-chain swap. Signed swap validation remains
-pending until a dedicated funded testnet account is supplied.
+Automated tests cover core decisions and submission handling with mocked
+network calls. The package smoke test passed 12 live read-only quotes.
+Independent Chromium testing of the swap desk verified live exact-in and
+exact-out quotes, and a below-target check that cleared the key field and
+submitted no transactions. A signed manual browser swap still needs end-to-end
+validation with a dedicated funded testnet account.
 
 ## Research
 
@@ -72,5 +84,7 @@ Trade loops require a check count, interval and input budget. A target rate is
 output units per input unit, evaluated against slippage-protected output. Errors
 stop the loop; process restarts do not restore a budget or retry prior swaps.
 
-See the [bot README](../../apps/saucerswap-bot/README.md) for commands, execution
-preconditions, stretch-goal exclusions and the funded validation procedure.
+Fund the testnet account with test HBAR. Execution requires a conservative
+reserve of 5 HBAR per transaction (swap plus any needed association and approval),
+not an estimate of actual fees. Association and approval can incur fees even if
+the swap fails.

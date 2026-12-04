@@ -1,6 +1,3 @@
-import { fileURLToPath } from "node:url";
-import { config } from "dotenv";
-
 // IDs: official deployment table and test API; see docs/research/saucerswap-testnet.md.
 export const TESTNET = Object.freeze({
   chainId: "0x128",
@@ -11,28 +8,16 @@ export const TESTNET = Object.freeze({
   factory: "0.0.1197038",
 });
 
-export function loadConfig() {
-  config({
-    path: fileURLToPath(new URL("../../.env", import.meta.url)),
-    quiet: true,
-  });
-  if ((process.env.NETWORK ?? "testnet") !== "testnet") {
-    throw new Error("Testnet only: NETWORK must be testnet.");
-  }
-  return {
-    accountId: process.env.ACCOUNT_ID,
-    privateKey: process.env.PRIVATE_KEY,
-  };
-}
-
 export function address(id: string): string {
   if (!/^0\.0\.[1-9]\d*$/.test(id))
     throw new Error(`Invalid numeric ID: ${id}`);
   return `0x${BigInt(id.slice(4)).toString(16).padStart(40, "0")}`;
 }
 
+export type TokenSymbol = "HBAR" | "WHBAR" | "SAUCE" | "USDC";
+
 export interface Asset {
-  symbol: string;
+  symbol: TokenSymbol;
   id: string;
   decimals: number;
   native: boolean;

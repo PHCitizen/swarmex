@@ -1,17 +1,17 @@
 {
-  "name": "@swarmex/saucerswap-bot",
+  "name": "@swarmex/saucerswap",
   "private": true,
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
-    "swap": "tsx src/cli.ts swap",
-    "trade": "tsx src/cli.ts trade",
     "test": "tsx --test test/*.test.ts",
     "smoke": "tsx test/testnet-smoke.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@hashgraph/sdk": "2.81.0",
-    "dotenv": "18.0.10",
     "ethers": "6.17.0"
   },
   "devDependencies": {

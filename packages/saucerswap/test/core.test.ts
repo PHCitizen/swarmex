@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { PrivateKey } from "@hashgraph/sdk";
-import { address, asset, loadConfig, TESTNET } from "../src/config/testnet.js";
+import { address, asset, TESTNET } from "../src/config/testnet.js";
 import { amount, MAX_HTS, slippageBounds } from "../src/swap/amounts.js";
 import { router } from "../src/swap/contracts.js";
 import { assertFunds, decodeKey } from "../src/swap/execute.js";
@@ -236,14 +236,3 @@ for (const type of ["ED25519", "ECDSA_SECP256K1"]) {
     );
   });
 }
-
-test("NETWORK=mainnet fails before any network access or signing", () => {
-  const original = process.env.NETWORK;
-  try {
-    process.env.NETWORK = "mainnet";
-    assert.throws(loadConfig, /Testnet only/);
-  } finally {
-    if (original === undefined) delete process.env.NETWORK;
-    else process.env.NETWORK = original;
-  }
-});

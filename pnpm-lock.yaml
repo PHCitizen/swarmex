@@ -192,25 +192,6 @@ importers:
         specifier: 4.23.15
         version: 4.23.15
 
-  apps/saucerswap-bot:
-    dependencies:
-      '@hashgraph/sdk':
-        specifier: 2.81.0
-        version: 2.81.0(bn.js@5.2.3)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(supports-color@8.1.1)
-      dotenv:
-        specifier: 18.0.10
-        version: 18.0.10
-      ethers:
-        specifier: 6.17.0
-        version: 6.17.0
-    devDependencies:
-      '@types/node':
-        specifier: ^24.0.0
-        version: 24.19.4
-      tsx:
-        specifier: 4.23.15
-        version: 4.23.15
-
   apps/web:
     dependencies:
       '@earendil-works/chord':
@@ -228,9 +209,9 @@ importers:
       '@swarmex/events':
         specifier: workspace:*
         version: link:../../packages/events
-      ethers:
-        specifier: 6.17.0
-        version: 6.17.0
+      '@swarmex/saucerswap':
+        specifier: workspace:*
+        version: link:../../packages/saucerswap
       phaser:
         specifier: 3.90.0
         version: 3.90.0
@@ -259,6 +240,22 @@ importers:
       '@sinclair/typebox':
         specifier: 0.34.41
         version: 0.34.41
+
+  packages/saucerswap:
+    dependencies:
+      '@hashgraph/sdk':
+        specifier: 2.81.0
+        version: 2.81.0(bn.js@5.2.3)(react-native@0.88.1(@babel/core@7.29.17(supports-color@8.1.1))(@types/react@19.3.3)(react@19.3.1)(supports-color@8.1.1))(supports-color@8.1.1)
+      ethers:
+        specifier: 6.17.0
+        version: 6.17.0
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.4
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
 
 packages:
 
@@ -1474,11 +1471,6 @@ packages:
   diff@8.0.4:
     resolution: {integrity: sha512-DPi0FmjiSU5EvQV0++GFDOJ9ASQUVFh5kD+OzOnYdi7n3Wpm9hWWGfB/O2blfHcMVTL5WkQXSnRiK9makhrcnw==}
     engines: {node: '>=0.3.1'}
-
-  dotenv@18.0.10:
-    resolution: {integrity: sha512-89FAA1xchzK2mxVWdr5F/0rldwiueXs6zJM86rO66EzekR1iBdiXRthyG+m5GvkJaFH3C2LESzamTkgndmLT2A==}
-    engines: {node: '>=12'}
-    hasBin: true
 
   ecdsa-sig-formatter@1.0.11:
     resolution: {integrity: sha512-nagl3RYrbNv6kQkeJIpt6NJZy8twLB/2vtz6yN9Z4vRKHN4/QZJIEbqohALSgwKdnksuY3k5Addp5lg8sVoVcQ==}
@@ -3781,8 +3773,6 @@ snapshots:
   detect-libc@2.1.2: {}
 
   diff@8.0.4: {}
-
-  dotenv@18.0.10: {}
 
   ecdsa-sig-formatter@1.0.11:
     dependencies:

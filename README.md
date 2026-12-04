@@ -23,25 +23,30 @@ The frontend tests and Playwright configuration live in `apps/web`.
 
 ## SaucerSwap testnet bot
 
-### Frontend prototype
+### Browser swap desk
 
 ```sh
 pnpm prototype
 ```
 
-Open `/prototype/saucerswap` on the Vite URL. Three throwaway layouts are
-shareable with `?variant=A` (swap desk), `?variant=B` (bot workbench), and
-`?variant=C` (guided flow). Use the floating arrows or keyboard left/right to
-switch in development.
+Open <http://127.0.0.1:4180/prototype/saucerswap> and select **Get live testnet
+quote**. To take that quote once, enter the account ID and private key of a
+funded **testnet** account, then select **Confirm testnet swap**. The bot does
+not start. Demo prices are read-only.
 
-No wallet or `.env` is needed. The page offers live read-only testnet quotes,
-illustrative offline previews, simulated swaps, and an in-memory paper bot.
-It never signs or submits transactions. Reload clears the session.
+**Start live testnet bot** is a separate action. Leave the page open for the bot
+or a manual swap to finish. The browser signs in memory and submits directly to
+Hedera testnet; no wallet or Swarmex API is needed. The key is not saved and the
+field is cleared when signing starts.
 
-### CLI reference
+See the [feature notes](docs/features/saucerswap-testnet-bot.md) for limits and
+validation status.
 
-The independent TypeScript CLI lives in [`apps/saucerswap-bot`](apps/saucerswap-bot/README.md).
-It provides quote-first V2 swaps and bounded DCA/target-rate trades on **Hedera
-testnet only**. See its README for setup, commands, and validation limitations.
+### TypeScript library
+
+The browser uses [`@swarmex/saucerswap`](packages/saucerswap/README.md),
+a source-only library for quotes, swaps, and bounded trading plans. It requires
+no separate build step.
+
 Official-source findings are in
 [`docs/research/saucerswap-testnet.md`](docs/research/saucerswap-testnet.md).

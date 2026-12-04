@@ -73,15 +73,23 @@ export function assertFunds(
     throw new Error("Insufficient input token balance.");
 }
 
+export type TransactionUpdate = {
+  action: "associate-output" | "approve-router" | "swap";
+  status: "submitting" | "confirmed";
+  txId: string;
+  hashscan: string;
+};
+
 export async function executeSwap(
   q: Quote,
   credentials: { accountId?: string; privateKey?: string },
   deadlineSeconds: number,
   signal?: AbortSignal,
-): Promise<void> {
+  report?: (update: TransactionUpdate) => void,
+): Promise<TransactionUpdate> {
   if (!credentials.accountId || !credentials.privateKey) {
     throw new Error(
-      "--execute requires ACCOUNT_ID and PRIVATE_KEY in the bot's .env.",
+      "Swap execution requires a testnet account ID and private key.",
     );
   }
   if (!/^0\.0\.[1-9]\d*$/.test(credentials.accountId))
@@ -97,30 +105,29 @@ export async function executeSwap(
   const client = Client.forTestnet().setOperator(accountId, privateKey);
   client.setMaxAttempts(3);
   // SDK transport retries retain the transaction ID; never retry a swap ourselves.
-  async function submit(label: string, transaction: Transaction) {
+  async function submit(
+    action: TransactionUpdate["action"],
+    transaction: Transaction,
+  ) {
     signal?.throwIfAborted();
     const id = TransactionId.generate(accountId);
     transaction
       .setTransactionId(id)
       .setRegenerateTransactionId(false)
       .setMaxTransactionFee(Hbar.fromTinybars(FEE_TINYBARS.toString()));
-    console.log(
-      JSON.stringify({
-        action: label,
-        status: "submitting",
-        txId: id.toString(),
-        hashscan: `https://hashscan.io/testnet/transaction/${id}`,
-      }),
-    );
+    const update = {
+      action,
+      txId: id.toString(),
+      hashscan: `https://hashscan.io/testnet/transaction/${id}`,
+    };
+    report?.({ ...update, status: "submitting" });
+    signal?.throwIfAborted();
     const response = await transaction.execute(client);
-    const receipt = await response.getReceipt(client);
-    console.log(
-      JSON.stringify({
-        action: label,
-        txId: id.toString(),
-        status: receipt.status.toString(),
-      }),
-    );
+    // Query the receipt directly; the SDK's getReceipt can resubmit on throttling.
+    await response.getReceiptQuery(client).execute(client);
+    const confirmed = { ...update, status: "confirmed" } as const;
+    report?.(confirmed);
+    return confirmed;
   }
   try {
     const relationship = async (tokenId: string) => {
@@ -177,7 +184,7 @@ export async function executeSwap(
         Hbar.fromTinybars(prepared.payableTinybars.toString()),
       );
     }
-    await submit("swap", transaction);
+    return await submit("swap", transaction);
   } finally {
     client.close();
   }

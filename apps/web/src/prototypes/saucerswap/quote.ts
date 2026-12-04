@@ -1,11 +1,9 @@
-// Throwaway, browser-only quote adapter. No SDK, secrets, or transaction submission.
-// Verified IDs/ABI sources: docs/research/saucerswap-testnet.md.
-import { formatUnits, Interface, parseUnits, solidityPacked } from "ethers";
+import type { SwapQuote, SwapRequest } from "@swarmex/saucerswap";
 
 export const TOKENS = {
-  HBAR: { id: 15058, decimals: 8 },
-  SAUCE: { id: 1183558, decimals: 6 },
-  USDC: { id: 5449, decimals: 6 },
+  HBAR: { decimals: 8 },
+  SAUCE: { decimals: 6 },
+  USDC: { decimals: 6 },
 } as const;
 export type Token = keyof typeof TOKENS;
 export interface SwapInput {
@@ -16,21 +14,14 @@ export interface SwapInput {
   slippage: string;
   deadline: string;
 }
-export interface Preview {
+export type Preview = {
   input: string;
   output: string;
   minimum: string;
   maximum: string;
-  source: "illustrative" | "live testnet";
   route: string;
-}
-const evm = (id: number) => `0x${id.toString(16).padStart(40, "0")}`;
-const abi = new Interface([
-  "function quoteExactInput(bytes path,uint256 amountIn) returns (uint256,uint160[],uint32[],uint256)",
-  "function quoteExactOutput(bytes path,uint256 amountOut) returns (uint256,uint160[],uint32[],uint256)",
-]);
-
-export function validate(input: SwapInput) {
+} & ({ source: "illustrative" } | { source: "live testnet"; quote: SwapQuote });
+function validate(input: SwapInput) {
   if (input.from === input.to) throw new Error("Choose two different assets.");
   if (!/^\d+(\.\d+)?$/.test(input.amount) || Number(input.amount) <= 0) {
     throw new Error("Enter a positive amount.");
@@ -71,70 +62,29 @@ export function illustrativeQuote(input: SwapInput): Preview {
   };
 }
 
-export async function liveQuote(input: SwapInput): Promise<Preview> {
-  validate(input);
-  const forward: Token[] =
-    input.from !== "HBAR" && input.to !== "HBAR"
-      ? [input.from, "HBAR", input.to]
-      : [input.from, input.to];
-  const tokens = input.exactOut ? [...forward].reverse() : forward;
-  const types = ["address"];
-  const values: (string | number)[] = [evm(TOKENS[tokens[0]].id)];
-  for (const token of tokens.slice(1)) {
-    types.push("uint24", "address");
-    values.push(3000, evm(TOKENS[token].id));
-  }
-  const fn = input.exactOut ? "quoteExactOutput" : "quoteExactInput";
-  const units = parseUnits(
-    input.amount,
-    TOKENS[input.exactOut ? input.to : input.from].decimals,
-  );
-  const response = await fetch(
-    "https://testnet.mirrornode.hedera.com/api/v1/contracts/call",
-    {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(20000),
-      body: JSON.stringify({
-        block: "latest",
-        to: evm(1390002),
-        data: abi.encodeFunctionData(fn, [
-          solidityPacked(types, values),
-          units,
-        ]),
-      }),
-    },
-  );
-  if (!response.ok)
-    throw new Error(
-      `Testnet quote unavailable (${response.status}). Use the illustrative preview.`,
-    );
-  const result = await response.json();
-  if (!result.result || result.error_message)
-    throw new Error("No testnet quote for this amount.");
-  const [quoted] = abi.decodeFunctionResult(fn, result.result);
-  const from: bigint = input.exactOut ? quoted : units;
-  const to: bigint = input.exactOut ? units : quoted;
-  if (from <= 0n || to <= 0n)
-    throw new Error("Amount is too small for this pool.");
-  const bps = BigInt(input.slippage);
+export function swapTerms(input: SwapInput): Omit<SwapRequest, "mode"> {
   return {
-    input: formatUnits(from, TOKENS[input.from].decimals),
-    output: formatUnits(to, TOKENS[input.to].decimals),
-    minimum: formatUnits(
-      input.exactOut ? to : (to * (10000n - bps)) / 10000n,
-      TOKENS[input.to].decimals,
-    ),
-    maximum: formatUnits(
-      input.exactOut ? (from * (10000n + bps) + 9999n) / 10000n : from,
-      TOKENS[input.from].decimals,
-    ),
+    from: input.from,
+    to: input.to,
+    amount: input.amount,
+    slippageBps: input.slippage.trim() ? Number(input.slippage) : NaN,
+    deadlineSeconds: Number(input.deadline),
+  };
+}
+
+export async function liveQuote(input: SwapInput): Promise<Preview> {
+  const { quoteSwap } = await import("@swarmex/saucerswap");
+  const quote = await quoteSwap({
+    ...swapTerms(input),
+    mode: input.exactOut ? "exact-out" : "exact-in",
+  });
+  return {
+    input: quote.amountIn,
+    output: quote.amountOut,
+    minimum: quote.minAmountOut,
+    maximum: quote.maxAmountIn,
+    route: quote.route.join(" → "),
     source: "live testnet",
-    route: forward
-      .map((token, i) =>
-        token === "HBAR" && i > 0 && i < forward.length - 1 ? "WHBAR" : token,
-      )
-      .join(" → "),
+    quote,
   };
 }

@@ -1,4 +1,4 @@
-/* Throwaway styles, scoped so the building demo remains unchanged. */
+/* Swap desk styles are scoped away from the building demo. */
 .ss-prototype {
   --ss-ink: #eaf2eb;
   --ss-muted: #9aafa6;
@@ -9,7 +9,6 @@
   color: var(--ss-ink);
   min-height: 100dvh;
   font-family: system-ui, sans-serif;
-  padding-bottom: 90px;
 }
 .ss-prototype * {
   box-sizing: border-box;
@@ -328,77 +327,6 @@
   font-size: 28px;
   color: var(--ss-accent);
 }
-.ss-workbench {
-  display: grid;
-  grid-template-columns: 360px 1fr;
-  gap: 42px;
-}
-.ss-workbench aside > h1 {
-  font-size: 36px;
-}
-.ss-workbench aside > .ss-panel {
-  margin-top: 28px;
-  border-radius: 0;
-}
-.ss-workbench-main > .ss-summary {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  margin-top: 0;
-}
-.ss-workbench-main > .ss-summary > div {
-  display: grid;
-  gap: 8px;
-}
-.ss-workbench-main > .ss-summary p {
-  grid-column: 1 / -1;
-  margin: 0 0 8px;
-}
-.ss-workbench-quote {
-  max-width: 520px;
-  margin-top: 28px;
-}
-.ss-workbench .ss-activity {
-  min-height: 260px;
-  border-radius: 0;
-}
-.ss-guided {
-  max-width: 780px;
-  margin: auto;
-}
-.ss-guide-heading {
-  text-align: center;
-  margin-bottom: 50px;
-}
-.ss-steps {
-  border-left: 1px solid var(--ss-line);
-  padding-left: 36px;
-  margin-left: 16px;
-}
-.ss-steps > section {
-  position: relative;
-  margin: 0 0 40px;
-}
-.ss-steps > section > h2 {
-  margin-bottom: 20px;
-}
-.ss-step-number {
-  position: absolute;
-  left: -53px;
-  top: -6px;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid #618353;
-  background: #0c1914;
-  color: var(--ss-accent);
-  border-radius: 50%;
-  font-size: 12px;
-}
-.ss-guided .ss-summary {
-  margin-top: 0;
-}
 .ss-prototype .ss-status {
   display: block;
   padding: 16px 0;
@@ -421,36 +349,6 @@
   overflow: auto;
   font-size: 11px;
   line-height: 1.6;
-}
-.prototype-switcher {
-  position: fixed;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  background: #f0efdf;
-  color: #142112;
-  padding: 7px;
-  border-radius: 50px;
-  box-shadow: 0 4px 32px #0008;
-  white-space: nowrap;
-  z-index: 50;
-}
-.ss-prototype .prototype-switcher button {
-  border: 0;
-  background: #dcdcc9;
-  color: #142112;
-  border-radius: 50%;
-  font-size: 18px;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-}
-.prototype-switcher span {
-  font-size: 10px;
-  font-weight: 700;
 }
 @media (max-width: 1100px) {
   .ss-desk {
@@ -490,24 +388,14 @@
   .ss-prototype main.ss-body {
     padding: 28px 20px;
   }
-  .ss-desk,
-  .ss-workbench {
+  .ss-desk {
     grid-template-columns: 1fr;
     gap: 24px;
   }
   .ss-panel {
     padding: 20px;
   }
-  .ss-workbench-main > .ss-summary {
-    gap: 8px;
-  }
   .ss-prototype h1 {
     letter-spacing: -1px;
-  }
-  .ss-steps {
-    padding-left: 22px;
-  }
-  .ss-step-number {
-    left: -39px;
   }
 }

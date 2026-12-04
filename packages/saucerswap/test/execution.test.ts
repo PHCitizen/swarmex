@@ -16,7 +16,7 @@ import { hexlify } from "ethers";
 import { asset, TESTNET } from "../src/config/testnet.js";
 import { slippageBounds } from "../src/swap/amounts.js";
 import { router } from "../src/swap/contracts.js";
-import { executeSwap } from "../src/swap/execute.js";
+import { executeSwap, type TransactionUpdate } from "../src/swap/execute.js";
 import type { Quote } from "../src/swap/quote.js";
 import { routeFor } from "../src/swap/routes.js";
 
@@ -36,9 +36,11 @@ function harness(
   };
   const recipient = "0x1111111111111111111111111111111111111111";
   const submitted: Transaction[] = [];
-  const logs: string[] = [];
+  const updates: TransactionUpdate[] = [];
   const controller = new AbortController();
-  t.mock.method(console, "log", (line: string) => logs.push(line));
+  const report = (update: TransactionUpdate) => {
+    updates.push(update);
+  };
   t.mock.method(globalThis, "fetch", async (url: string) => {
     if (url === TESTNET.rpc) return Response.json({ result: "0x128" });
     if (url === `${TESTNET.mirror}/accounts/${credentials.accountId}`) {
@@ -70,16 +72,18 @@ function harness(
     async function (this: Transaction) {
       submitted.push(this);
       return {
-        getReceipt: async () => {
-          if (options.failReceipt)
-            throw new Error("uncertain receipt: inspect tx before retry");
-          if (
-            options.abortAfterApproval &&
-            this instanceof AccountAllowanceApproveTransaction
-          )
-            controller.abort();
-          return { status: Status.Success };
-        },
+        getReceiptQuery: () => ({
+          execute: async () => {
+            if (options.failReceipt)
+              throw new Error("uncertain receipt: inspect tx before retry");
+            if (
+              options.abortAfterApproval &&
+              this instanceof AccountAllowanceApproveTransaction
+            )
+              controller.abort();
+            return { status: Status.Success };
+          },
+        }),
       } as unknown as TransactionResponse;
     },
   );
@@ -95,13 +99,21 @@ function harness(
     ...slippageBounds(1_000_000n, 50_000n, 50),
     quotedAt: Math.floor(Date.now() / 1000),
   };
-  return { q, credentials, recipient, submitted, logs, controller };
+  return { q, credentials, recipient, submitted, updates, report, controller };
 }
 
 test("execution associates before bounded approval, then submits original exact-output plan", async (t) => {
   const h = harness(t);
-  await executeSwap(h.q, h.credentials, 180);
+  const result = await executeSwap(
+    h.q,
+    h.credentials,
+    180,
+    undefined,
+    h.report,
+  );
   assert.equal(h.submitted.length, 3);
+  assert.equal(result.action, "swap");
+  assert.equal(result.status, "confirmed");
   assert(h.submitted[0] instanceof TokenAssociateTransaction);
   assert.deepEqual(
     h.submitted[0].tokenIds?.map((id) => id.toString()),
@@ -123,9 +135,9 @@ test("execution associates before bounded approval, then submits original exact-
   assert.equal(params.recipient.toLowerCase(), h.recipient);
   assert.equal(params.amountInMaximum, 1_005_000n);
   assert.equal(params.deadline, BigInt(h.q.quotedAt + 180));
-  const submissionLogs = h.logs
-    .map((line) => JSON.parse(line))
-    .filter((log) => log.status === "submitting");
+  const submissionLogs = h.updates.filter(
+    (update) => update.status === "submitting",
+  );
   assert.equal(submissionLogs.length, 3);
   for (const log of submissionLogs) {
     assert.equal(
@@ -134,7 +146,7 @@ test("execution associates before bounded approval, then submits original exact-
     );
     assert.match(log.txId, /^0\.0\.123456@/);
   }
-  assert(h.logs.every((line) => !line.includes(h.credentials.privateKey)));
+  assert(!JSON.stringify(h.updates).includes(h.credentials.privateKey));
 });
 
 test("associated output is not associated again", async (t) => {
@@ -170,11 +182,14 @@ test("SDK native payable amount is tinybars, with no HTS input allowance", async
 test("uncertain receipt stops before further transactions; no application retry", async (t) => {
   const h = harness(t, { failReceipt: true });
   await assert.rejects(
-    executeSwap(h.q, h.credentials, 180),
+    executeSwap(h.q, h.credentials, 180, undefined, h.report),
     /uncertain receipt/,
   );
   assert.equal(h.submitted.length, 1);
-  assert.match(h.logs[0] as string, /hashscan\.io\/testnet\/transaction/);
+  assert.match(
+    h.updates[0]?.hashscan ?? "",
+    /hashscan\.io\/testnet\/transaction/,
+  );
 });
 
 test("abort after approval prevents swap submission", async (t) => {
@@ -192,7 +207,10 @@ test("missing credentials never performs a network request or transaction", asyn
   const blocked = t.mock.method(globalThis, "fetch", async () => {
     throw new Error("Unexpected network");
   });
-  await assert.rejects(executeSwap(h.q, {}, 180), /requires ACCOUNT_ID/);
+  await assert.rejects(
+    executeSwap(h.q, {}, 180),
+    /requires a testnet account ID/,
+  );
   assert.equal(blocked.mock.callCount(), 0);
   assert.equal(h.submitted.length, 0);
 });

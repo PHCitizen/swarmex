@@ -1,18 +1,12 @@
-// THROWAWAY: Which frontend shape makes quote → swap → automated trading clearest?
-// Three layouts on /prototype/saucerswap?variant=A|B|C. Mutations are local stubs.
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
-import { PrototypeSwitcher, type VariantKey } from "../PrototypeSwitcher";
+import type { TransactionUpdate } from "@swarmex/saucerswap";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useLiveSession } from "./live-session";
 import {
   illustrativeQuote,
   liveQuote,
   type Preview,
   type SwapInput,
+  swapTerms,
   TOKENS,
   type Token,
 } from "./quote";
@@ -28,7 +22,7 @@ const INITIAL: SwapInput = {
 };
 const INITIAL_STRATEGY = {
   count: "3",
-  interval: "5",
+  interval: "15",
   budget: "0.03",
   minimumRate: "",
 };
@@ -40,22 +34,19 @@ type Panels = {
   summary: ReactNode;
 };
 
-export function VariantA(p: Panels) {
+function SwapDesk(p: Panels) {
   return (
     <div className="ss-desk">
       <section className="ss-intro">
-        <span className="ss-eyebrow">01 / SWAP DESK</span>
+        <span className="ss-eyebrow">SWAP DESK</span>
         <h1>
           Less clicking.
           <br />
           More possibilities.
         </h1>
-        <p>
-          A small trading desk for Hedera. Explore a quote, rehearse a swap,
-          then let a paper bot take over.
-        </p>
+        <p>Take a quote on Hedera testnet, or automate trades with the bot.</p>
         {p.summary}
-        <a href="#paper-bot">Explore automation ↓</a>
+        <a href="#live-bot">Explore automation ↓</a>
       </section>
       {p.swap}
       <div className="ss-desk-secondary">
@@ -66,66 +57,18 @@ export function VariantA(p: Panels) {
   );
 }
 
-export function VariantB(p: Panels) {
+function TransactionActivity({ update }: { update: TransactionUpdate }) {
   return (
-    <div className="ss-workbench">
-      <aside>
-        <span className="ss-eyebrow">02 / BOT WORKBENCH</span>
-        <h1>
-          Set the rules.
-          <br />
-          Watch it work.
-        </h1>
-        <p>Automation first. Keep your strategy and its decisions in view.</p>
-        {p.bot}
-      </aside>
-      <div className="ss-workbench-main">
-        {p.summary}
-        {p.activity}
-        <div className="ss-workbench-quote">{p.swap}</div>
-      </div>
-    </div>
-  );
-}
-
-export function VariantC(p: Panels) {
-  return (
-    <div className="ss-guided">
-      <header className="ss-guide-heading">
-        <span className="ss-eyebrow">03 / GUIDED FLOW</span>
-        <h1>Your first programmatic trade.</h1>
-        <p>
-          No wallet required. Walk through the decisions before connecting real
-          execution.
-        </p>
-      </header>
-      <div className="ss-steps">
-        <section>
-          <span className="ss-step-number">1</span>
-          <h2>Understand the environment</h2>
-          {p.summary}
-        </section>
-        <section>
-          <span className="ss-step-number">2</span>
-          <h2>Preview a swap</h2>
-          {p.swap}
-        </section>
-        <section>
-          <span className="ss-step-number">3</span>
-          <h2>Try a repeatable strategy</h2>
-          {p.bot}
-        </section>
-      </div>
-      {p.activity}
-    </div>
+    <p>
+      {update.action} · {update.status} ·{" "}
+      <a href={update.hashscan} target="_blank" rel="noreferrer">
+        HashScan ↗
+      </a>
+    </p>
   );
 }
 
 export default function SaucerSwapPrototype() {
-  const [variant, setVariant] = useState<VariantKey>(() => {
-    const key = new URLSearchParams(window.location.search).get("variant");
-    return key === "B" || key === "C" ? key : "A";
-  });
   const [input, setInput] = useState(INITIAL);
   const [preview, setPreview] = useState<Preview | null>(() =>
     illustrativeQuote(INITIAL),
@@ -136,15 +79,14 @@ export default function SaucerSwapPrototype() {
   const [loading, setLoading] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [strategy, setStrategy] = useState(INITIAL_STRATEGY);
-  const [paper, setPaper] = useState({ running: false, checks: 0, fills: 0 });
+  const live = useLiveSession();
+  const { job, manualSwap } = live;
+  const botActive = job?.status === "running" || job?.status === "stopping";
+  const swapPending = manualSwap?.status === "pending";
+  const signing = botActive || swapPending;
+  const quotedSwap = preview?.source === "live testnet" ? preview.quote : null;
   const requestId = useRef(0);
   const entryId = useRef(0);
-  const changeVariant = useCallback((key: VariantKey) => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("variant", key);
-    window.history.replaceState(null, "", url);
-    setVariant(key);
-  }, []);
 
   function log(message: string) {
     setEntries((old) =>
@@ -163,7 +105,6 @@ export default function SaucerSwapPrototype() {
     setInput((old) => ({ ...old, ...next }));
     setPreview(null);
     setLoading(false);
-    setPaper((old) => ({ ...old, running: false }));
     setStatus("Settings changed. Get a new preview.");
   }
   async function getQuote(live: boolean) {
@@ -180,7 +121,7 @@ export default function SaucerSwapPrototype() {
       if (id !== requestId.current) return;
       setPreview(result);
       setStatus(
-        `${live ? "Live testnet" : "Illustrative"} quote ready. Swaps remain simulated.`,
+        `${live ? "Live testnet" : "Illustrative"} quote ready. Previewing does not submit a transaction.`,
       );
       log(
         `${live ? "Live testnet" : "Illustrative"} quote: ${result.input} ${input.from} → ${result.output} ${input.to}`,
@@ -194,85 +135,9 @@ export default function SaucerSwapPrototype() {
       if (id === requestId.current) setLoading(false);
     }
   }
-  function startPaper() {
-    try {
-      illustrativeQuote(input);
-      if (input.exactOut)
-        throw new Error(
-          "Paper automation uses exact-input mode. Switch off exact output.",
-        );
-      const count = Number(strategy.count);
-      const interval = Number(strategy.interval);
-      const minimumRate = Number(strategy.minimumRate || 0);
-      if (
-        !Number.isInteger(count) ||
-        count < 1 ||
-        count > 10 ||
-        !Number.isFinite(interval) ||
-        interval < 5
-      ) {
-        throw new Error(
-          "Use 1–10 checks and an interval of at least 5 seconds.",
-        );
-      }
-      if (
-        !Number.isFinite(Number(strategy.budget)) ||
-        Number(strategy.budget) < Number(input.amount) * count
-      ) {
-        throw new Error(
-          "Paper budget must cover amount × checks, excluding fees.",
-        );
-      }
-      if (!Number.isFinite(minimumRate) || minimumRate < 0)
-        throw new Error("Enter a positive target rate or leave it empty.");
-      setPaper({ running: true, checks: 0, fills: 0 });
-      setStatus(
-        "Paper bot started. All ticks use illustrative prices; no transactions are sent.",
-      );
-      log(
-        `Paper bot started: ${count} checks, ${input.amount} ${input.from} per check.`,
-      );
-    } catch (error) {
-      setStatus(
-        error instanceof Error ? error.message : "Check your strategy.",
-      );
-    }
-  }
 
   useEffect(() => {
-    if (!paper.running) return;
-    const timer = window.setTimeout(
-      () => {
-        const q = illustrativeQuote(input);
-        const eligible =
-          Number(q.minimum) / Number(q.input) >=
-          Number(strategy.minimumRate || 0);
-        const checks = paper.checks + 1;
-        setEntries((old) =>
-          [
-            {
-              id: ++entryId.current,
-              time: new Date().toLocaleTimeString(),
-              message: eligible
-                ? `PAPER ${checks}: ${q.input} ${input.from} → ${q.output} ${input.to} · simulated fill`
-                : `PAPER ${checks}: skipped · protected rate is below target`,
-            },
-            ...old,
-          ].slice(0, 20),
-        );
-        setPaper({
-          running: checks < Number(strategy.count),
-          checks,
-          fills: paper.fills + Number(eligible),
-        });
-      },
-      paper.checks === 0 ? 0 : Number(strategy.interval) * 1000,
-    );
-    return () => window.clearTimeout(timer);
-  }, [paper, input, strategy]);
-
-  useEffect(() => {
-    document.title = "SaucerSwap · frontend prototype";
+    document.title = "SaucerSwap · Swap desk";
     return () => {
       document.title = "Swarmex";
     };
@@ -281,7 +146,7 @@ export default function SaucerSwapPrototype() {
   const swap = (
     <section className="ss-panel ss-swap">
       <div className="ss-panel-heading">
-        <h2>Swap preview</h2>
+        <h2>Swap</h2>
         <span className="ss-badge">V2 · testnet</span>
       </div>
       <div className="ss-token-pair">
@@ -378,10 +243,12 @@ export default function SaucerSwapPrototype() {
               <dt>Route</dt>
               <dd>{preview.route}</dd>
             </div>
-            <div>
-              <dt>Execution</dt>
-              <dd>Local simulation only</dd>
-            </div>
+            {quotedSwap && (
+              <div>
+                <dt>Quote expires</dt>
+                <dd>{new Date(quotedSwap.expiresAt).toLocaleTimeString()}</dd>
+              </div>
+            )}
           </dl>
         )}
       </div>
@@ -402,82 +269,159 @@ export default function SaucerSwapPrototype() {
           Use demo price
         </button>
       </div>
+      <div className="ss-fields" id="testnet-signing">
+        <label>
+          Testnet account ID
+          <input
+            disabled={signing}
+            value={live.accountId}
+            placeholder="0.0.123456"
+            onChange={(event) => live.setAccountId(event.target.value)}
+          />
+        </label>
+        <label>
+          Testnet private key
+          <input
+            ref={live.keyInput}
+            type="password"
+            autoComplete="off"
+            disabled={signing}
+          />
+        </label>
+      </div>
+      {live.actionError && <p role="alert">{live.actionError}</p>}
       <button
         className="ss-primary"
         type="button"
-        disabled={!preview || loading}
+        disabled={
+          !quotedSwap || loading || signing || manualSwap?.quote === quotedSwap
+        }
         onClick={() => {
-          if (!preview) return;
-          log(
-            `SIMULATED swap: ${preview.input} ${input.from} → ${preview.output} ${input.to}. No transaction ID: nothing was submitted.`,
-          );
-          setStatus(
-            "Swap rehearsed locally. No tokens moved and no transaction was submitted.",
-          );
+          if (!quotedSwap) return;
+          if (Date.now() >= Date.parse(quotedSwap.expiresAt)) {
+            setPreview(null);
+            setStatus("Quote expired. Get a fresh live testnet quote.");
+            return;
+          }
+          const terms =
+            quotedSwap.mode === "exact-out"
+              ? `Receive ${quotedSwap.amountOut} ${quotedSwap.to} for at most ${quotedSwap.maxAmountIn} ${quotedSwap.from}`
+              : `Pay ${quotedSwap.amountIn} ${quotedSwap.from} and receive at least ${quotedSwap.minAmountOut} ${quotedSwap.to}`;
+          if (
+            window.confirm(
+              `Submit this swap on Hedera testnet? ${terms}. Network fees apply, including any required token association or allowance approval.`,
+            )
+          ) {
+            void live.swap(quotedSwap);
+          }
         }}
       >
-        Simulate swap →
+        {swapPending ? "Submitting swap…" : "Confirm testnet swap →"}
       </button>
       <p className="ss-fine">
-        HTS output requires token association. Token input needs a router
-        allowance. This page does neither.
+        Use a funded testnet account only. Your key is never saved and is
+        cleared from the field when signing starts. Demo prices cannot be
+        traded.
       </p>
+      {manualSwap && (
+        <p role={manualSwap.status === "failed" ? "alert" : "status"}>
+          {manualSwap.status === "pending"
+            ? "Submitting your swap on Hedera testnet…"
+            : manualSwap.status === "confirmed"
+              ? "Swap confirmed on Hedera testnet."
+              : `Swap not confirmed: ${manualSwap.error} ${manualSwap.updates.length ? "Check the HashScan links before trying again." : "Get a fresh live quote before trying again."}`}
+        </p>
+      )}
     </section>
   );
   const bot = (
-    <section className="ss-panel ss-bot" id="paper-bot">
+    <section className="ss-panel ss-bot" id="live-bot">
       <div className="ss-panel-heading">
-        <h2>Paper bot</h2>
-        <span className="ss-badge">
-          {paper.running ? "Running locally" : "Simulation"}
-        </span>
+        <h2>Live testnet bot</h2>
+        <span className="ss-badge">{job?.status ?? "Idle"}</span>
       </div>
       <p>
-        Repeat this pair using illustrative prices. Leave the target empty for
-        DCA.
+        Trades use fresh testnet quotes and spend real testnet tokens. Leave the
+        target empty to trade on a schedule (DCA). The bot uses the same{" "}
+        <a href="#testnet-signing">testnet signing fields</a> as manual swaps.
       </p>
       <div className="ss-fields">
         {(
           [
             ["count", "Checks (max 10)"],
-            ["interval", "Interval (seconds)"],
-            ["budget", `Budget (${input.from})`],
+            ["interval", "Interval (seconds, min 15)"],
+            ["budget", `Budget (${input.from}, excluding fees)`],
             ["minimumRate", `Target ${input.to} / ${input.from}`],
           ] as const
         ).map(([key, label]) => (
           <label key={key}>
             {label}
             <input
+              disabled={signing}
               inputMode="decimal"
               value={strategy[key]}
               placeholder={key === "minimumRate" ? "Any rate · DCA" : undefined}
-              onChange={(e) => {
-                setPaper((old) => ({ ...old, running: false }));
-                setStrategy((old) => ({ ...old, [key]: e.target.value }));
-              }}
+              onChange={(e) =>
+                setStrategy((old) => ({ ...old, [key]: e.target.value }))
+              }
             />
           </label>
         ))}
       </div>
-      <div className="ss-progress">
-        <span>{paper.checks} checks</span>
-        <span>{paper.fills} simulated fills</span>
-      </div>
+      {job && (
+        <p className="ss-progress">
+          {job.pair} ·{" "}
+          {job.updates.filter((update) => "iteration" in update).length}
+          {" / "}
+          {job.count} checks
+        </p>
+      )}
       <button
         type="button"
-        className={paper.running ? "ss-secondary" : "ss-primary"}
+        className={botActive ? "ss-secondary" : "ss-primary"}
+        disabled={
+          swapPending ||
+          job?.status === "stopping" ||
+          (!botActive && input.exactOut)
+        }
         onClick={() => {
-          if (paper.running) {
-            setPaper((old) => ({ ...old, running: false }));
-            log("Paper bot stopped.");
-          } else startPaper();
+          if (botActive) {
+            live.stop();
+          } else if (
+            window.confirm(
+              `Start real testnet trading? ${input.amount} ${input.from} → ${input.to} per eligible check, up to ${strategy.count} checks and ${strategy.budget} ${input.from} plus transaction fees. Closing or reloading this page stops the bot.`,
+            )
+          ) {
+            void live.start({
+              ...swapTerms(input),
+              count: Number(strategy.count),
+              intervalSeconds: Number(strategy.interval),
+              budget: strategy.budget,
+              minimumRate: strategy.minimumRate.trim() || undefined,
+            });
+          }
         }}
       >
-        {paper.running ? "Stop paper bot" : "Start paper bot →"}
+        {job?.status === "stopping"
+          ? "Stopping…"
+          : botActive
+            ? "Stop live bot"
+            : "Start live testnet bot"}
       </button>
+      {input.exactOut && !botActive && (
+        <p>Switch off exact output to start the bot.</p>
+      )}
+      {job?.status === "failed" && (
+        <p role="alert">
+          The job stopped on an error. Check account funding and any HashScan
+          links before starting again. Transactions are not automatically
+          retried by the bot.
+        </p>
+      )}
       <p className="ss-fine">
-        No background service. Reload clears the session. Target checks use
-        minimum output after slippage.
+        Use only a dedicated, funded testnet account. The key is not saved;
+        enter it again after reload. Stop, close, or reload prevents future
+        trades but cannot cancel transactions already sent.
       </p>
     </section>
   );
@@ -485,13 +429,47 @@ export default function SaucerSwapPrototype() {
     <section className="ss-panel ss-activity">
       <div className="ss-panel-heading">
         <h2>Session activity</h2>
-        <span className="ss-badge">{entries.length} entries</span>
       </div>
-      {entries.length === 0 ? (
+      {!!manualSwap?.updates.length && (
+        <ol aria-label="Manual testnet swap activity">
+          {[...manualSwap.updates].reverse().map((update) => (
+            <li key={`${update.txId}-${update.status}`}>
+              <TransactionActivity update={update} />
+            </li>
+          ))}
+        </ol>
+      )}
+      {job && (
+        <ol aria-label="Live testnet bot activity">
+          {[...job.updates].reverse().map((update) => (
+            <li
+              key={
+                "iteration" in update
+                  ? `${job.id}-check-${update.iteration}`
+                  : `${update.txId}-${update.status}`
+              }
+            >
+              {"iteration" in update ? (
+                <p>
+                  Check {update.iteration}: {update.quote.amountIn}{" "}
+                  {update.quote.from} → {update.quote.amountOut}{" "}
+                  {update.quote.to} ·{" "}
+                  {update.eligible ? "eligible" : "below target"}
+                </p>
+              ) : (
+                <TransactionActivity update={update} />
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      {entries.length === 0 && !job && !manualSwap ? (
         <div className="ss-empty">
           <span>↗</span>
           <h3>Your experiment starts here.</h3>
-          <p>Preview a quote, simulate a swap, or start the paper bot.</p>
+          <p>
+            Get a live quote, confirm a swap, or start the live testnet bot.
+          </p>
         </div>
       ) : (
         <ol>
@@ -513,7 +491,7 @@ export default function SaucerSwapPrototype() {
       </div>
       <div>
         <span>Signing</span>
-        <strong>Disabled</strong>
+        <strong>In browser · testnet only</strong>
       </div>
       <div>
         <span>Pair</span>
@@ -522,54 +500,44 @@ export default function SaucerSwapPrototype() {
         </strong>
       </div>
       <p>
-        Live quotes are read-only. Demo rates are fictional. No wallet, keys, or
-        actual funds.
+        Quotes do not spend tokens. Confirming a swap or starting the bot can
+        submit transactions on testnet.
       </p>
     </div>
   );
   const state = {
-    variant,
     input,
     preview,
     strategy,
-    paper,
+    live: job,
+    manualSwap,
     status,
     activity: entries,
   };
   const panels = { swap, bot, activity, summary };
   return (
-    <div className={`ss-prototype ss-variant-${variant}`}>
+    <div className="ss-prototype">
       <header className="ss-header">
         <a className="ss-brand" href="/">
           swarmex<span>/</span>
           <b>saucer lab</b>
         </a>
-        <span className="ss-header-label">FRONTEND PROTOTYPE</span>
+        <span className="ss-header-label">SWAP DESK</span>
         <a href="/">← Building demo</a>
       </header>
       <div className="ss-banner">
         <span className="ss-dot" />
-        HEDERA TESTNET ONLY<span className="ss-banner-divider">/</span>Quotes
-        can be live. All swaps and bot trades are simulated.
+        HEDERA TESTNET ONLY<span className="ss-banner-divider">/</span>
+        Confirmed swaps and bot trades are on-chain.
       </div>
       <main className="ss-body">
-        {variant === "A" ? (
-          <VariantA {...panels} />
-        ) : variant === "B" ? (
-          <VariantB {...panels} />
-        ) : (
-          <VariantC {...panels} />
-        )}
+        <SwapDesk {...panels} />
         <output className="ss-status">{status}</output>
         <details className="ss-inspector">
-          <summary>
-            Prototype state · {variant} ·{" "}
-            {paper.running ? "paper bot running" : "no live execution"}
-          </summary>
+          <summary>Session state · {job?.status ?? "no live job"}</summary>
           <pre>{JSON.stringify(state, null, 2)}</pre>
         </details>
       </main>
-      <PrototypeSwitcher current={variant} onChange={changeVariant} />
     </div>
   );
 }
