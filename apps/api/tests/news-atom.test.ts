@@ -40,11 +40,13 @@ test(
     const events = new AppEvent();
     const options = {
       databasePath: join(directory, "news.sqlite"),
-      source: {
-        url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/atom`,
-        displayName: "Local Atom Observatory",
-        pollIntervalMs: 5,
-      },
+      sources: [
+        {
+          url: `http://127.0.0.1:${(server.address() as AddressInfo).port}/atom`,
+          displayName: "Local Atom Observatory",
+          pollIntervalMs: 5,
+        },
+      ],
       events,
     };
     news = createNews(options);
