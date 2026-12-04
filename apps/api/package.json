@@ -6,12 +6,14 @@
     "dev": "tsx src/server.ts",
     "start": "tsx src/server.ts",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/*.test.ts"
+    "test": "tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "@elysiajs/node": "1.4.5",
     "@sinclair/typebox": "0.34.41",
-    "elysia": "1.4.32"
+    "@swarmex/events": "workspace:*",
+    "elysia": "1.4.32",
+    "rss-parser": "^3.13.0"
   },
   "devDependencies": {
     "@types/node": "26.6.11",

@@ -1,6 +1,6 @@
 import { node } from "@elysiajs/node";
 import { Elysia } from "elysia";
-import { createAllowlist } from "./provider-allowlist";
+import { createAllowlist } from "./allowlist";
 
 const requestHeaders = [
   "accept",

@@ -4,5 +4,13 @@
     { "protocol": "https", "host": "chatgpt.com" },
     { "protocol": "http", "host": "127.0.0.1:11434" },
     { "protocol": "http", "host": "localhost:11434" }
-  ]
+  ],
+  "news": {
+    "databasePath": "./news.sqlite",
+    "source": {
+      "url": "https://feeds.bbci.co.uk/news/rss.xml",
+      "displayName": "BBC News",
+      "pollIntervalMs": 60000
+    }
+  }
 }

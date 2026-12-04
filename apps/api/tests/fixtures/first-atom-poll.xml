@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <id>urn:fixture:publisher</id>
+  <title>Publisher title is not the configured source name</title>
+  <updated>2023-01-02T08:00:00Z</updated>
+  <entry>
+    <id>urn:fixture:orbit</id>
+    <title type="text">Orbit &amp; stars</title>
+    <link rel="alternate" href="https://example.com/orbit"/>
+    <updated>2023-01-02T08:00:00Z</updated>
+  </entry>
+  <entry>
+    <id>urn:fixture:orbit</id>
+    <title>Edited duplicate with a different link</title>
+    <link rel="alternate" href="https://example.com/orbit-edited"/>
+    <updated>2023-01-03T08:00:00Z</updated>
+  </entry>
+  <entry>
+    <id/>
+    <title>Article URL fallback</title>
+    <link rel="self" href="https://example.com/entry.atom"/>
+    <link rel="alternate" href="https://example.com/article"/>
+    <updated>2023-01-02T08:00:00Z</updated>
+  </entry>
+  <entry>
+    <id xml:lang="en"/>
+    <title>No identity</title>
+    <updated>2023-01-02T08:00:00Z</updated>
+  </entry>
+  <entry>
+    <id>urn:fixture:archive</id>
+    <title>Older report without a link</title>
+    <updated>2000-01-01T08:00:00Z</updated>
+  </entry>
+  <entry>
+    <id>urn:fixture:distinct</id>
+    <title>Distinct Atom ID sharing an article URL</title>
+    <link rel="alternate" href="https://example.com/orbit"/>
+    <updated>2023-01-02T08:00:00Z</updated>
+  </entry>
+</feed>

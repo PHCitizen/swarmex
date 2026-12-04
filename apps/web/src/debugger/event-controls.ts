@@ -17,6 +17,7 @@ type CommandEventType = Exclude<
   | "chat:completion-request"
   | "chat:completion-succeeded"
   | "chat:completion-failed"
+  | "news:added"
 >;
 
 export type EventDraft = Readonly<Record<string, string>>;

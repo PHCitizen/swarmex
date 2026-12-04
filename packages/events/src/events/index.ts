@@ -12,10 +12,19 @@ import {
   type Events as CouncilEvents,
   eventValidation as councilValidation,
 } from "./council";
+import {
+  type Events as NewsEvents,
+  eventValidation as newsValidation,
+} from "./news";
 
 export const eventValidation = t.Union([
   councilValidation,
   characterValidation,
   chatCompletionValidation,
+  newsValidation,
 ]);
-export type Events = CouncilEvents | CharacterEvents | ChatCompletionEvents;
+export type Events =
+  | CouncilEvents
+  | CharacterEvents
+  | ChatCompletionEvents
+  | NewsEvents;

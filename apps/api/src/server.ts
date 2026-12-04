@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { createApi } from "./provider-proxy";
+import { startApiHost } from "./api-host";
 
 const configPath =
   process.env.SWARMEX_API_CONFIG ?? new URL("../config.json", import.meta.url);
@@ -18,19 +18,23 @@ try {
   );
 } catch (error) {
   console.error(
-    `Could not read provider config at ${String(configPath)}. See config.example.json.`,
+    `Could not read API config at ${String(configPath)}. See config.example.json.`,
     error,
   );
   process.exit(1);
 }
 
-const allowedHosts = new Set([`${host}:${port}`, `localhost:${port}`]);
-const app = createApi({ config, allowedHosts });
-
 try {
-  app.listen({ port, hostname: host }, () => {
-    console.log(`Swarmex API listening on http://${host}:${port}`);
-  });
+  const api = await startApiHost({ config, port, hostname: host });
+  console.log(`Swarmex API listening on ${api.url}`);
+  const shutdown = () => {
+    void api.stop().catch((error) => {
+      console.error("Could not stop the Swarmex API cleanly.", error);
+      process.exitCode = 1;
+    });
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
 } catch (error) {
   console.error(`Could not start the Swarmex API on ${host}:${port}.`, error);
   process.exit(1);

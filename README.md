@@ -20,3 +20,5 @@ pnpm test
 ```
 
 The frontend tests and Playwright configuration live in `apps/web`.
+
+Optional backend News ingestion and console logging are described in [News setup](docs/features/news.md#enable-ingestion-in-the-api-host).
