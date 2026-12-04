@@ -1,14 +1,17 @@
 import type { AppEvent } from "../app-event";
-import { councilChairs, frontdeskTables } from "./building";
-import { planFloorTrip } from "./building-navigation";
+import { councilChairs, frontdeskTables } from "./building/building";
+import { planFloorTrip } from "./building/building-navigation";
 import {
   Character,
   type CharacterName,
   characterNames,
 } from "./character/character";
-import type { ChatCompletion } from "./chat-completion";
-import { type CouncilJokeMember, registerCouncilJoke } from "./council-joke";
-import { registerCouncilSeating } from "./council-seating";
+import type { ChatCompletion } from "./completion/chat-completion";
+import {
+  type CouncilJokeMember,
+  registerCouncilJoke,
+} from "./council/council-joke";
+import { registerCouncilSeating } from "./council/council-seating";
 
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;

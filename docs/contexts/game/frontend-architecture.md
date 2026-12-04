@@ -2,6 +2,10 @@
 
 The frontend lives in `apps/web`, the first app in a pnpm workspace. Pin Node.js and pnpm for tooling and use strict TypeScript. Vite builds the app, React hosts the game and surrounding UI, and Phaser renders the world. Use TypeScript 7 for type checking and Biome for formatting and linting. The frontend does not use Effect. The events package is the shared contract; keep renderer and game behavior in `apps/web`.
 
+## Game source layout
+
+In `apps/web/src/game/`, `game.ts` assembles the Characters and council handlers. The subfolders group code by responsibility: `building/` owns floor geometry, navigation, and the Phaser scene; `character/` owns Character behavior, sprites, and move IDs; `council/` owns seating and joke handlers; `completion/` owns the chat completion port and event adapter; `events/` owns the demo feed, not the shared event contracts.
+
 ## Ownership and data flow
 
 ```text

@@ -5,9 +5,9 @@ import { CompletionSettingsControl } from "./completion-settings/completion-sett
 import { CompletionSettingsStore } from "./completion-settings/settings";
 import { EventDebugger } from "./debugger/event-debugger";
 import { mountDemo } from "./demo-session";
-import { EventChatCompletion } from "./game/event-chat-completion";
-import { SyntheticEventFeed } from "./game/event-feed";
-import { mountBuilding } from "./game/mount-building";
+import { mountBuilding } from "./game/building/mount-building";
+import { EventChatCompletion } from "./game/completion/event-chat-completion";
+import { SyntheticEventFeed } from "./game/events/event-feed";
 import "./style.css";
 
 if (import.meta.env.DEV) void import("./debugger/style.css");

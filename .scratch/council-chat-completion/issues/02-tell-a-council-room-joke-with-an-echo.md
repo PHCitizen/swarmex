@@ -16,7 +16,7 @@ Type: task
 
 ## Answer
 
-`registerCouncilJoke` is a standalone extension in `apps/web/src/game/council-joke.ts`. It receives the event bus, a read-only roster with each member's chair and `isSeated` predicate, a `ChatCompletion` port, and an optional random source.
+`registerCouncilJoke` is a standalone extension in `apps/web/src/game/council/council-joke.ts`. It receives the event bus, a read-only roster with each member's chair and `isSeated` predicate, a `ChatCompletion` port, and an optional random source.
 
 On `council:start` it selects one member, captures the latest correlated seating move ID, and waits only for that member's success acknowledgment. Already-seated members skip the wait. A matching `character:move-failed` or a rejected completion ends the attempt without speech. Additional starts are ignored until the attempt ends, and teardown removes listeners and invalidates in-flight requests.
 

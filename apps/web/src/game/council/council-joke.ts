@@ -1,7 +1,7 @@
 import type { Events } from "@swarmex/events";
-import type { AppEvent } from "../app-event";
-import type { Position } from "./building";
-import type { ChatCompletion } from "./chat-completion";
+import type { AppEvent } from "../../app-event";
+import type { Position } from "../building/building";
+import type { ChatCompletion } from "../completion/chat-completion";
 
 export type CouncilJokeMember = Readonly<{
   agentId: string;

@@ -1,7 +1,7 @@
 import type { Events } from "@swarmex/events";
-import { councilChairs, floorSize } from "../game/building";
+import { councilChairs, floorSize } from "../game/building/building";
+import { createMoveId } from "../game/character/move-id";
 import { characterRoster } from "../game/game";
-import { createMoveId } from "../game/move-id";
 
 type Field = Readonly<{ name: string; label: string; initial: string }> &
   (

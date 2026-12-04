@@ -4,9 +4,9 @@ import type {
   ChatCompletion,
   ChatCompletionOptions,
   ChatMessage,
-} from "../src/game/chat-completion";
-import { registerCouncilJoke } from "../src/game/council-joke";
-import { SyntheticEventFeed } from "../src/game/event-feed";
+} from "../src/game/completion/chat-completion";
+import { registerCouncilJoke } from "../src/game/council/council-joke";
+import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { Game } from "../src/game/game";
 
 type Call = Readonly<{

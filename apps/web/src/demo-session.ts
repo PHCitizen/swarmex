@@ -1,6 +1,6 @@
 import { createDemoRunner, type Schedule } from "./demo-runner";
-import type { ChatCompletion } from "./game/chat-completion";
-import type { SyntheticEventFeed } from "./game/event-feed";
+import type { ChatCompletion } from "./game/completion/chat-completion";
+import type { SyntheticEventFeed } from "./game/events/event-feed";
 import { Game } from "./game/game";
 
 export function mountDemo(

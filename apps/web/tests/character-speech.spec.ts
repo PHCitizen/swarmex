@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { SyntheticEventFeed } from "../src/game/event-feed";
+import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { Game } from "../src/game/game";
 
 function startGame() {

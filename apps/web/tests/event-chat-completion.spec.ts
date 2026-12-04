@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
-import { EventChatCompletion } from "../src/game/event-chat-completion";
-import { SyntheticEventFeed } from "../src/game/event-feed";
+import { EventChatCompletion } from "../src/game/completion/event-chat-completion";
+import { SyntheticEventFeed } from "../src/game/events/event-feed";
 
 type Request = Extract<Events, { type: "chat:completion-request" }>;
 

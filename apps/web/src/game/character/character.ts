@@ -1,6 +1,6 @@
 import type { Events } from "@swarmex/events";
 import type { AppEvent } from "../../app-event";
-import type { Position } from "../building";
+import type { Position } from "../building/building";
 
 type CharacterAction = Extract<
   Events,

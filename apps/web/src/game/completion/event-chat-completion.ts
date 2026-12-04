@@ -1,5 +1,5 @@
 import type { Events } from "@swarmex/events";
-import type { AppEvent } from "../app-event";
+import type { AppEvent } from "../../app-event";
 import type {
   ChatCompletion,
   ChatCompletionOptions,

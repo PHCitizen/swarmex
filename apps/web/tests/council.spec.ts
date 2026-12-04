@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
 import type { Schedule } from "../src/demo-runner";
 import { mountDemo } from "../src/demo-session";
-import { SyntheticEventFeed } from "../src/game/event-feed";
+import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import type { Game } from "../src/game/game";
 import { createScenarioClock } from "./scenario-clock";
 

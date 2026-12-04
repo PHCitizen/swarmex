@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
 import { mountDemo } from "../src/demo-session";
-import { SyntheticEventFeed } from "../src/game/event-feed";
+import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import type { Game } from "../src/game/game";
 
 function startSession() {

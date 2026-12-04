@@ -1,12 +1,12 @@
 import Phaser from "phaser";
-import { areaContains, floorSize } from "./building";
-import { blockedFloorAreas } from "./building-navigation";
 import {
   characterSpriteBounds,
   drawCharacter,
-} from "./character/character-art";
+} from "../character/character-art";
+import type { Game } from "../game";
+import { areaContains, floorSize } from "./building";
+import { blockedFloorAreas } from "./building-navigation";
 import { drawFloor } from "./floor-art";
-import type { Game } from "./game";
 
 // Render at higher density without changing logical floor coordinates.
 const renderScale = 3;

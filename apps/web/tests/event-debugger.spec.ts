@@ -5,7 +5,7 @@ import {
   observeEvents,
   prependEvent,
 } from "../src/debugger/event-log";
-import { SyntheticEventFeed } from "../src/game/event-feed";
+import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { Game } from "../src/game/game";
 
 const [council, speak, move] = eventControls;

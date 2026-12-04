@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { createNavigation } from "../src/game/navigation";
+import { createNavigation } from "../src/game/building/navigation";
 
 test("the obstacle mask and routes agree about a wall and its gap", () => {
   // The middle column is blocked except at (2, 1).

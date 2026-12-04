@@ -1,6 +1,6 @@
 import { Check } from "@sinclair/typebox/value";
 import { type Events, eventValidation } from "@swarmex/events";
-import { AppEvent } from "../app-event";
+import { AppEvent } from "../../app-event";
 
 export class SyntheticEventFeed extends AppEvent {
   #ready = false;

@@ -19,7 +19,7 @@ Type: task
 Implemented the full browser-to-provider completion path while keeping the demo playable without a provider.
 
 - **Shared contracts:** `packages/events/src/events/chat-completion.ts` defines TypeBox `chat:completion-request`, `chat:completion-succeeded`, and `chat:completion-failed` events, registered in the shared event union.
-- **Awaitable completion:** `apps/web/src/game/event-chat-completion.ts` dispatches requests with fresh IDs, subscribes once to both terminal events, and settles only on a matching `requestId` + `sessionId`. It covers out-of-order responses, timeouts, duplicate/late responses, and teardown.
+- **Awaitable completion:** `apps/web/src/game/completion/event-chat-completion.ts` dispatches requests with fresh IDs, subscribes once to both terminal events, and settles only on a matching `requestId` + `sessionId`. It covers out-of-order responses, timeouts, duplicate/late responses, and teardown.
 - **Settings:** `apps/web/src/chat/completion-settings.ts` persists only protocol/host/port/base path/model in localStorage; the API key stays in memory. It validates and builds the provider URL, detects remote HTTP, and exposes a subscribable store so each request snapshots settings.
 - **Browser runtime:** `apps/web/src/chat/browser-completion-runtime.ts` listens for completion requests, runs one Pi Durable harness per settings fingerprint with IndexedDB, and uses the normal OpenAI-compatible adapter with a proxy-bound fetch. Missing settings or failures emit a terminal error with the key redacted.
 - **UI wiring:** a debugger **Completion Settings** dialog edits the settings, shows remote-HTTP and validation warnings; main app wiring injects `EventChatCompletion` into the demo and starts the browser runtime.
