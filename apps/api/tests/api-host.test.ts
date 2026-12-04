@@ -56,6 +56,71 @@ test(
   },
 );
 
+test(
+  "the API executable starts without a config file and still serves health",
+  { timeout: 10_000 },
+  async (t) => {
+    const directory = await mkdtemp(join(tmpdir(), "swarmex-host-noconfig-"));
+    let stopChild = async () => {};
+    t.after(async () => {
+      await stopChild();
+      await rm(directory, { recursive: true, force: true });
+    });
+    const child = spawn(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        fileURLToPath(new URL("../src/server.ts", import.meta.url)),
+      ],
+      {
+        env: {
+          ...process.env,
+          SWARMEX_API_CONFIG: join(directory, "missing.json"),
+          PORT: "0",
+          HOST: "127.0.0.1",
+        },
+        // Resolve `tsx` from the api package, wherever the suite was invoked from.
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+    const exited = once(child, "exit");
+    stopChild = async () => {
+      if (child.exitCode === null && child.signalCode === null)
+        child.kill("SIGKILL");
+      await exited;
+    };
+    let output = "";
+    let errors = "";
+    const ready = completion();
+    child.stdout.on("data", (chunk) => {
+      output += chunk;
+      if (output.includes("Swarmex API listening on ")) ready.resolve();
+    });
+    child.stderr.on("data", (chunk) => {
+      errors += chunk;
+    });
+    await Promise.race([
+      ready.promise,
+      exited.then(() => {
+        throw new Error(`Host exited without a config file: ${errors}`);
+      }),
+    ]);
+    assert.match(output, /No API config at .*missing\.json/);
+    const url = output.match(/Swarmex API listening on (http:\/\/\S+)/)?.[1];
+    assert.ok(url, output);
+    assert.equal(await (await fetch(`${url}/api/health`)).text(), "ok");
+    // Without a config there is no allowlist, so the provider proxy denies.
+    const denied = await fetch(
+      `${url}/api/provider-proxy?${new URLSearchParams({ url: "https://api.openai.com/v1/models" })}`,
+      { headers: { "x-swarmex-proxy": "1" } },
+    );
+    assert.equal(denied.status, 403);
+    assert.match(await denied.text(), /not allowed by config/);
+  },
+);
+
 test("invalid News config and an inaccessible SQLite file fail host startup clearly", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "swarmex-host-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
@@ -329,7 +394,15 @@ test(
 
 test(
   "the API executable ingests News and exits cleanly on SIGTERM",
-  { timeout: 10_000 },
+  {
+    timeout: 10_000,
+    // Windows has no signal delivery: child.kill("SIGTERM") terminates the child
+    // unconditionally, so the handler never runs. POSIX CI still covers this.
+    skip:
+      process.platform === "win32"
+        ? "Windows cannot deliver SIGTERM to the handler."
+        : false,
+  },
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "swarmex-host-process-"));
     let stopChild = async () => {};
@@ -378,6 +451,8 @@ test(
           PORT: "0",
           HOST: "127.0.0.1",
         },
+        // Resolve `tsx` from the api package, wherever the suite was invoked from.
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
         stdio: ["ignore", "pipe", "pipe"],
       },
     );

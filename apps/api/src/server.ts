@@ -9,15 +9,21 @@ const configUrl =
 const port = Number(process.env.PORT ?? 8787);
 const host = process.env.HOST ?? "127.0.0.1";
 
-let config: unknown;
+let config: unknown = { allowedHosts: [] };
 try {
   config = JSON.parse(readFileSync(configUrl, "utf8"));
 } catch (error) {
-  console.error(
-    `Could not read API config at ${String(configSource)}. See config.example.json.`,
-    error,
-  );
-  process.exit(1);
+  if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    console.log(
+      `No API config at ${String(configSource)}; starting without a provider allowlist or News ingestion. See config.example.json.`,
+    );
+  } else {
+    console.error(
+      `Could not read API config at ${String(configSource)}. See config.example.json.`,
+      error,
+    );
+    process.exit(1);
+  }
 }
 
 try {
