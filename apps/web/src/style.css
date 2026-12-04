@@ -19,6 +19,16 @@ main {
   padding: var(--screen-gutter);
 }
 
+.app-controls {
+  position: fixed;
+  z-index: 1;
+  inset: var(--screen-gutter) auto auto var(--screen-gutter);
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.875rem;
+}
+
 .floor {
   min-width: 0;
   background: #203031;

@@ -1,8 +1,12 @@
 import type { Events } from "@swarmex/events";
 import type { AppEvent } from "../../app-event";
-import type { Position } from "../building";
+import type { Position } from "../building/building";
 
-type CharacterEvent = Extract<Events, { type: `character:${string}` }>;
+type CharacterAction = Extract<
+  Events,
+  { type: "character:move" | "character:speak" }
+>;
+type Move = Extract<Events, { type: "character:move" }>;
 type FindPath = (
   start: Position,
   destination: Position,
@@ -22,9 +26,10 @@ type CharacterState = Readonly<{
 
 export class Character {
   #state: CharacterState;
-  readonly #queue: CharacterEvent[] = [];
+  readonly #queue: CharacterAction[] = [];
   #walk: { route: readonly Position[]; waypoint: number } | null = null;
   #speechRemainingMs = 0;
+  #emit: ((event: Events) => void) | undefined;
 
   constructor(
     name: CharacterName,
@@ -39,8 +44,14 @@ export class Character {
     return this.#state;
   }
 
-  connect(events: Pick<AppEvent, "addEventListener">): () => void {
-    const enqueue = (event: CharacterEvent) => {
+  connect(
+    events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
+  ): () => void {
+    const emit = (event: Events) => {
+      events.dispatchEvent(event);
+    };
+    this.#emit = emit;
+    const enqueue = (event: CharacterAction) => {
       if (event.agentId === this.agentId) this.#queue.push(event);
     };
     const stopMoving = events.addEventListener("character:move", enqueue);
@@ -48,6 +59,7 @@ export class Character {
     return () => {
       stopMoving();
       stopSpeaking();
+      if (this.#emit === emit) this.#emit = undefined;
     };
   }
 
@@ -58,12 +70,17 @@ export class Character {
       this.#advanceSpeech(action.text, elapsedMs);
       return;
     }
-    const move = action;
+    const move: Move = action;
     let { position } = this.#state;
     if (!this.#walk) {
       const route = this.findPath(position, move);
       if (!route) {
         this.#queue.shift();
+        this.#emit?.({
+          type: "character:move-failed",
+          moveId: move.moveId,
+          agentId: move.agentId,
+        });
         return;
       }
       this.#walk = { route, waypoint: 0 };
@@ -97,6 +114,14 @@ export class Character {
     if (arrived) {
       this.#walk = null;
       this.#queue.shift();
+      this.#emit?.({
+        type: "character:move-succeeded",
+        moveId: move.moveId,
+        agentId: move.agentId,
+        x: position.x,
+        y: position.y,
+        sat: this.#state.activity === "seated",
+      });
     }
   }
 

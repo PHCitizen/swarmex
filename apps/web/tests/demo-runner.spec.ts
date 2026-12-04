@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
 import { createDemoRunner } from "../src/demo-runner";
-import { SyntheticEventFeed } from "../src/game/event-feed";
+import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { createScenarioClock } from "./scenario-clock";
 
 const cue = { type: "council:start" } as const;

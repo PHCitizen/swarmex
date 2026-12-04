@@ -1,8 +1,5 @@
 .event-debugger {
-  position: fixed;
-  z-index: 1;
-  inset: var(--screen-gutter) auto auto var(--screen-gutter);
-  font-size: 0.875rem;
+  position: relative;
 }
 
 .event-debugger button,

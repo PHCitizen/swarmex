@@ -2,6 +2,10 @@
 
 The frontend lives in `apps/web`, the first app in a pnpm workspace. Pin Node.js and pnpm for tooling and use strict TypeScript. Vite builds the app, React hosts the game and surrounding UI, and Phaser renders the world. Use TypeScript 7 for type checking and Biome for formatting and linting. The frontend does not use Effect. The events package is the shared contract; keep renderer and game behavior in `apps/web`.
 
+## Game source layout
+
+In `apps/web/src/game/`, `game.ts` assembles the Characters and council handlers. The subfolders group code by responsibility: `building/` owns floor geometry, navigation, and the Phaser scene; `character/` owns Character behavior, sprites, and move IDs; `council/` owns seating and joke handlers; `completion/` owns the chat completion port and event adapter; `events/` owns the demo feed, not the shared event contracts.
+
 ## Ownership and data flow
 
 ```text
@@ -11,7 +15,7 @@ Application parent creates and owns one AppEvent instance
             game listeners and plugins
 ```
 
-The application parent injects one event bus. The demo uses `SyntheticEventFeed`, a subclass of `AppEvent` that validates incoming events once before dispatch. Game listeners and plugins only use the `AppEvent` interface. A future WebSocket wrapper will use the same event contract. At startup, `Game` connects its Characters and registers a council seating plugin. The plugin listens for `council:start`, looks up the roster and assigned chairs, and dispatches one `character:move` per roster entry with the chair's floor coordinates and `sitOnArrival: true`. Each Character queues only actions addressed to its backing Agent and advances along the requested route. The floor navigation plans the fixed Frontdesk-to-chair routes before startup; Characters do not know their council seat assignments.
+The application parent injects one event bus. The demo uses `SyntheticEventFeed`, a subclass of `AppEvent` that validates incoming events once before dispatch. Game listeners and plugins only use the `AppEvent` interface. A future WebSocket wrapper will use the same event contract. At startup, `Game` connects its Characters and registers a council seating plugin. The plugin listens for `council:start`, looks up the roster and assigned chairs, and dispatches one `character:move` per roster entry with a fresh `moveId`, the chair's floor coordinates, and `sitOnArrival: true`. Each Character queues only actions addressed to its backing Agent and advances along the requested route. After arrival it emits one `character:move-succeeded` with that `moveId`, the addressed Agent, final coordinates, and whether it sat; a rejected route emits `character:move-failed` with the same `moveId` instead of arriving. The floor navigation plans the fixed Frontdesk-to-chair routes before startup; Characters do not know their council seat assignments.
 
 `SyntheticEventFeed` starts inactive. The game host starts it only after the Phaser scene is ready and game consumers have subscribed. On teardown, the host stops it before removing the Character and plugin listeners and destroying the game. While inactive, the synthetic feed rejects every dispatch without queueing it, including direct dispatches from plugins. The base `AppEvent` has no readiness gate. Once the feed is ready, **Run Demo** invokes the session's one-shot scenario runner. The runner rejects repeat invocations, and teardown cancels pending sends before stopping the feed.
 
@@ -19,9 +23,15 @@ The application parent injects one event bus. The demo uses `SyntheticEventFeed`
 
 The game module owns shared game state. Each character is its own module and owns its individual state and FIFO event queue. It processes one matching event at a time, keeping it at the head of the queue until its action completes (arrival at the requested position or expiry of the speech bubble). Different characters process their queues independently. Keep these modules in plain TypeScript. React hosts the game and spectator controls; Phaser renders and animates the world. Neither the React UI nor the Phaser scene is the source of truth for game or character behavior.
 
+`Game` accepts an optional injected `ChatCompletion` port. When present, it registers the council joke extension after seating. On `council:start`, the extension picks one roster member with an injected random source, waits for that member's correlated seating success, or proceeds immediately when the member is already seated. It requests one short joke using the member's Agent session and dispatches one addressed `character:speak` only after success. A matching move failure or rejected completion adds no speech. Teardown removes the extension listeners and invalidates any in-flight request.
+
 For event contracts and cross-module reactions, follow [Event conventions](../../../.agents/skills/event-conventions/SKILL.md). `@swarmex/events` exports the shared `Events` type and TypeBox `eventValidation` schema from `packages/events/src/events/index.ts`. The package owns contracts only; the frontend owns the feed and handlers. The demo runner and debugger use the same `AppEvent` API as game consumers. The debugger controls build typed events and log events delivered by the feed, including `character:move` events dispatched by the council handler. **Run Demo** uses the session's existing runner, not a separate debugger runner. Keep the synthetic scenario in a dedicated file exporting a typed array of game events and demo-only `sleep` entries, with one entry per line and a Biome formatter ignore scoped to the array. The demo runner consumes `sleep` entries as delays before sending subsequent events; it never publishes them to the feed. It does not wait for game state or action completion.
 
 Keep transport details private to the feed implementation. The synthetic source and future WebSocket wrapper use the same consumer interface so switching sources does not change how the game receives events. See [Building demo](../../features/game/building-demo.md) for player-visible behavior.
+
+## Completion Settings
+
+The `apps/web/src/completion-settings/` module owns the standalone provider settings control and store. The app mounts **Completion Settings** in both development and production, independently of the development-only debugger, and shares the store with the browser completion runtime. New requests read the latest settings. Provider details persist locally; the API key stays in memory for the current tab.
 
 ## Rendering
 

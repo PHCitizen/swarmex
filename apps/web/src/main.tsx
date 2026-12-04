@@ -1,9 +1,13 @@
 import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
+import { CompletionSettingsControl } from "./completion-settings/completion-settings";
+import { CompletionSettingsStore } from "./completion-settings/settings";
 import { EventDebugger } from "./debugger/event-debugger";
 import { mountDemo } from "./demo-session";
-import { SyntheticEventFeed } from "./game/event-feed";
-import { mountBuilding } from "./game/mount-building";
+import { mountBuilding } from "./game/building/mount-building";
+import { EventChatCompletion } from "./game/completion/event-chat-completion";
+import { SyntheticEventFeed } from "./game/events/event-feed";
 import "./style.css";
 
 if (import.meta.env.DEV) void import("./debugger/style.css");
@@ -12,12 +16,19 @@ function App() {
   const host = useRef<HTMLElement>(null);
   const showObstacles = useRef(false);
   const [feed] = useState(() => new SyntheticEventFeed());
+  const [completionSettings] = useState(() => new CompletionSettingsStore());
   const [runDemo, setRunDemo] = useState<(() => boolean) | null>(null);
 
   useEffect(() => {
     const parent = host.current;
     if (!parent) return;
-    return mountDemo(
+
+    const completion = new EventChatCompletion(feed);
+    const stopRuntime = startBrowserCompletionRuntime({
+      events: feed,
+      settings: () => completionSettings.current(),
+    });
+    const disposeDemo = mountDemo(
       feed,
       (game, onReady) =>
         mountBuilding(
@@ -29,20 +40,32 @@ function App() {
       (run) => {
         if (import.meta.env.DEV) setRunDemo(() => run);
       },
+      undefined,
+      completion,
     );
-  }, [feed]);
+
+    return () => {
+      disposeDemo();
+      stopRuntime();
+      completion.close();
+      setRunDemo(null);
+    };
+  }, [feed, completionSettings]);
 
   return (
     <main>
-      {import.meta.env.DEV && (
-        <EventDebugger
-          feed={feed}
-          runDemo={runDemo}
-          onShowObstacles={(show) => {
-            showObstacles.current = show;
-          }}
-        />
-      )}
+      <div className="app-controls">
+        {import.meta.env.DEV && (
+          <EventDebugger
+            feed={feed}
+            runDemo={runDemo}
+            onShowObstacles={(show) => {
+              showObstacles.current = show;
+            }}
+          />
+        )}
+        <CompletionSettingsControl store={completionSettings} />
+      </div>
       <section className="floor" aria-label="Building floor" ref={host} />
     </main>
   );

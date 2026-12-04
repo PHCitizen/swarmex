@@ -1,12 +1,22 @@
 import type { AppEvent } from "../app-event";
-import { councilChairs, frontdeskTables } from "./building";
-import { planFloorTrip } from "./building-navigation";
+import { councilChairs, frontdeskTables } from "./building/building";
+import { planFloorTrip } from "./building/building-navigation";
 import {
   Character,
   type CharacterName,
   characterNames,
 } from "./character/character";
-import { registerCouncilSeating } from "./council-seating";
+import type { ChatCompletion } from "./completion/chat-completion";
+import {
+  type CouncilJokeMember,
+  registerCouncilJoke,
+} from "./council/council-joke";
+import { registerCouncilSeating } from "./council/council-seating";
+
+export type GameOptions = Readonly<{
+  completion?: ChatCompletion;
+  random?: () => number;
+}>;
 
 const assignedDesks = {
   Mira: "BTC",
@@ -38,6 +48,23 @@ export class Game {
       new Character(name, agentId, start, findPath),
   );
 
+  readonly #councilMembers: readonly CouncilJokeMember[] = roster.map(
+    ({ agentId, chair }, index) => ({
+      agentId,
+      chair,
+      isSeated: () => {
+        const { position, activity } = this.characters[index].state;
+        return (
+          activity === "seated" &&
+          position.x === chair.x &&
+          position.y === chair.y
+        );
+      },
+    }),
+  );
+
+  constructor(private readonly options: GameOptions = {}) {}
+
   connect(
     events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
   ): () => void {
@@ -45,7 +72,16 @@ export class Game {
       character.connect(events),
     );
     const disconnectCouncil = registerCouncilSeating(events, roster);
+    const disconnectJoke = this.options.completion
+      ? registerCouncilJoke({
+          events,
+          roster: this.#councilMembers,
+          completion: this.options.completion,
+          random: this.options.random,
+        })
+      : undefined;
     return () => {
+      disconnectJoke?.();
       disconnectCouncil();
       for (const disconnect of disconnectCharacters) disconnect();
     };

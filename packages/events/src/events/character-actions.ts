@@ -2,10 +2,26 @@ import * as t from "@sinclair/typebox";
 
 const move = t.Object({
   type: t.Literal("character:move"),
+  moveId: t.String(),
   agentId: t.String(),
   x: t.Integer(),
   y: t.Integer(),
   sitOnArrival: t.Optional(t.Boolean()),
+});
+
+const moveSucceeded = t.Object({
+  type: t.Literal("character:move-succeeded"),
+  moveId: t.String(),
+  agentId: t.String(),
+  x: t.Integer(),
+  y: t.Integer(),
+  sat: t.Boolean(),
+});
+
+const moveFailed = t.Object({
+  type: t.Literal("character:move-failed"),
+  moveId: t.String(),
+  agentId: t.String(),
 });
 
 const speak = t.Object({
@@ -14,5 +30,10 @@ const speak = t.Object({
   text: t.String(),
 });
 
-export const eventValidation = t.Union([move, speak]);
+export const eventValidation = t.Union([
+  move,
+  moveSucceeded,
+  moveFailed,
+  speak,
+]);
 export type Events = t.Static<typeof eventValidation>;
