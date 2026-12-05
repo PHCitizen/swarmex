@@ -14,6 +14,7 @@ type HostOptions = {
   config: unknown;
   port: number;
   hostname: string;
+  newsStartupDelayMs?: number;
   logger?: Pick<Console, "log" | "error">;
 };
 
@@ -35,6 +36,7 @@ export async function startApiHost({
   config,
   port,
   hostname,
+  newsStartupDelayMs = 60_000,
   logger = console,
 }: HostOptions) {
   const allowedRequestHosts = new Set<string>();
@@ -95,13 +97,14 @@ export async function startApiHost({
     allowedRequestHosts.add(urlHost.toLowerCase());
     allowedRequestHosts.add("localhost");
   }
-  news?.start();
+  const newsStartupTimer = news && setTimeout(news.start, newsStartupDelayMs);
   const stopFakeNews = fakeNews && startFakeNews(fakeNews, events);
   let stopping: Promise<void> | undefined;
   return {
     url: `http://${urlHost}:${actualPort}`,
     stop(): Promise<void> {
       stopping ??= (async () => {
+        clearTimeout(newsStartupTimer);
         stopFakeNews?.();
         unsubscribe?.();
         try {
