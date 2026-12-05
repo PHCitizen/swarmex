@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] An explicit request in the current chat turn runs the review. Ordinary Council questions, quoted Character dialogue, and prior recommendations do not trigger a review or swap.
 - [ ] The API serves a validated BTC and HBAR snapshot containing the observation timestamp, current price, volume, market cap, FDV, and completed daily closes. It takes no wallet input; the CoinGecko key stays server-side.
