@@ -16,8 +16,8 @@ import {
   completionProviderUrl,
   isCompleteSettings,
 } from "../completion-settings/settings";
-import type { ChatSwapSession } from "../swap/chat-swap-session";
-import { createSwapTools } from "./swap-tools";
+import type { SwapSession } from "../swap/swap-session";
+import { createSwapTools } from "./swap/swap-tools";
 
 type Request = Extract<Events, { type: "chat:completion-request" }>;
 type MessageInput = Request["messages"][number];
@@ -25,7 +25,7 @@ type MessageInput = Request["messages"][number];
 export type BrowserCompletionRuntimeOptions = Readonly<{
   events: Pick<AppEvent, "addEventListener" | "dispatchEvent">;
   settings: () => CompletionSettings;
-  swap?: ChatSwapSession;
+  swap?: SwapSession;
 }>;
 
 const providerId = "openai-compatible";
@@ -114,7 +114,7 @@ class Runtime {
     readonly storage: IndexedDbStorage,
     readonly settings: CompletionSettings,
     readonly baseUrl: string,
-    swap?: ChatSwapSession,
+    swap?: SwapSession,
   ) {
     this.swapTools = swap ? createSwapTools(swap) : undefined;
     const api = openAICompletionsApi();
@@ -227,7 +227,7 @@ async function openRuntime(
   settings: CompletionSettings,
   baseUrl: string,
   fingerprint: string,
-  swap?: ChatSwapSession,
+  swap?: SwapSession,
 ): Promise<Runtime> {
   if (!navigator.locks) {
     throw new Error("Open this page on localhost or HTTPS to use storage.");

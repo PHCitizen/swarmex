@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import type {
-  SigningCredentials,
-  SwapOutcome,
-  SwapQuote,
+import {
+  createSaucerSwap,
+  type SigningCredentials,
+  type SwapOutcome,
+  type SwapQuote,
 } from "@swarmex/saucerswap";
-import { ManualSwapSession } from "../src/swap/manual-swap-session";
-import { SwapQuoteSession } from "../src/swap/swap-quote-session";
+import { createSwapSession, type SwapClient } from "../src/swap/swap-session";
 import { SigningSession } from "../src/swap-settings/signing-session";
 
 const quote: SwapQuote = {
@@ -32,68 +32,95 @@ const swap = {
   hashscan: "https://hashscan.io/testnet/transaction/0.0.42@2.000000000",
 } as const;
 
+const baseClient = createSaucerSwap({ network: "testnet" });
+
+function clientWith(overrides: Partial<SwapClient>): SwapClient {
+  return {
+    supportedAssets: baseClient.supportedAssets,
+    maxTransactionFeeHbar: baseClient.maxTransactionFeeHbar,
+    quoteSwap: async () => quote,
+    executeQuotedSwap: async () => confirmed,
+    ...overrides,
+  };
+}
+
 test("settings credentials are shared with swap review and changes invalidate approval", async () => {
   const signing = new SigningSession();
   const signers: SigningCredentials[] = [];
-  const session = new ManualSwapSession(
-    () => quote,
-    async (_, signer) => {
-      signers.push(signer);
-      return confirmed;
-    },
-    now,
+  const session = createSwapSession({
     signing,
-  );
+    now,
+    autoRefreshMs: false,
+    client: clientWith({
+      executeQuotedSwap: async (_, signer) => {
+        signers.push(signer);
+        return confirmed;
+      },
+    }),
+  });
+  await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.01" });
+
   const observed: boolean[] = [];
   const unsubscribe = session.subscribe(() => {
     observed.push(session.current().hasKey);
   });
-  expect(session.canReview(quote)).toBe(false);
-  signing.update(" 0.0.42 ", " page-only-key ");
-  const first = session.review();
-  expect(first?.accountId).toBe("0.0.42");
-  expect(JSON.stringify(signing.current())).not.toContain("page-only-key");
-  signing.update("0.0.43");
-  expect(await session.confirm(first)).toBe(false);
-  expect(await session.confirm(session.review())).toBe(true);
-  expect(signers).toEqual([
-    { accountId: "0.0.43", privateKey: "page-only-key" },
-  ]);
-  signing.clearKey();
-  expect(session.current().hasKey).toBe(false);
-  expect(observed.at(-1)).toBe(false);
-  unsubscribe();
+  try {
+    expect(session.current().canConfirm).toBe(false);
+    signing.update(" 0.0.42 ", " page-only-key ");
+    const first = session.confirm();
+    expect(first?.accountId).toBe("0.0.42");
+    expect(JSON.stringify(signing.current())).not.toContain("page-only-key");
+    signing.update("0.0.43");
+    expect(await session.execute(first)).toBe(false);
+    expect(await session.execute(session.confirm())).toBe(true);
+    expect(signers).toEqual([
+      { accountId: "0.0.43", privateKey: "page-only-key" },
+    ]);
+    signing.clearKey();
+    expect(session.current().hasKey).toBe(false);
+    expect(observed.at(-1)).toBe(false);
+  } finally {
+    unsubscribe();
+    session.dispose();
+  }
 });
 
 test("changing accounts requires fresh confirmation, not a fresh quote", async () => {
   const signers: SigningCredentials[] = [];
-  const session = new ManualSwapSession(
-    () => quote,
-    async (original, signer) => {
-      expect(original).toBe(quote);
-      signers.push(signer);
-      return confirmed;
-    },
+  const session = createSwapSession({
     now,
-  );
-  session.setAccount("0.0.42");
-  session.setKey("page-only-key");
-  const first = session.review();
-  expect(first).toMatchObject({
-    accountId: "0.0.42",
-    quote: { minAmountOut: "0.0995" },
+    autoRefreshMs: false,
+    client: clientWith({
+      executeQuotedSwap: async (original, signer) => {
+        expect(original).toBe(quote);
+        signers.push(signer);
+        return confirmed;
+      },
+    }),
   });
-  expect(JSON.stringify(session.current())).not.toContain("page-only-key");
-  session.setAccount("0.0.43");
-  expect(await session.confirm(first)).toBe(false);
-  expect(signers).toEqual([]);
-  const updated = session.review();
-  expect(updated?.accountId).toBe("0.0.43");
-  expect(updated?.quote).toBe(quote);
-  expect(await session.confirm(updated)).toBe(true);
-  expect(signers).toEqual([
-    { accountId: "0.0.43", privateKey: "page-only-key" },
-  ]);
+  try {
+    await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.01" });
+    session.setAccount("0.0.42");
+    session.setKey("page-only-key");
+    const first = session.confirm();
+    expect(first).toMatchObject({
+      accountId: "0.0.42",
+      quote: { minAmountOut: "0.0995" },
+    });
+    expect(JSON.stringify(session.current())).not.toContain("page-only-key");
+    session.setAccount("0.0.43");
+    expect(await session.execute(first)).toBe(false);
+    expect(signers).toEqual([]);
+    const updated = session.confirm();
+    expect(updated?.accountId).toBe("0.0.43");
+    expect(updated?.quote).toBe(quote);
+    expect(await session.execute(updated)).toBe(true);
+    expect(signers).toEqual([
+      { accountId: "0.0.43", privateKey: "page-only-key" },
+    ]);
+  } finally {
+    session.dispose();
+  }
 });
 
 test("changing quote mode requires a fresh quote and confirmation of the maximum spend", async () => {
@@ -107,40 +134,42 @@ test("changing quote mode requires a fresh quote and confirmation of the maximum
     route: ["HBAR", "SAUCE"],
     expiresAt: quote.expiresAt,
   };
-  const quotes = new SwapQuoteSession(async ({ mode }) =>
-    mode === "exact-out" ? exactOutput : quote,
-  );
   const executed: SwapQuote[] = [];
-  const manual = new ManualSwapSession(
-    () => {
-      const state = quotes.current();
-      return state.status === "quoted" ? state.quote : undefined;
-    },
-    async (original) => {
-      executed.push(original);
-      return confirmed;
-    },
+  const session = createSwapSession({
     now,
-  );
-  manual.setAccount("0.0.42");
-  manual.setKey("page-only-key");
-  const terms = { from: "HBAR", to: "SAUCE", amount: "0.01" } as const;
-  await quotes.getQuote({ ...terms, mode: "exact-in" });
-  const old = manual.review();
-  expect(old?.quote).toBe(quote);
-
-  quotes.invalidate();
-  expect(manual.review()).toBeUndefined();
-  await quotes.getQuote({ ...terms, mode: "exact-out" });
-  expect(await manual.confirm(old)).toBe(false);
-  const next = manual.review();
-  expect(next).toMatchObject({
-    accountId: "0.0.42",
-    quote: { mode: "exact-out", maxAmountIn: "0.001005" },
+    autoRefreshMs: false,
+    client: clientWith({
+      quoteSwap: async ({ mode }) =>
+        mode === "exact-out" ? exactOutput : quote,
+      executeQuotedSwap: async (original) => {
+        executed.push(original);
+        return confirmed;
+      },
+    }),
   });
-  expect(await manual.confirm(next)).toBe(true);
-  expect(executed).toHaveLength(1);
-  expect(executed[0]).toBe(exactOutput);
+  try {
+    session.setAccount("0.0.42");
+    session.setKey("page-only-key");
+    const terms = { from: "HBAR", to: "SAUCE", amount: "0.01" } as const;
+    await session.quote({ ...terms, mode: "exact-in" });
+    const old = session.confirm();
+    expect(old?.quote).toBe(quote);
+
+    session.clearQuote();
+    expect(session.confirm()).toBeUndefined();
+    await session.quote({ ...terms, mode: "exact-out" });
+    expect(await session.execute(old)).toBe(false);
+    const next = session.confirm();
+    expect(next).toMatchObject({
+      accountId: "0.0.42",
+      quote: { mode: "exact-out", maxAmountIn: "0.001005" },
+    });
+    expect(await session.execute(next)).toBe(true);
+    expect(executed).toHaveLength(1);
+    expect(executed[0]).toBe(exactOutput);
+  } finally {
+    session.dispose();
+  }
 });
 
 test("a confirmed attempt keeps its credentials even after clearing the key and editing the account", async () => {
@@ -150,73 +179,97 @@ test("a confirmed attempt keeps its credentials even after clearing the key and 
   });
   let current = quote;
   const observed: SigningCredentials[] = [];
-  const session = new ManualSwapSession(
-    () => current,
-    async (_, signer, options) => {
-      options?.onTransaction?.(association);
-      await paused;
-      expect(options?.signal?.aborted).toBe(false);
-      observed.push(signer);
-      return {
-        status: "confirmed",
-        transactions: [association, { ...swap, status: "confirmed" }],
-      };
-    },
+  const session = createSwapSession({
     now,
-  );
-  session.setAccount("0.0.42");
-  session.setKey("first-key");
-  const confirmation = session.review();
-  const running = session.confirm(confirmation);
-  expect(session.current().attempt).toEqual({
-    status: "running",
-    transactions: [association],
+    autoRefreshMs: false,
+    client: clientWith({
+      quoteSwap: async () => current,
+      executeQuotedSwap: async (_, signer, options) => {
+        options?.onTransaction?.(association);
+        await paused;
+        expect(options?.signal?.aborted).toBe(false);
+        observed.push(signer);
+        return {
+          status: "confirmed",
+          transactions: [association, { ...swap, status: "confirmed" }],
+        };
+      },
+    }),
   });
-  expect(await session.confirm(confirmation)).toBe(false);
-  session.setKey("");
-  session.setAccount("0.0.43");
-  current = { ...quote, amountIn: "0.02" };
-  expect(session.review()).toBeUndefined();
-  release();
-  await running;
-  expect(observed).toEqual([{ accountId: "0.0.42", privateKey: "first-key" }]);
-  expect(session.current().attempt).toMatchObject({ status: "confirmed" });
-  expect(session.review()).toBeUndefined();
+  try {
+    await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.01" });
+    session.setAccount("0.0.42");
+    session.setKey("first-key");
+    const confirmation = session.confirm();
+    const running = session.execute(confirmation);
+    expect(session.current().attempt).toEqual({
+      status: "running",
+      transactions: [association],
+    });
+    expect(await session.execute(confirmation)).toBe(false);
+    session.setKey("");
+    session.setAccount("0.0.43");
+    current = { ...quote, amountIn: "0.02" };
+    expect(session.confirm()).toBeUndefined();
+    release();
+    await running;
+    expect(observed).toEqual([
+      { accountId: "0.0.42", privateKey: "first-key" },
+    ]);
+    expect(session.current().attempt).toMatchObject({ status: "confirmed" });
+    expect(session.confirm()).toBeUndefined();
+  } finally {
+    session.dispose();
+  }
 });
 
 test("the key is reusable until page exit, and an old review cannot sign changed terms", async () => {
   let current = quote;
   const signers: SigningCredentials[] = [];
-  const session = new ManualSwapSession(
-    () => current,
-    async (_, signer) => {
-      signers.push(signer);
-      return confirmed;
-    },
+  const session = createSwapSession({
     now,
-  );
-  session.setAccount("0.0.42");
-  session.setKey("reusable-key");
-  const stale = session.review();
-  current = { ...quote, amountIn: "0.02" };
-  expect(await session.confirm(stale)).toBe(false);
-  expect(await session.confirm(session.review())).toBe(true);
-  expect(session.review()).toBeUndefined();
-  current = { ...quote, amountIn: "0.03" };
-  expect(await session.confirm(session.review())).toBe(true);
-  const newPage = new ManualSwapSession(
-    () => current,
-    async () => confirmed,
+    autoRefreshMs: false,
+    client: clientWith({
+      quoteSwap: async () => current,
+      executeQuotedSwap: async (_, signer) => {
+        signers.push(signer);
+        return confirmed;
+      },
+    }),
+  });
+  const newPage = createSwapSession({
     now,
-  );
-  newPage.setAccount("0.0.42");
-  expect(newPage.review()).toBeUndefined();
-  session.leavePage();
-  expect(session.current().hasKey).toBe(false);
-  expect(signers.map(({ privateKey }) => privateKey)).toEqual([
-    "reusable-key",
-    "reusable-key",
-  ]);
+    autoRefreshMs: false,
+    client: clientWith({ quoteSwap: async () => current }),
+  });
+  try {
+    await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.01" });
+    session.setAccount("0.0.42");
+    session.setKey("reusable-key");
+    const stale = session.confirm();
+    current = { ...quote, amountIn: "0.02" };
+    await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.02" });
+    expect(await session.execute(stale)).toBe(false);
+    expect(await session.execute(session.confirm())).toBe(true);
+    expect(session.confirm()).toBeUndefined();
+    current = { ...quote, amountIn: "0.03" };
+    await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.03" });
+    expect(await session.execute(session.confirm())).toBe(true);
+
+    await newPage.quote({ from: "HBAR", to: "SAUCE", amount: "0.03" });
+    newPage.setAccount("0.0.42");
+    expect(newPage.confirm()).toBeUndefined();
+
+    session.leavePage();
+    expect(session.current().hasKey).toBe(false);
+    expect(signers.map(({ privateKey }) => privateKey)).toEqual([
+      "reusable-key",
+      "reusable-key",
+    ]);
+  } finally {
+    session.dispose();
+    newPage.dispose();
+  }
 });
 
 test("page exit clears the key, signals stop, and keeps known transaction IDs if the result is uncertain", async () => {
@@ -225,28 +278,35 @@ test("page exit clears the key, signals stop, and keeps known transaction IDs if
     finish = resolve;
   });
   let signal: AbortSignal | undefined;
-  const session = new ManualSwapSession(
-    () => quote,
-    async (_, __, options) => {
-      signal = options?.signal;
-      options?.onTransaction?.(association);
-      options?.onTransaction?.({ ...swap, status: "submitting" });
-      return pending;
-    },
+  const session = createSwapSession({
     now,
-  );
-  session.setAccount("0.0.42");
-  session.setKey("page-only-key");
-  const running = session.confirm(session.review());
-  session.leavePage();
-  expect(signal?.aborted).toBe(true);
-  expect(session.current().hasKey).toBe(false);
-  const unknown: SwapOutcome = {
-    status: "unknown",
-    transactions: [association, { ...swap, status: "unknown" }],
-  };
-  finish(unknown);
-  await running;
-  expect(session.current().attempt).toEqual(unknown);
-  expect(session.review()).toBeUndefined();
+    autoRefreshMs: false,
+    client: clientWith({
+      executeQuotedSwap: async (_, __, options) => {
+        signal = options?.signal;
+        options?.onTransaction?.(association);
+        options?.onTransaction?.({ ...swap, status: "submitting" });
+        return pending;
+      },
+    }),
+  });
+  try {
+    await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.01" });
+    session.setAccount("0.0.42");
+    session.setKey("page-only-key");
+    const running = session.execute(session.confirm());
+    session.leavePage();
+    expect(signal?.aborted).toBe(true);
+    expect(session.current().hasKey).toBe(false);
+    const unknown: SwapOutcome = {
+      status: "unknown",
+      transactions: [association, { ...swap, status: "unknown" }],
+    };
+    finish(unknown);
+    await running;
+    expect(session.current().attempt).toEqual(unknown);
+    expect(session.confirm()).toBeUndefined();
+  } finally {
+    session.dispose();
+  }
 });

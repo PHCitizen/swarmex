@@ -1,6 +1,6 @@
 import type { SwapQuote, SwapRequest } from "@swarmex/saucerswap";
 
-type QuoteState =
+export type QuoteState =
   | { status: "idle" | "loading" | "expired" }
   | { status: "quoted"; quote: SwapQuote }
   | { status: "error"; message: string };
@@ -31,9 +31,11 @@ export class SwapQuoteSession {
     this.#publish({ status: "idle" });
   }
 
-  async getQuote(request: SwapRequest) {
+  async getQuote(request: SwapRequest, options: { background?: boolean } = {}) {
     const revision = ++this.#revision;
-    this.#publish({ status: "loading" });
+    if (!options.background || this.#state.status !== "quoted") {
+      this.#publish({ status: "loading" });
+    }
     try {
       const quote = await this.quoteSwap(request);
       if (revision === this.#revision)
