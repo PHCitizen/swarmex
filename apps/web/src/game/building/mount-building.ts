@@ -35,6 +35,7 @@ import { type FloorView, fitFloor, floorPointAt } from "./floor-view";
 import {
   drawGpuFarmDynamic,
   drawGpuFarmStatic,
+  drawSolarFarmDynamic,
   drawSolarFarmStatic,
 } from "./gpu-farm-art";
 import { drawTokenLogo, preloadTokenLogos } from "./token-logos";
@@ -145,6 +146,7 @@ export function mountBuilding(
       elapsedMs,
       completionSettings?.().baseUrl ?? "",
     );
+    drawSolarFarmDynamic(graphics, elapsedMs);
     const treasuryView = treasury?.();
     const portfolio = treasuryView?.portfolio;
     const statues = buildCoinParkStatues(spotPrices?.(), treasuryView);
