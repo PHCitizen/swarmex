@@ -11,6 +11,7 @@ import {
   createRegistry,
   type EntryRecord,
   Harness,
+  type Registry,
 } from "@earendil-works/pi-durable";
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 import type { Events } from "@swarmex/events";
@@ -131,7 +132,7 @@ class Runtime {
   readonly models = createModels();
   readonly swapTools;
   readonly reviewTools;
-  readonly reviewer = createCoinGeckoReviewer();
+  readonly reviewer;
   #authorized:
     | {
         conversationId: ConversationId;
@@ -148,8 +149,10 @@ class Runtime {
     readonly storage: IndexedDbStorage,
     readonly settings: CompletionSettings,
     readonly baseUrl: string,
+    registry: Registry,
     swap?: SwapSession,
   ) {
+    this.reviewer = createCoinGeckoReviewer(registry);
     const authorize = (conversationId: ConversationId) => {
       const turn = this.#authorized;
       if (!turn || turn.conversationId !== conversationId || turn.used) {
@@ -218,7 +221,7 @@ class Runtime {
       const delegate: CoinGeckoReviewToolHandler = async (_, api, context) => {
         validated = await this.reviewer.review(
           report,
-          review.wallet.assertCurrent,
+          review.wallet,
           api,
           context,
         );
@@ -373,8 +376,14 @@ async function openRuntime(
         let storage: IndexedDbStorage | undefined;
         try {
           storage = await IndexedDbStorage.open(storageName);
-          const runtime = new Runtime(storage, settings, baseUrl, swap);
           const registry = createRegistry();
+          const runtime = new Runtime(
+            storage,
+            settings,
+            baseUrl,
+            registry,
+            swap,
+          );
           if (runtime.swapTools) registry.install(runtime.swapTools);
           if (runtime.reviewTools) registry.install(runtime.reviewTools);
           registry.install(runtime.reviewer.extension);

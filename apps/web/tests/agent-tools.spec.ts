@@ -9,8 +9,10 @@ import {
   coinGeckoReviewToolParameters,
   createAgentTools,
   createCoinGeckoReviewTool,
+  createReviewMemoryTool,
   createSubmitCoinGeckoReviewTool,
   createSwapTool,
+  reviewMemoryToolParameters,
   type SwapToolArgs,
   submitCoinGeckoReviewToolParameters,
   swapToolParameters,
@@ -154,6 +156,39 @@ test("the candidate submission tool returns the scoped handler's response and pr
       }),
     ),
   ).rejects.toThrow("already submitted");
+});
+
+test("review memory accepts only bounded read and write arguments, not a scope", async () => {
+  const read = { operation: "read" };
+  const write = { operation: "write", note: "Check the next completed close." };
+  expect(Check(reviewMemoryToolParameters, read)).toBe(true);
+  expect(Check(reviewMemoryToolParameters, write)).toBe(true);
+  for (const invalid of [
+    { ...read, scope: "another-agent" },
+    { ...read, note: "Unexpected" },
+    { operation: "write" },
+    { operation: "write", note: "   " },
+    { operation: "write", note: "x".repeat(1001) },
+  ]) {
+    expect(Check(reviewMemoryToolParameters, invalid)).toBe(false);
+  }
+  const tool = createReviewMemoryTool(
+    "configured-review-scope",
+    async (scope, args) => {
+      expect(scope).toBe("configured-review-scope");
+      if (args.operation === "read") throw new Error("Storage unavailable");
+      return args.note;
+    },
+  );
+  const run = (args: object) =>
+    tool.execute(args, {} as ToolExecutionApi, BACKGROUND_CONTEXT);
+  expect(await run(write)).toEqual({
+    output: [{ type: "text", text: "Check the next completed close." }],
+  });
+  await expect(run(read)).rejects.toThrow("Storage unavailable");
+  await expect(run({ ...write, scope: "spoofed" })).rejects.toThrow(
+    "Invalid review memory request",
+  );
 });
 
 test("swapToolParameters validates required fields and slippage bounds", () => {

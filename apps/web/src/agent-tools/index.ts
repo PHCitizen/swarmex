@@ -14,6 +14,12 @@ export {
   createCoinGeckoReviewTool,
 } from "./coingecko-review";
 export {
+  createReviewMemoryTool,
+  type ReviewMemoryToolArgs,
+  type ReviewMemoryToolHandler,
+  reviewMemoryToolParameters,
+} from "./review-memory";
+export {
   createSubmitCoinGeckoReviewTool,
   type SubmitCoinGeckoReviewToolArgs,
   type SubmitCoinGeckoReviewToolHandler,

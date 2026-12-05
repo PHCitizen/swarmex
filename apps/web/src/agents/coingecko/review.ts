@@ -5,9 +5,10 @@ import {
 } from "@swarmex/market-data";
 import { readTestnetBalances } from "../../wallet/testnet-balances";
 import { decideWallet } from "./decision-report";
+import { openReviewMemory } from "./review-memory";
 
 export const reviewDisclosure =
-  "CoinGecko review: your configured model provider may receive token names or IDs, quantities, calculated decisions, and market references, but not your selected account ID, signing key, or raw price history.";
+  "CoinGecko review: your configured model provider may receive token names or IDs, quantities, calculated decisions, market references, and notes read by the reviewer, but not your selected account ID, signing key, or raw price history.";
 
 type SelectedAccount = Readonly<{
   current: () => { accountId: string };
@@ -21,7 +22,12 @@ export function createCoinGeckoReview(
   {
     request = fetch,
     now = Date.now,
-  }: { request?: typeof fetch; now?: () => number } = {},
+    storage,
+  }: {
+    request?: typeof fetch;
+    now?: () => number;
+    storage?: Parameters<typeof openReviewMemory>[3];
+  } = {},
 ) {
   return {
     open() {
@@ -90,6 +96,12 @@ export function createCoinGeckoReview(
       return {
         assertCurrent,
         signal: cancel.signal,
+        memory: openReviewMemory(
+          "coingecko",
+          accountId,
+          assertCurrent,
+          storage,
+        ),
         run() {
           result ??= run();
           return result;
