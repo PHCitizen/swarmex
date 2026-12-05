@@ -7,6 +7,12 @@ type CharacterAction = Extract<
   { type: "character:move" | "character:speak" }
 >;
 type Move = Extract<Events, { type: "character:move" }>;
+export type CharacterQueuedMove = Omit<Move, "agentId" | "moveId"> & {
+  moveId?: string;
+};
+export type CharacterQueuedAction =
+  | CharacterQueuedMove
+  | Extract<CharacterAction, { type: "character:speak" }>;
 type FindPath = (
   start: Position,
   destination: Position,
@@ -14,8 +20,7 @@ type FindPath = (
 const walkingSpeed = 95;
 const speechDurationMs = 2_400;
 
-export const characterNames = ["Mira", "Orin", "Sable"] as const;
-export type CharacterName = (typeof characterNames)[number];
+export type CharacterName = "Mira" | "Orin" | "Sable";
 
 type CharacterState = Readonly<{
   name: CharacterName;
@@ -26,7 +31,7 @@ type CharacterState = Readonly<{
 
 export class Character {
   #state: CharacterState;
-  readonly #queue: CharacterAction[] = [];
+  readonly #queue: CharacterQueuedAction[] = [];
   #walk: { route: readonly Position[]; waypoint: number } | null = null;
   #speechRemainingMs = 0;
   #emit: ((event: Events) => void) | undefined;
@@ -44,43 +49,76 @@ export class Character {
     return this.#state;
   }
 
-  connect(
-    events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
-  ): () => void {
+  get idle(): boolean {
+    return this.#queue.length === 0;
+  }
+
+  attachEmitter(events: Pick<AppEvent, "dispatchEvent">): () => void {
     const emit = (event: Events) => {
       events.dispatchEvent(event);
     };
     this.#emit = emit;
+    return () => {
+      if (this.#emit === emit) this.#emit = undefined;
+    };
+  }
+
+  enqueue(action: CharacterQueuedAction): void {
+    const wasEmpty = this.#queue.length === 0;
+    this.#queue.push(action);
+    if (
+      wasEmpty &&
+      action.type === "character:speak" &&
+      this.#state.speech === null
+    ) {
+      // Show speech immediately when already idle so synced events match the same frame.
+      this.#state = { ...this.#state, speech: action.text };
+      this.#speechRemainingMs = action.durationMs ?? speechDurationMs;
+    }
+  }
+
+  connect(
+    events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
+  ): () => void {
+    const detachEmitter = this.attachEmitter(events);
     const enqueue = (event: CharacterAction) => {
-      if (event.agentId === this.agentId) this.#queue.push(event);
+      if (event.agentId === this.agentId) this.enqueue(event);
     };
     const stopMoving = events.addEventListener("character:move", enqueue);
     const stopSpeaking = events.addEventListener("character:speak", enqueue);
     return () => {
       stopMoving();
       stopSpeaking();
-      if (this.#emit === emit) this.#emit = undefined;
+      detachEmitter();
     };
+  }
+
+  walkWhenIdle(destination: Position): void {
+    if (this.#queue.length === 0) {
+      this.#queue.push({ ...destination, type: "character:move" });
+    }
   }
 
   advance(elapsedMs: number): void {
     const action = this.#queue[0];
     if (!action) return;
     if (action.type === "character:speak") {
-      this.#advanceSpeech(action.text, elapsedMs);
+      this.#advanceSpeech(action.text, action.durationMs, elapsedMs);
       return;
     }
-    const move: Move = action;
+    const move = action;
     let { position } = this.#state;
     if (!this.#walk) {
       const route = this.findPath(position, move);
       if (!route) {
         this.#queue.shift();
-        this.#emit?.({
-          type: "character:move-failed",
-          moveId: move.moveId,
-          agentId: move.agentId,
-        });
+        if (move.moveId !== undefined) {
+          this.#emit?.({
+            type: "character:move-failed",
+            moveId: move.moveId,
+            agentId: this.agentId,
+          });
+        }
         return;
       }
       this.#walk = { route, waypoint: 0 };
@@ -114,22 +152,28 @@ export class Character {
     if (arrived) {
       this.#walk = null;
       this.#queue.shift();
-      this.#emit?.({
-        type: "character:move-succeeded",
-        moveId: move.moveId,
-        agentId: move.agentId,
-        x: position.x,
-        y: position.y,
-        sat: this.#state.activity === "seated",
-      });
+      if (move.moveId !== undefined) {
+        this.#emit?.({
+          type: "character:move-succeeded",
+          moveId: move.moveId,
+          agentId: this.agentId,
+          x: position.x,
+          y: position.y,
+          sat: this.#state.activity === "seated",
+        });
+      }
     }
   }
 
-  #advanceSpeech(text: string, elapsedMs: number): void {
+  #advanceSpeech(
+    text: string,
+    durationMs: number | undefined,
+    elapsedMs: number,
+  ): void {
     if (this.#state.speech === null) {
       // Start the display timer when the line first becomes visible.
       this.#state = { ...this.#state, speech: text };
-      this.#speechRemainingMs = speechDurationMs;
+      this.#speechRemainingMs = durationMs ?? speechDurationMs;
       return;
     }
     this.#speechRemainingMs -= elapsedMs;

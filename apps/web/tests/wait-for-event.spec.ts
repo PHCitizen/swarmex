@@ -45,7 +45,10 @@ test("rejects and unsubscribes on timeout", async () => {
   );
 
   await expect(pending).rejects.toThrow("Timed out waiting for council:start");
-  events.dispatchEvent({ type: "council:start" });
+  events.dispatchEvent({
+    type: "council:start",
+    headlines: "Market alert (CoinDesk): Material shock.",
+  });
   expect(calls).toBe(0);
 });
 
@@ -64,7 +67,10 @@ test("aborting an untimed wait rejects and unsubscribes", async () => {
   );
 
   controller.abort();
-  events.dispatchEvent({ type: "council:start" });
+  events.dispatchEvent({
+    type: "council:start",
+    headlines: "Market alert (CoinDesk): Material shock.",
+  });
   await expect(pending).rejects.toBe(controller.signal.reason);
   expect(called).toBe(false);
 });

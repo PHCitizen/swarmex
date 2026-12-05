@@ -12,12 +12,14 @@ type Field = Readonly<{ name: string; label: string; initial: string }> &
 
 type CommandEventType = Exclude<
   Events["type"],
+  | "council:end"
   | "character:move-succeeded"
   | "character:move-failed"
   | "chat:completion-request"
   | "chat:completion-succeeded"
   | "chat:completion-failed"
   | "news:added"
+  | "news:delivered"
   | "news:item"
 >;
 
@@ -42,8 +44,10 @@ const controls = {
   "council:start": {
     type: "council:start",
     label: "Council Start",
-    fields: [],
-    event: () => ({ type: "council:start" }),
+    fields: [
+      { kind: "text", name: "headlines", label: "Headlines", initial: "" },
+    ],
+    event: ({ headlines }) => ({ type: "council:start", headlines }),
   },
   "character:speak": {
     type: "character:speak",
@@ -63,14 +67,14 @@ const controls = {
         kind: "number",
         name: "x",
         label: "Destination X",
-        initial: String(councilChairs[0].x),
+        initial: String(councilChairs.Orin.x),
         max: floorSize.width - 1,
       },
       {
         kind: "number",
         name: "y",
         label: "Destination Y",
-        initial: String(councilChairs[0].y),
+        initial: String(councilChairs.Orin.y),
         max: floorSize.height - 1,
       },
       {

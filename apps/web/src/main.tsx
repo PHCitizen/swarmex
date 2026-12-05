@@ -4,13 +4,14 @@ import { createCoinGeckoReview } from "./agents/coingecko/review";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
 import { CouncilChat } from "./chat/council-chat";
 import { CouncilChatSession } from "./chat/council-chat-session";
-import { mountDemo } from "./demo-session";
+import { isCompleteSettings } from "./completion-settings/settings";
 import { BuildingViewport } from "./game/building/building-viewport";
 import { fittedFloorView } from "./game/building/floor-view";
 import { mountBuilding } from "./game/building/mount-building";
 import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
 import { startNewsStream } from "./game/news/news-stream";
+import { mountGame } from "./game-session";
 import { SpotPricesSession } from "./market/spot-prices";
 import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
@@ -36,7 +37,7 @@ function App() {
   const [swap] = useState(() => createSwapSession({ signing }));
   const [treasury] = useState(() => new PortfolioSession());
   const [spotPrices] = useState(() => new SpotPricesSession());
-  const [runDemo, setRunDemo] = useState<(() => boolean) | null>(null);
+  const [ready, setReady] = useState(false);
   const [chat, setChat] = useState<CouncilChatSession | null>(null);
 
   useEffect(() => {
@@ -97,7 +98,7 @@ function App() {
     });
     let disposed = false;
     let stopNewsStream: (() => void) | undefined;
-    const disposeDemo = mountDemo(
+    const disposeGame = mountGame(
       feed,
       (game, onReady) =>
         mountBuilding(
@@ -111,23 +112,26 @@ function App() {
           completionSettings.current,
           spotPrices.current,
         ),
-      (run) => {
+      () => {
         if (disposed) return;
         stopNewsStream = startNewsStream(feed);
-        if (import.meta.env.DEV) setRunDemo(() => run);
+        if (import.meta.env.DEV) setReady(true);
       },
-      undefined,
-      completion,
+      {
+        completion,
+        isCompletionConfigured: () =>
+          isCompleteSettings(completionSettings.current()),
+      },
     );
 
     return () => {
       disposed = true;
       stopNewsStream?.();
       chatSession.close();
-      disposeDemo();
+      disposeGame();
       stopRuntime();
       completion.close();
-      setRunDemo(null);
+      setReady(false);
     };
   }, [feed, completionSettings, signing, treasury, swap, spotPrices]);
 
@@ -139,7 +143,7 @@ function App() {
             <DevDebugger
               signing={signing}
               feed={feed}
-              runDemo={runDemo}
+              ready={ready}
               onShowObstacles={(show) => {
                 showObstacles.current = show;
               }}

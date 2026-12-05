@@ -72,6 +72,27 @@ const portraits = {
 } as const;
 type PortraitName = keyof typeof portraits;
 
+export function drawSleepingMira(
+  graphics: Phaser.GameObjects.Graphics,
+  bed: Area,
+) {
+  const { H: hair, S: skin, D: dark } = portraits.Mira.colors;
+  graphics
+    .fillStyle(hair)
+    .fillRect(bed.x + 4, bed.y + 4, 9, 9)
+    .fillStyle(skin)
+    .fillRect(bed.x + 7, bed.y + 6, 6, 6)
+    .fillStyle(dark)
+    .fillRect(bed.x + 9, bed.y + 8, 3, 1)
+    .lineStyle(1, 0xd4e8eb)
+    .strokePoints([
+      { x: bed.x + 9, y: bed.y - 9 },
+      { x: bed.x + 13, y: bed.y - 9 },
+      { x: bed.x + 9, y: bed.y - 5 },
+      { x: bed.x + 13, y: bed.y - 5 },
+    ]);
+}
+
 const pixelSize = 2;
 
 // Positions are ground anchors; the sprite extends above them.

@@ -2,9 +2,14 @@ import { expect, test } from "@playwright/test";
 import { initialViewBounds } from "../src/game/building/world-layout";
 
 // Match the initial composition so canvas samples map directly to world units.
-test.use({ viewport: { width: 1232, height: 616 } });
+test.use({
+  viewport: {
+    width: initialViewBounds.width * 2,
+    height: initialViewBounds.height * 2,
+  },
+});
 
-test("opens the floor with all three Characters at the Frontdesk without a backend", async ({
+test("opens the floor with the regular Characters at the Frontdesk without a backend", async ({
   page,
 }) => {
   const errors: string[] = [];
@@ -12,7 +17,7 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
   await page.route("**/*", (route) =>
     ["document", "script", "stylesheet"].includes(
       route.request().resourceType(),
-    )
+    ) || new URL(route.request().url()).pathname.startsWith("/logos/")
       ? route.continue()
       : route.abort(),
   );
@@ -71,14 +76,9 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
             ),
             vaultGold: hasColor(sample(30, 200, 23, 38), gold),
             frontdeskCoins: hasColor(sample(84, 187, 21, 9), gold),
-            upperConstructionSite: hasColor(sample(220, 50, 24, 21), gold),
             lowerConstructionSite: hasColor(sample(220, 194, 24, 22), gold),
             driveway: hasColor(sample(349, 20, 44, 60), roadCurb),
             entrance: hasColor(sample(333, 109, 12, 14), steelTrim),
-            mira: hasColor(
-              sample(108, 190, 24, 14),
-              (r, g, b) => b > r + 65 && g > r + 30,
-            ),
             orin: hasColor(
               sample(108, 216, 24, 14),
               (r, g, b) => r > g + 70 && b > g + 10,
@@ -96,11 +96,9 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
       councilTable: true,
       vaultGold: false,
       frontdeskCoins: true,
-      upperConstructionSite: true,
       lowerConstructionSite: true,
       driveway: true,
       entrance: true,
-      mira: true,
       orin: true,
       sable: true,
     });

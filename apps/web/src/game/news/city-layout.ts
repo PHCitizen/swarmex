@@ -7,6 +7,7 @@ export const outboundLaneY = 110;
 export const returnLaneY = 122;
 export const deliveryPoint = { x: 372, y: outboundLaneY } as const;
 export const mailbox = { x: 344, y: 104, width: 12, height: 13 } as const;
+export const mailboxPosition = { x: 356, y: 118 } as const;
 
 export type OutletSide = "north" | "south";
 
