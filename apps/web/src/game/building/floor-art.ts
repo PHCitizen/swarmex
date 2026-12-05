@@ -34,7 +34,7 @@ export function drawFloorApproach(scene: Phaser.Scene) {
   const curb = 3;
   const centerX = roadX + roadWidth / 2 - 1;
 
-  return ({ x, y, height }: Area) => {
+  return ({ y, height }: Area) => {
     const top = y - 8;
     const bottom = y + height + 8;
     approach.clear();
@@ -50,10 +50,6 @@ export function drawFloorApproach(scene: Phaser.Scene) {
       if (dash >= avenue.y - 8 && dash < avenue.y + avenue.height) continue;
       approach.fillRect(centerX, dash, 2, 8);
     }
-    const start = 342 + Math.floor((x - 342) / 12) * 12;
-    approach.fillStyle(steel);
-    for (let dash = start; dash <= 342; dash += 12)
-      approach.fillRect(dash, 8, 6, 1);
   };
 }
 

@@ -2,7 +2,7 @@
 
 The first release is a top-down pixel game. Without a backend it uses synthetic events for Characters; when the API is running it also receives live News Items over a Server-Sent Events stream.
 
-The canvas fills the viewport. The camera starts with the [primary composition](world-layout.md) centered and fitted without stretching it: a large main building on the left, the first two news outlets on the upper-right, and the Swap Station beneath the avenue. It leaves headroom for the controls instead of zooming out to include empty overflow plots. Pan and zoom still reach the full world. The driveway continues to the top and bottom edges, and the dashed line above the building runs from the left edge to the driveway.
+The canvas fills the viewport. The camera starts with the [primary composition](world-layout.md) centered and fitted without stretching it: a large main building on the left, the first two news outlets on the upper-right, and the Swap Station beneath the avenue. It leaves headroom for the controls instead of zooming out to include empty overflow plots. Pan and zoom still reach the full world. The driveway continues to the top and bottom edges.
 
 Pan and zoom move only the scene inside the canvas; the canvas frame, page background, and controls stay put. Scroll over the floor to zoom around the pointer. Drag the floor with a mouse or one finger to pan. With the floor focused, use the arrow keys to pan, **+** and **−** to zoom around the center, or **0** to restore the fitted view without resetting the demo.
 
