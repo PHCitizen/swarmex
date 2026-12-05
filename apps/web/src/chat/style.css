@@ -1,0 +1,126 @@
+.council-chat {
+  position: fixed;
+  z-index: 2;
+  top: var(--screen-gutter);
+  right: var(--screen-gutter);
+  color: #f4e6c9;
+  font-size: 0.875rem;
+}
+
+.council-chat button,
+.council-chat textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #5c7484;
+  border-radius: 0.4rem;
+  background: #172530;
+  padding: 0.5rem 0.75rem;
+}
+
+.council-chat button {
+  cursor: pointer;
+}
+.council-chat button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+.council-chat-launcher {
+  display: block;
+  margin-left: auto;
+}
+
+.council-chat-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  width: min(24rem, calc(100vw - 2 * var(--screen-gutter)));
+  height: calc(100dvh - 2 * var(--screen-gutter) - 3rem);
+  margin-top: 0.5rem;
+  border: 1px solid #5c7484;
+  border-radius: 0.75rem;
+  background: #172530;
+  box-shadow: 0 0.5rem 1.5rem #0008;
+  overflow: hidden;
+}
+
+.council-chat-panel header,
+.council-chat-panel form {
+  padding: 1rem;
+}
+.council-chat-panel header {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  justify-content: space-between;
+  border-bottom: 1px solid #3c525f;
+}
+.council-chat h2 {
+  font-size: 1rem;
+  margin: 0 0 0.25rem;
+}
+.council-chat h3 {
+  font-size: 0.875rem;
+  margin: 0 0 0.75rem;
+}
+.council-chat small {
+  color: #b7c7d1;
+}
+.council-chat p {
+  margin: 0.35rem 0 0.75rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.council-chat-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1rem;
+}
+.council-chat-scroll section + section {
+  margin-top: 1.5rem;
+  border-top: 1px solid #3c525f;
+  padding-top: 1rem;
+}
+.council-chat ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.council-chat-message {
+  padding: 0.75rem;
+  margin-top: 0.5rem;
+  background: #203541;
+  border-radius: 0.5rem;
+}
+.council-chat-message.user {
+  background: #2b4148;
+}
+.council-chat-message p {
+  margin-bottom: 0;
+}
+.council-chat-panel form {
+  display: grid;
+  gap: 0.5rem;
+  border-top: 1px solid #3c525f;
+}
+.council-chat textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+  max-height: 8rem;
+}
+.council-chat [role="alert"] {
+  color: #ffc4ad;
+}
+
+@media (max-width: 600px) {
+  .council-chat-panel {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    margin: 0;
+    border-radius: 0;
+  }
+}

@@ -193,7 +193,7 @@ export function mountBuilding(
         resizeObserver.observe(parent);
         this.cameras.main.setOrigin(0, 0);
         extendApproach = drawFloorApproach(this);
-        drawFloor(this, textResolution);
+        drawFloor(this);
 
         graphics = this.add.graphics().setDepth(2);
         bubbles = game.characters.map(() =>

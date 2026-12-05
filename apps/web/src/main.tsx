@@ -1,6 +1,8 @@
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
+import { CouncilChat } from "./chat/council-chat";
+import { CouncilChatSession } from "./chat/council-chat-session";
 import { CompletionSettingsStore } from "./completion-settings/settings";
 import { mountDemo } from "./demo-session";
 import { BuildingViewport } from "./game/building/building-viewport";
@@ -30,6 +32,7 @@ function App() {
   const [signing] = useState(() => new SigningSession());
   const [treasury] = useState(() => new PortfolioSession());
   const [runDemo, setRunDemo] = useState<(() => boolean) | null>(null);
+  const [chat, setChat] = useState<CouncilChatSession | null>(null);
 
   useEffect(() => {
     let accountId: string | undefined;
@@ -56,6 +59,8 @@ function App() {
     if (!parent) return;
 
     const completion = new EventChatCompletion(feed);
+    const chatSession = new CouncilChatSession(feed, completion);
+    setChat(chatSession);
     const stopRuntime = startBrowserCompletionRuntime({
       events: feed,
       settings: () => completionSettings.current(),
@@ -79,6 +84,7 @@ function App() {
     );
 
     return () => {
+      chatSession.close();
       disposeDemo();
       stopRuntime();
       completion.close();
@@ -104,6 +110,7 @@ function App() {
         <SettingsControl store={completionSettings} signing={signing} />
       </div>
       <BuildingViewport host={host} view={floorView} />
+      {chat && <CouncilChat session={chat} settings={completionSettings} />}
     </main>
   );
 }

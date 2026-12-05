@@ -13,6 +13,7 @@ import {
   troughs,
   vault,
 } from "./building";
+import { pixelLettering } from "./pixel-lettering";
 
 const ink = 0x101d2a;
 const steel = 0x52697b;
@@ -47,8 +48,9 @@ export function drawFloorApproach(scene: Phaser.Scene) {
   };
 }
 
-export function drawFloor(scene: Phaser.Scene, textResolution: number) {
+export function drawFloor(scene: Phaser.Scene) {
   const art = scene.add.graphics();
+  const labels = scene.add.graphics();
   const rect = (x: number, y: number, w: number, h: number, color: number) =>
     art.fillStyle(color).fillRect(x, y, w, h);
   const disc = (x: number, y: number, r: number, color: number) =>
@@ -67,15 +69,20 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
     y: number,
     value: string,
     size: number,
-    color = "#d4e8eb",
+    color = 0xd4e8eb,
   ) {
-    scene.add.text(x, y, value, {
-      fontFamily: "monospace",
-      fontStyle: "bold",
-      fontSize: `${size}px`,
-      color,
-      resolution: textResolution,
-    });
+    labels.fillStyle(color).beginPath();
+    for (const pixel of pixelLettering(value, size >= 8 ? 1.5 : 1)) {
+      const left = x + pixel.x;
+      const top = y + pixel.y;
+      labels
+        .moveTo(left, top)
+        .lineTo(left + pixel.size, top)
+        .lineTo(left + pixel.size, top + pixel.size)
+        .lineTo(left, top + pixel.size)
+        .closePath();
+    }
+    labels.fillPath();
   }
   // Recessed deck plates share the same scale in the halls and rooms.
   function deck(x: number, y: number, w: number, h: number, color: number) {
@@ -217,7 +224,7 @@ export function drawFloor(scene: Phaser.Scene, textResolution: number) {
     tri(px + 16, py + 9, px + 5, py + 29, px + 27, py + 29, amber);
     disc(px + 16, py + 23, 4, ink);
     rect(px + 10, py + 24, 12, 2, ink);
-    lettering(px + 31, py + 9, "CONSTRUCTION", 8, "#ffcf76");
+    lettering(px + 31, py + 9, "CONSTRUCTION", 8, 0xffcf76);
     lettering(px + 31, py + 21, `SITE ${id} / NO ENTRY`, 6);
     vent(x + width - 32, y + height - 13, 24);
   }

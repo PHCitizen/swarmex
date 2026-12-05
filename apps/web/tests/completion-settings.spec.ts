@@ -3,6 +3,7 @@ import {
   type CompletionSettings,
   CompletionSettingsStore,
   completionProviderUrl,
+  defaultCompletionSettings,
   isRemoteHttp,
   loadCompletionSettings,
   saveCompletionSettings,
@@ -96,4 +97,22 @@ test("warns only for remote HTTP providers", () => {
     expect(isRemoteHttp({ ...settings, protocol: "http", host })).toBe(false);
   }
   expect(isRemoteHttp({ ...settings, protocol: "https" })).toBe(false);
+});
+test("settings callbacks remain usable when passed directly to an external store consumer", () => {
+  const store = new CompletionSettingsStore(
+    defaultCompletionSettings,
+    undefined,
+  );
+  const { current, subscribe } = store;
+  let changes = 0;
+  const stop = subscribe(() => {
+    changes++;
+  });
+  expect(current()).toEqual(defaultCompletionSettings);
+  store.update({ ...defaultCompletionSettings, model: "council-model" });
+  expect(current().model).toBe("council-model");
+  expect(changes).toBe(1);
+  stop();
+  store.update(defaultCompletionSettings);
+  expect(changes).toBe(1);
 });
