@@ -27,7 +27,12 @@ try {
 }
 
 try {
-  const api = await startApiHost({ config, port, hostname: host });
+  const api = await startApiHost({
+    config,
+    port,
+    hostname: host,
+    coingecko: { apiKey: process.env.COINGECKO_API_KEY },
+  });
   console.log(`Swarmex API listening on ${api.url}`);
   const shutdown = () => {
     void api.stop().catch((error) => {

@@ -6,7 +6,9 @@ import {
 import { expect, test } from "@playwright/test";
 import { Check } from "@sinclair/typebox/value";
 import {
+  coinGeckoReviewToolParameters,
   createAgentTools,
+  createCoinGeckoReviewTool,
   createSwapTool,
   type SwapToolArgs,
   swapToolParameters,
@@ -78,6 +80,25 @@ test("createAgentTools installs configured tools into a registry and omits empty
   const installed = registry.snapshot().tools();
   expect(installed).toHaveLength(1);
   expect(installed[0].tool.name).toBe("swap");
+});
+
+test("the CoinGecko tool delegates without accepting model-supplied wallet input", async () => {
+  expect(Check(coinGeckoReviewToolParameters, {})).toBe(true);
+  expect(Check(coinGeckoReviewToolParameters, { accountId: "0.0.42" })).toBe(
+    false,
+  );
+  const run = (tool: ReturnType<typeof createCoinGeckoReviewTool>) =>
+    tool.execute({}, {} as ToolExecutionApi, BACKGROUND_CONTEXT);
+  expect(await run(createCoinGeckoReviewTool(async () => "reviewed"))).toEqual({
+    output: [{ type: "text", text: "reviewed" }],
+  });
+  await expect(
+    run(
+      createCoinGeckoReviewTool(async () => {
+        throw new Error("Market unavailable");
+      }),
+    ),
+  ).rejects.toThrow("Market unavailable");
 });
 
 test("swapToolParameters validates required fields and slippage bounds", () => {

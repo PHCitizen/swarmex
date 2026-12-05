@@ -184,6 +184,9 @@ importers:
       '@swarmex/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@swarmex/market-data':
+        specifier: workspace:*
+        version: link:../../packages/market-data
       elysia:
         specifier: 1.4.32
         version: 1.4.32(@sinclair/typebox@0.34.41)(exact-mirror@0.2.9(@sinclair/typebox@0.34.41))(file-type@22.3.0)(openapi-types@12.1.3)(typescript@7.0.2)
@@ -215,6 +218,9 @@ importers:
       '@swarmex/events':
         specifier: workspace:*
         version: link:../../packages/events
+      '@swarmex/market-data':
+        specifier: workspace:*
+        version: link:../../packages/market-data
       '@swarmex/saucerswap':
         specifier: workspace:*
         version: link:../../packages/saucerswap
@@ -246,6 +252,8 @@ importers:
       '@sinclair/typebox':
         specifier: 0.34.41
         version: 0.34.41
+
+  packages/market-data: {}
 
   packages/saucerswap:
     dependencies:

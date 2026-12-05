@@ -14,6 +14,7 @@
     "@earendil-works/pi-durable": "1.8.0",
     "@sinclair/typebox": "0.34.41",
     "@swarmex/events": "workspace:*",
+    "@swarmex/market-data": "workspace:*",
     "@swarmex/saucerswap": "workspace:*",
     "phaser": "3.90.0",
     "react": "19.3.1",

@@ -5,6 +5,7 @@ export type ChatMessage = Readonly<{
 
 export type ChatCompletionOptions = Readonly<{
   sessionId: string;
+  intent?: "coingecko-review" | "swap";
 }>;
 
 export type ChatCompletion = Readonly<{

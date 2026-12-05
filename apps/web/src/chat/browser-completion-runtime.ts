@@ -4,6 +4,7 @@ import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completio
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
 import {
   type Conversation,
+  type ConversationId,
   createRegistry,
   type EntryRecord,
   Harness,
@@ -11,6 +12,12 @@ import {
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 import type { Events } from "@swarmex/events";
 import { createAgentTools } from "../agent-tools";
+import { formatDecisionReport } from "../agents/coingecko/decision-report";
+import {
+  type CoinGeckoReview,
+  type CoinGeckoReviewRun,
+  createChatCoinGeckoReviewHandler,
+} from "../agents/coingecko/review";
 import type { AppEvent } from "../app-event";
 import {
   type CompletionSettings,
@@ -27,6 +34,7 @@ export type BrowserCompletionRuntimeOptions = Readonly<{
   events: Pick<AppEvent, "addEventListener" | "dispatchEvent">;
   settings: () => CompletionSettings;
   swap?: SwapSession;
+  coingeckoReview?: CoinGeckoReview;
 }>;
 
 const providerId = "openai-compatible";
@@ -103,9 +111,23 @@ function answerText(entry: EntryRecord | undefined): string {
     .trim();
 }
 
+function actionFrom(request: Request) {
+  return request.sessionId.startsWith("council-guide:")
+    ? request.intent
+    : undefined;
+}
+
 class Runtime {
   readonly models = createModels();
-  readonly guideTools;
+  readonly swapTools;
+  readonly reviewTools;
+  #authorized:
+    | {
+        conversationId: ConversationId;
+        review?: CoinGeckoReviewRun;
+        used: boolean;
+      }
+    | undefined;
   readonly #conversations = new Map<string, Promise<Conversation>>();
   #harness: Harness | undefined;
   #apiKey = "";
@@ -117,9 +139,28 @@ class Runtime {
     readonly baseUrl: string,
     swap?: SwapSession,
   ) {
-    this.guideTools = swap
-      ? createAgentTools({ swap: createChatSwapHandler(swap) })
+    const authorize = (conversationId: ConversationId) => {
+      const turn = this.#authorized;
+      if (!turn || turn.conversationId !== conversationId || turn.used) {
+        throw new Error(
+          "This tool needs a new, explicit request in the current chat turn.",
+        );
+      }
+      turn.used = true;
+    };
+    this.swapTools = swap
+      ? createAgentTools({ swap: createChatSwapHandler(swap) }, authorize)
       : undefined;
+    this.reviewTools = createAgentTools(
+      {
+        coingeckoReview: async () => {
+          const review = this.#authorized?.review;
+          if (!review) throw new Error("No wallet review is authorized.");
+          return createChatCoinGeckoReviewHandler(review)();
+        },
+      },
+      authorize,
+    );
     const api = openAICompletionsApi();
     this.models.setProvider(
       createProvider<"openai-completions">({
@@ -150,55 +191,90 @@ class Runtime {
   }
 
   /** Runs one call at a time so a newer key cannot affect a call in progress. */
-  run(request: Request, apiKey: string): Promise<string> {
-    const result = this.#queue.then(() => {
+  run(
+    request: Request,
+    apiKey: string,
+    review?: CoinGeckoReviewRun,
+  ): Promise<string> {
+    const result = this.#queue.then(async () => {
       this.#apiKey = apiKey;
-      return this.complete(request);
+      if (!review) return this.complete(request);
+
+      // The delegate's result, not the model's prose, is authoritative. An
+      // ignored tool call or a provider failure cannot suppress a local review.
+      await review.run();
+      await this.complete(request, review).catch(() => {});
+      review.assertCurrent();
+      return formatDecisionReport(await review.run());
     });
     this.#queue = result.catch(() => {});
     return result;
   }
 
-  async complete(request: Request): Promise<string> {
+  async complete(
+    request: Request,
+    review?: CoinGeckoReviewRun,
+  ): Promise<string> {
     const harness = this.#harness;
     if (!harness) throw new Error("Completion runtime is not ready.");
     if (!isCompleteSettings(this.settings)) {
       throw new Error("Completion settings are incomplete.");
     }
 
-    const conversation = await this.#conversation(harness, request);
+    const action = actionFrom(request);
+    const tools =
+      action === "coingecko-review"
+        ? this.reviewTools
+        : action === "swap"
+          ? this.swapTools
+          : undefined;
+    if (action && !tools) throw new Error("This chat action is not available.");
+    const conversation = await this.#conversation(harness, request, tools);
     const input = inputFrom(request.messages);
     if (!input) throw new Error("A completion request needs a message.");
 
-    const submission = await conversation.submit(
-      { type: "input", content: input, whenBusy: "followUp" },
-      context,
-    );
-    const settled = await submission.wait(context);
-    if (settled.status !== "done") {
-      throw new Error("The provider did not complete the request.");
-    }
+    if (tools)
+      this.#authorized = {
+        conversationId: conversation.id,
+        review,
+        used: false,
+      };
+    try {
+      review?.assertCurrent();
+      const submission = await conversation.submit(
+        { type: "input", content: input, whenBusy: "followUp" },
+        context,
+      );
+      const settled = await submission.wait(context);
+      if (settled.status !== "done") {
+        throw new Error("The provider did not complete the request.");
+      }
 
-    const page = await conversation.entries(
-      {
-        minEntryId: settled.answer,
-        maxEntryId: settled.answer,
-      },
-      1,
-      undefined,
-      context,
-    );
-    const text = answerText(page.items[0]);
-    if (!text) throw new Error("The provider returned an empty answer.");
-    return text;
+      const page = await conversation.entries(
+        { minEntryId: settled.answer, maxEntryId: settled.answer },
+        1,
+        undefined,
+        context,
+      );
+      const text = answerText(page.items[0]);
+      if (!text) throw new Error("The provider returned an empty answer.");
+      return text;
+    } finally {
+      this.#authorized = undefined;
+    }
   }
 
   async close(): Promise<void> {
     await this.#harness?.close(context);
   }
 
-  #conversation(harness: Harness, request: Request): Promise<Conversation> {
-    const existing = this.#conversations.get(request.sessionId);
+  #conversation(
+    harness: Harness,
+    request: Request,
+    tools?: NonNullable<ReturnType<typeof createAgentTools>>,
+  ): Promise<Conversation> {
+    // Tool grants and their results never become part of later Council turns.
+    const existing = !tools && this.#conversations.get(request.sessionId);
     if (existing) return existing;
 
     const instructions = instructionsFrom(request.messages);
@@ -208,20 +284,17 @@ class Runtime {
           ownership: { kind: "ownerless" },
           agent: {
             model: { provider: providerId, modelId: this.settings.model },
-            extensions:
-              this.guideTools && request.sessionId.startsWith("council-guide:")
-                ? [this.guideTools]
-                : [],
+            extensions: tools ? [tools] : [],
             ...(instructions ? { instructions } : {}),
           },
         },
         context,
       )
       .catch((error: unknown) => {
-        this.#conversations.delete(request.sessionId);
+        if (!tools) this.#conversations.delete(request.sessionId);
         throw error;
       });
-    this.#conversations.set(request.sessionId, created);
+    if (!tools) this.#conversations.set(request.sessionId, created);
     return created;
   }
 }
@@ -259,7 +332,8 @@ async function openRuntime(
           storage = await IndexedDbStorage.open(storageName);
           const runtime = new Runtime(storage, settings, baseUrl, swap);
           const registry = createRegistry();
-          if (runtime.guideTools) registry.install(runtime.guideTools);
+          if (runtime.swapTools) registry.install(runtime.swapTools);
+          if (runtime.reviewTools) registry.install(runtime.reviewTools);
           const harness = await Harness.open(
             storage,
             { models: runtime.models, registry },
@@ -288,6 +362,7 @@ export function startBrowserCompletionRuntime({
   events,
   settings,
   swap,
+  coingeckoReview,
 }: BrowserCompletionRuntimeOptions): () => void {
   let disposed = false;
   const runtimes = new Map<string, Promise<Runtime>>();
@@ -335,11 +410,18 @@ export function startBrowserCompletionRuntime({
       return;
     }
 
+    let review: CoinGeckoReviewRun | undefined;
     try {
+      if (actionFrom(request) === "coingecko-review") {
+        if (!coingeckoReview)
+          throw new Error("CoinGecko review is not available.");
+        review = coingeckoReview.open();
+      }
       const runtime = await getRuntime(snapshot, baseUrl);
       if (disposed) return;
-      const text = await runtime.run(request, snapshot.apiKey);
+      const text = await runtime.run(request, snapshot.apiKey, review);
       if (disposed) return;
+      review?.assertCurrent();
       events.dispatchEvent({
         type: "chat:completion-succeeded",
         requestId: request.requestId,
@@ -350,6 +432,8 @@ export function startBrowserCompletionRuntime({
       const message =
         error instanceof Error ? error.message : "Completion request failed.";
       fail(request, redact(message, snapshot.apiKey));
+    } finally {
+      review?.close();
     }
   }
 

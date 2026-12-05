@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { reviewDisclosure } from "../agents/coingecko/review";
 import {
   type CompletionSettingsStore,
   isCompleteSettings,
@@ -136,7 +137,12 @@ export function CouncilChat({
             <label htmlFor="council-question">
               Ask about the dialogue or request a swap
             </label>
+            <p id="council-review-disclosure">
+              Try “Review my wallet with CoinGecko” for a read-only HBAR review.{" "}
+              {reviewDisclosure}
+            </p>
             <textarea
+              aria-describedby="council-review-disclosure"
               ref={input}
               id="council-question"
               rows={2}
