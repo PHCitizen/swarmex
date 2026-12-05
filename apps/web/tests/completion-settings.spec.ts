@@ -3,6 +3,7 @@ import {
   type CompletionSettings,
   CompletionSettingsStore,
   completionProviderUrl,
+  completionSettingsStorageKey,
   defaultCompletionSettings,
   isRemoteHttp,
   loadCompletionSettings,
@@ -21,10 +22,7 @@ function memoryStorage(initial: Record<string, string> = {}) {
 }
 
 const settings: CompletionSettings = {
-  protocol: "https",
-  host: "api.example.com",
-  port: "8443",
-  basePath: "/v1",
+  baseUrl: "https://api.example.com:8443/v1",
   model: "example-model",
   apiKey: "super-secret-key",
 };
@@ -33,10 +31,9 @@ test("persists non-secret settings and never writes the API key", () => {
   const storage = memoryStorage();
   saveCompletionSettings(settings, storage);
 
-  const stored = [...storage.values.values()].join("\n");
-  expect(stored).toContain("api.example.com");
-  expect(stored).toContain("example-model");
-  expect(stored).not.toContain("super-secret-key");
+  expect(
+    JSON.parse(storage.getItem(completionSettingsStorageKey) ?? "null"),
+  ).toEqual({ baseUrl: settings.baseUrl, model: settings.model });
 
   expect(loadCompletionSettings(storage)).toEqual({
     ...settings,
@@ -56,47 +53,72 @@ test("the in-memory store keeps the key but only saves the rest", () => {
 });
 
 test("loads defaults from missing or malformed storage", () => {
-  expect(loadCompletionSettings(memoryStorage())).toMatchObject({
-    protocol: "https",
-    host: "",
-    basePath: "/v1",
-    apiKey: "",
-  });
-  expect(
-    loadCompletionSettings(
-      memoryStorage({ "swarmex.completion-settings.v1": "{" }),
-    ),
-  ).toMatchObject({ host: "", apiKey: "" });
-});
-
-test("builds exact provider base URLs and validates their parts", () => {
-  expect(completionProviderUrl(settings)).toBe(
-    "https://api.example.com:8443/v1",
+  expect(loadCompletionSettings(memoryStorage())).toEqual(
+    defaultCompletionSettings,
   );
   expect(
-    completionProviderUrl({ ...settings, port: "", basePath: "/openai/v1/" }),
-  ).toBe("https://api.example.com/openai/v1");
+    loadCompletionSettings(
+      memoryStorage({ [completionSettingsStorageKey]: "{" }),
+    ),
+  ).toEqual(defaultCompletionSettings);
+});
 
-  for (const invalid of [
-    { ...settings, host: "" },
-    { ...settings, host: "https://api.example.com" },
-    { ...settings, host: "api.example.com/path" },
-    { ...settings, port: "0" },
-    { ...settings, port: "65536" },
-    { ...settings, port: "abc" },
-    { ...settings, basePath: "v1" },
-    { ...settings, basePath: "/v1?key=1" },
+test("requires re-entering the base URL when only split fields were saved", () => {
+  const storage = memoryStorage({
+    [completionSettingsStorageKey]: JSON.stringify({
+      protocol: "http",
+      host: "localhost",
+      port: "11434",
+      basePath: "/v1",
+      model: "local-model",
+    }),
+  });
+  expect(loadCompletionSettings(storage)).toEqual({
+    baseUrl: "",
+    model: "local-model",
+    apiKey: "",
+  });
+});
+
+test("normalizes a pasted API base URL while preserving its port and path", () => {
+  expect(
+    completionProviderUrl({
+      ...settings,
+      baseUrl: " https://api.example.com:8443/openai/v1/ ",
+    }),
+  ).toBe("https://api.example.com:8443/openai/v1");
+});
+
+test("rejects invalid base URLs before writing settings", () => {
+  const storage = memoryStorage();
+  const store = new CompletionSettingsStore(settings, storage);
+  for (const baseUrl of [
+    "api.example.com/v1",
+    "https:///v1",
+    "ftp://api.example.com/v1",
+    "https://api.example.com:0/v1",
+    "https://api.example.com:65536/v1",
+    "https://user:secret@api.example.com/v1",
+    "https://api.example.com/v1?key=secret",
+    "https://api.example.com/v1#fragment",
   ]) {
-    expect(() => completionProviderUrl(invalid)).toThrow();
+    expect(() => store.update({ ...settings, baseUrl })).toThrow();
   }
+  expect(store.current()).toEqual(settings);
+  expect(storage.values.size).toBe(0);
 });
 
 test("warns only for remote HTTP providers", () => {
-  expect(isRemoteHttp({ ...settings, protocol: "http" })).toBe(true);
+  expect(
+    isRemoteHttp({ ...settings, baseUrl: "http://api.example.com/v1" }),
+  ).toBe(true);
   for (const host of ["localhost", "127.0.0.1", "[::1]"]) {
-    expect(isRemoteHttp({ ...settings, protocol: "http", host })).toBe(false);
+    expect(
+      isRemoteHttp({ ...settings, baseUrl: `http://${host}:11434/v1` }),
+    ).toBe(false);
   }
-  expect(isRemoteHttp({ ...settings, protocol: "https" })).toBe(false);
+  expect(isRemoteHttp(settings)).toBe(false);
+  expect(isRemoteHttp(defaultCompletionSettings)).toBe(false);
 });
 test("settings callbacks remain usable when passed directly to an external store consumer", () => {
   const store = new CompletionSettingsStore(

@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 const joke = "Why did the vault nap? It needed a safe space.";
-const providerTarget = "https://fake.example/v1/chat/completions";
+const providerTarget = "https://fake.example:8443/openai/v1/chat/completions";
 
 function chunk(content: string, finishReason: string | null = null) {
   return `data: ${JSON.stringify({
@@ -52,10 +52,9 @@ test("the selected Character speaks the intercepted provider answer", async ({
 
   await page.goto("/");
   await page.getByRole("button", { name: "Open settings" }).click();
-  await page.getByLabel("Protocol").selectOption("https");
-  await page.getByLabel("Host").fill("fake.example");
-  await page.getByLabel("Port").fill("");
-  await page.getByLabel("API base path").fill("/v1");
+  await page
+    .getByLabel("API base URL")
+    .fill("https://fake.example:8443/openai/v1/");
   await page.getByLabel("Model").fill("test-model");
   await page.getByLabel("API key").fill("test-key");
   await page.getByRole("button", { name: "Save", exact: true }).click();
