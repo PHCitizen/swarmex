@@ -37,6 +37,19 @@ test("clearing a key notifies consumers without exposing it in snapshots", () =>
 test("Settings restores the saved signing key only within the current page", async ({
   page,
 }) => {
+  let releaseDebugger!: () => void;
+  const debuggerReady = new Promise<void>((resolve) => {
+    releaseDebugger = resolve;
+  });
+  let debuggerLoaded!: () => void;
+  const debuggerResponse = new Promise<void>((resolve) => {
+    debuggerLoaded = resolve;
+  });
+  await page.route("**/src/debugger/event-debugger.tsx", async (route) => {
+    await debuggerReady;
+    await route.continue();
+    debuggerLoaded();
+  });
   await page.goto("/");
   const open = page.getByRole("button", { name: "Open settings" });
   const key = page.getByLabel("Testnet private key");
@@ -45,6 +58,14 @@ test("Settings restores the saved signing key only within the current page", asy
   await key.fill("test-signing-key");
   const save = page.getByRole("button", { name: "Save", exact: true });
   await key.press("Enter");
+  await expect(
+    page.getByText("Settings saved for new requests and swaps."),
+  ).toBeVisible();
+  releaseDebugger();
+  await debuggerResponse;
+  await expect(
+    page.getByRole("button", { name: "Debugger", exact: true }),
+  ).toBeVisible();
   await expect(key).toHaveValue("test-signing-key");
 
   await page.getByRole("button", { name: "Close settings" }).click();

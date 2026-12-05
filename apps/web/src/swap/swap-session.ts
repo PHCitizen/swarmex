@@ -1,0 +1,451 @@
+import {
+  createSaucerSwap,
+  isNumericTestnetAccountId,
+  type SigningCredentials,
+  type SwapOutcome,
+  type SwapQuote,
+  type SwapRequest,
+  type SwapTransaction,
+} from "@swarmex/saucerswap";
+import {
+  SigningSession,
+  type SigningSessionView,
+} from "../swap-settings/signing-session";
+import { type QuoteState, SwapQuoteSession } from "./swap-quote-session";
+
+export type { QuoteState };
+
+export type Confirmation = Readonly<{ accountId: string; quote: SwapQuote }>;
+
+export type Attempt =
+  | SwapOutcome
+  | Readonly<{
+      status: "running";
+      transactions: readonly SwapTransaction[];
+    }>;
+
+export type SwapClient = Pick<
+  ReturnType<typeof createSaucerSwap>,
+  "quoteSwap" | "executeQuotedSwap" | "supportedAssets"
+> & {
+  maxTransactionFeeHbar: number;
+};
+
+export type SwapSessionOptions = Readonly<{
+  signing?: SigningSession;
+  client?: SwapClient;
+  now?: () => number;
+  /** Interval in ms to auto-refresh an active quote, or false to disable polling. */
+  autoRefreshMs?: number | false;
+}>;
+
+export type SwapSessionState = Readonly<{
+  quoteState: QuoteState;
+  activeQuote?: SwapQuote;
+  refreshing: boolean;
+  accountId: string;
+  hasKey: boolean;
+  confirmation?: Confirmation;
+  attempt?: Attempt;
+  canConfirm: boolean;
+  canExecute: boolean;
+  supportedAssets: SwapClient["supportedAssets"];
+  maxFee: number;
+}>;
+
+const DEFAULT_AUTO_REFRESH_MS = 15_000;
+const MAX_TIMEOUT_MS = 2_147_483_647;
+
+function clampDelay(ms: number) {
+  return Math.max(0, Math.min(ms, MAX_TIMEOUT_MS));
+}
+
+function sameState(a: SwapSessionState, b: SwapSessionState) {
+  return (
+    a.quoteState === b.quoteState &&
+    a.activeQuote === b.activeQuote &&
+    a.refreshing === b.refreshing &&
+    a.accountId === b.accountId &&
+    a.hasKey === b.hasKey &&
+    a.confirmation === b.confirmation &&
+    a.attempt === b.attempt &&
+    a.canConfirm === b.canConfirm &&
+    a.canExecute === b.canExecute &&
+    a.supportedAssets === b.supportedAssets &&
+    a.maxFee === b.maxFee
+  );
+}
+
+/**
+ * Headless swap session unifying quoting (with expiry & auto-refresh),
+ * human confirmation gating, and single-use execution.
+ */
+export class SwapSession {
+  readonly #client: SwapClient;
+  readonly #quotes: SwapQuoteSession;
+  readonly #signing: SigningSession;
+  readonly #now: () => number;
+  readonly #autoRefreshMs: number | false;
+  readonly #used = new WeakSet<SwapQuote>();
+  readonly #listeners = new Set<() => void>();
+
+  #signingView: SigningSessionView;
+  #confirmation?: Confirmation;
+  #attempt?: Attempt;
+  #active?: AbortController;
+  #snapshot: SwapSessionState;
+  #activeRequest?: SwapRequest;
+  #autoUpdateActive = true;
+  #refreshing = false;
+  #refreshToken = 0;
+  #expiryTimer?: ReturnType<typeof setTimeout>;
+  #refreshTimer?: ReturnType<typeof setTimeout>;
+  #unsubQuotes?: () => void;
+  #unsubSigning?: () => void;
+
+  constructor(options: SwapSessionOptions = {}) {
+    this.#client = options.client ?? createSaucerSwap({ network: "testnet" });
+    this.#now = options.now ?? Date.now;
+    this.#autoRefreshMs = options.autoRefreshMs ?? DEFAULT_AUTO_REFRESH_MS;
+    this.#signing = options.signing ?? new SigningSession();
+    this.#signingView = this.#signing.current();
+    this.#quotes = new SwapQuoteSession(this.#client.quoteSwap);
+    this.#snapshot = this.#buildState();
+  }
+
+  #canConfirm(
+    quote: SwapQuote | undefined,
+    signingView: SigningSessionView,
+  ): quote is SwapQuote {
+    return (
+      !!quote &&
+      this.#now() < Date.parse(quote.expiresAt) &&
+      !this.#used.has(quote) &&
+      !this.#active &&
+      signingView.hasKey &&
+      isNumericTestnetAccountId(signingView.accountId)
+    );
+  }
+
+  #buildState(): SwapSessionState {
+    const signingView = this.#signing.current();
+    if (signingView !== this.#signingView) {
+      this.#signingView = signingView;
+      this.#confirmation = undefined;
+    }
+
+    const quoteState = this.#quotes.current();
+    const activeQuote =
+      quoteState.status === "quoted" ? quoteState.quote : undefined;
+    const canConfirm = this.#canConfirm(activeQuote, signingView);
+    const confirmation =
+      this.#confirmation?.quote === activeQuote && canConfirm
+        ? this.#confirmation
+        : undefined;
+
+    return {
+      quoteState,
+      activeQuote,
+      refreshing: this.#refreshing,
+      accountId: signingView.accountId,
+      hasKey: signingView.hasKey,
+      confirmation,
+      attempt: this.#attempt,
+      canConfirm,
+      canExecute: confirmation !== undefined,
+      supportedAssets: this.#client.supportedAssets,
+      maxFee: this.#client.maxTransactionFeeHbar,
+    };
+  }
+
+  #sync(notify: boolean) {
+    const next = this.#buildState();
+    if (sameState(this.#snapshot, next)) return;
+    this.#snapshot = next;
+    if (notify) {
+      for (const listener of this.#listeners) listener();
+    }
+  }
+
+  #attachSources() {
+    if (!this.#unsubQuotes) {
+      this.#unsubQuotes = this.#quotes.subscribe(() => this.#sync(true));
+    }
+    if (!this.#unsubSigning) {
+      this.#unsubSigning = this.#signing.subscribe(() => {
+        this.#sync(true);
+        if (
+          this.#autoUpdateActive &&
+          this.#activeRequest &&
+          !this.#refreshTimer
+        ) {
+          this.#scheduleTimers();
+        }
+      });
+    }
+  }
+
+  #detachSourcesIfUnused() {
+    if (this.#listeners.size > 0) return;
+    this.#unsubQuotes?.();
+    this.#unsubQuotes = undefined;
+    this.#unsubSigning?.();
+    this.#unsubSigning = undefined;
+  }
+
+  #clearTimers() {
+    if (this.#expiryTimer !== undefined) {
+      clearTimeout(this.#expiryTimer);
+      this.#expiryTimer = undefined;
+    }
+    if (this.#refreshTimer !== undefined) {
+      clearTimeout(this.#refreshTimer);
+      this.#refreshTimer = undefined;
+    }
+  }
+
+  #setRefreshing(value: boolean) {
+    if (this.#refreshing === value) return;
+    this.#refreshing = value;
+    this.#sync(true);
+  }
+
+  #isAutoRefreshPaused() {
+    const state = this.#buildState();
+    return (
+      state.attempt?.status === "running" || state.confirmation !== undefined
+    );
+  }
+
+  #scheduleTimers() {
+    this.#clearTimers();
+    if (!this.#autoUpdateActive) return;
+
+    const quoteState = this.#quotes.current();
+    if (quoteState.status === "quoted") {
+      const remaining = this.#quotes.refreshExpiry(this.#now());
+      if (remaining !== undefined) {
+        this.#expiryTimer = setTimeout(() => {
+          this.#expiryTimer = undefined;
+          if (!this.#autoUpdateActive) return;
+          this.#quotes.refreshExpiry(this.#now());
+          this.#scheduleTimers();
+        }, clampDelay(remaining));
+      }
+    }
+
+    const status = this.#quotes.current().status;
+    if (
+      this.#autoRefreshMs !== false &&
+      this.#activeRequest &&
+      !this.#isAutoRefreshPaused() &&
+      (status === "quoted" || status === "expired" || status === "error")
+    ) {
+      this.#refreshTimer = setTimeout(() => {
+        this.#refreshTimer = undefined;
+        void this.#refreshActiveQuote();
+      }, clampDelay(this.#autoRefreshMs));
+    }
+  }
+
+  async #refreshActiveQuote() {
+    if (
+      !this.#autoUpdateActive ||
+      !this.#activeRequest ||
+      this.#isAutoRefreshPaused()
+    ) {
+      return;
+    }
+    const request = this.#activeRequest;
+    const token = ++this.#refreshToken;
+    this.#setRefreshing(true);
+    try {
+      await this.#quotes.getQuote(request, { background: true });
+    } finally {
+      if (token === this.#refreshToken) {
+        this.#setRefreshing(false);
+      }
+      if (this.#autoUpdateActive && this.#activeRequest === request) {
+        this.#scheduleTimers();
+      }
+    }
+  }
+
+  current = (): SwapSessionState => {
+    this.#sync(false);
+    return this.#snapshot;
+  };
+
+  subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    this.#attachSources();
+    return () => {
+      this.#listeners.delete(listener);
+      this.#detachSourcesIfUnused();
+    };
+  };
+
+  /** Start or resume quote expiry & auto-refresh timers. */
+  start = () => {
+    this.#autoUpdateActive = true;
+    this.#scheduleTimers();
+  };
+
+  /** Pause timers without discarding the active request or credentials. */
+  stop = () => {
+    this.#autoUpdateActive = false;
+    this.#refreshToken++;
+    this.#clearTimers();
+    this.#setRefreshing(false);
+  };
+
+  /** Permanently tear down timers, active quote requests, and listeners. */
+  dispose = () => {
+    this.stop();
+    this.#activeRequest = undefined;
+    this.#unsubQuotes?.();
+    this.#unsubQuotes = undefined;
+    this.#unsubSigning?.();
+    this.#unsubSigning = undefined;
+  };
+
+  /** Request a live quote and keep it auto-updated while active. */
+  quote = async (request: SwapRequest): Promise<SwapQuote | undefined> => {
+    if (this.current().attempt?.status === "running") return undefined;
+
+    this.#clearTimers();
+    this.#activeRequest = request;
+    this.#refreshToken++;
+    this.#refreshing = false;
+    this.#confirmation = undefined;
+    this.#sync(true);
+
+    await this.#quotes.getQuote(request);
+    if (this.#activeRequest !== request) return undefined;
+
+    const quoteState = this.#quotes.current();
+    if (quoteState.status === "quoted" || quoteState.status === "error") {
+      this.#scheduleTimers();
+    }
+    return quoteState.status === "quoted" ? quoteState.quote : undefined;
+  };
+
+  /** Clear the current quote, pending confirmation, and auto-refresh loop. */
+  clearQuote = () => {
+    this.#clearTimers();
+    this.#activeRequest = undefined;
+    this.#refreshToken++;
+    this.#refreshing = false;
+    this.#confirmation = undefined;
+    this.#quotes.invalidate();
+    this.#sync(true);
+  };
+
+  /** Create a human-review confirmation snapshot for the current valid quote. */
+  confirm = (): Confirmation | undefined => {
+    const state = this.current();
+    if (!state.canConfirm || !state.activeQuote) return undefined;
+    const confirmation = Object.freeze({
+      accountId: state.accountId,
+      quote: state.activeQuote,
+    });
+    this.#confirmation = confirmation;
+    // Pause background refresh while the user reviews this exact quote.
+    if (this.#refreshTimer !== undefined) {
+      clearTimeout(this.#refreshTimer);
+      this.#refreshTimer = undefined;
+    }
+    this.#sync(true);
+    return confirmation;
+  };
+
+  /** Dismiss the pending confirmation and resume auto-refresh if active. */
+  cancelConfirmation = () => {
+    if (this.#confirmation) {
+      this.#confirmation = undefined;
+      this.#sync(true);
+    }
+    this.#scheduleTimers();
+  };
+
+  /** Execute a confirmed swap attempt once. */
+  execute = async (confirmation?: Confirmation): Promise<boolean> => {
+    const state = this.current();
+    const target = confirmation ?? state.confirmation;
+    if (!target || target !== state.confirmation) {
+      return false;
+    }
+
+    const credentials: SigningCredentials = this.#signing.credentials();
+    const active = new AbortController();
+    this.#clearTimers();
+    this.#activeRequest = undefined;
+    this.#refreshToken++;
+    this.#refreshing = false;
+    this.#active = active;
+    this.#used.add(target.quote);
+    this.#confirmation = undefined;
+    this.#attempt = { status: "running", transactions: [] };
+    this.#sync(true);
+
+    let transactions: readonly SwapTransaction[] = [];
+    try {
+      const outcome = await this.#client.executeQuotedSwap(
+        target.quote,
+        credentials,
+        {
+          signal: active.signal,
+          onTransaction: (update) => {
+            if (this.#active !== active) return;
+            transactions = [
+              ...transactions.filter(({ id }) => id !== update.id),
+              update,
+            ];
+            this.#attempt = { status: "running", transactions };
+            this.#sync(true);
+          },
+        },
+      );
+      this.#active = undefined;
+      this.#attempt = outcome;
+      this.#sync(true);
+    } catch {
+      this.#active = undefined;
+      const uncertain = transactions.some(
+        ({ status }) => status === "submitting" || status === "unknown",
+      );
+      this.#attempt = {
+        status: uncertain ? "unknown" : "failed",
+        message: uncertain
+          ? "Check HashScan before attempting another swap."
+          : "Could not start the swap. Get a fresh quote.",
+        transactions,
+      };
+      this.#sync(true);
+    }
+    return true;
+  };
+
+  setAccount = (accountId: string) => {
+    this.#signing.update(accountId);
+  };
+
+  setKey = (key: string) => {
+    this.#signing.update(this.#signing.current().accountId, key);
+  };
+
+  clearKey = () => {
+    this.setKey("");
+  };
+
+  leavePage = () => {
+    this.stop();
+    this.#activeRequest = undefined;
+    this.#active?.abort();
+    this.clearKey();
+  };
+}
+
+export function createSwapSession(options?: SwapSessionOptions): SwapSession {
+  return new SwapSession(options);
+}

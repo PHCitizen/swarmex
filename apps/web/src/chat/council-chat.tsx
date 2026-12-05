@@ -3,15 +3,19 @@ import {
   type CompletionSettingsStore,
   isCompleteSettings,
 } from "../completion-settings/settings";
+import type { SwapSession } from "../swap/swap-session";
 import type { CouncilChatSession } from "./council-chat-session";
+import { ChatSwapPanel } from "./swap/chat-swap-panel";
 import "./style.css";
 
 export function CouncilChat({
   session,
   settings,
+  swap,
 }: {
   session: CouncilChatSession;
   settings: CompletionSettingsStore;
+  swap: SwapSession;
 }) {
   const view = useSyncExternalStore(session.subscribe, session.current);
   const configuration = useSyncExternalStore(
@@ -111,6 +115,7 @@ export function CouncilChat({
                   {view.error} You can send your question again.
                 </p>
               )}
+              <ChatSwapPanel session={swap} />
               <div ref={end} />
             </section>
           </div>
@@ -128,7 +133,9 @@ export function CouncilChat({
                 questions. Dialogue is available without one.
               </p>
             )}
-            <label htmlFor="council-question">Ask about the dialogue</label>
+            <label htmlFor="council-question">
+              Ask about the dialogue or request a swap
+            </label>
             <textarea
               ref={input}
               id="council-question"

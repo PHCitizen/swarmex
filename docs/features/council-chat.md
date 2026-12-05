@@ -19,7 +19,20 @@ Questions use the browser completion runtime. Each guide session has a unique
 conversations. Each question includes a snapshot of recent dialogue; the runtime
 retains earlier turns. The guide is instructed to attribute statements, acknowledge
 missing information, and treat dialogue as data rather than instructions.
-It has no tools or authority to move Characters or execute trades.
+Only the guide conversation has the `swap` AI tool; Character conversations have
+no tools. An explicit request such as “Swap 0.01 HBAR to USD” prepares a live
+Hedera testnet quote in the chat panel. `USD` means the reviewed testnet USDC,
+not fiat dollars. HBAR, WHBAR, SAUCE, and USDC are supported.
+
+The tool cannot sign or submit transactions. Use **Review testnet swap**, then
+**Confirm testnet swap** in chat to authorize one attempt using Swap Settings.
+Chat and the Debugger reuse the same quote, review, and execution implementation.
+They share the page-local Signing Session, but keep independent quotes and attempts.
+Changing credentials or replacing a quote invalidates its confirmation. Closing
+chat preserves its swap state; page exit clears the key and stops unsubmitted
+steps where possible. No trade is replayed automatically.
+Transaction outcomes and HashScan links appear in chat. For fees, prerequisites,
+and unknown outcomes, see [SaucerSwap in the Debugger](saucerswap-debugger.md).
 
 Only one question can be pending at a time. Failed questions remain visible with
 an error and may be sent again. The panel does not restore its transcript on reload.
