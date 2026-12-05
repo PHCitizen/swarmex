@@ -8,6 +8,8 @@ import {
 
 export type NewsItem = {
   cursor: number;
+  sourceUrl: string;
+  identity: string;
   title: string;
   sourceDisplayName: string;
 };
@@ -42,7 +44,8 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
     ON CONFLICT (source_url, identity) DO NOTHING
   `);
   const read = database.prepare(`
-    SELECT cursor, title, source_display_name AS sourceDisplayName
+    SELECT cursor, source_url AS sourceUrl, identity, title,
+           source_display_name AS sourceDisplayName
     FROM news_items WHERE cursor > ? ORDER BY cursor ASC
   `);
   const current = database.prepare(
@@ -52,6 +55,7 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
   let stopping: Promise<void> | undefined;
 
   function save(source: FeedSource, items: FetchedItem[]): void {
+    const before = (current.get() as { cursor: number }).cursor;
     let added = 0;
     database.exec("BEGIN");
     try {
@@ -66,7 +70,21 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
       database.exec("ROLLBACK");
       throw error;
     }
-    if (added > 0) events.dispatchEvent({ type: "news:added" });
+    if (added === 0) return;
+    events.dispatchEvent({ type: "news:added" });
+    // Read the committed rows back so the payload matches storage exactly.
+    // Only genuinely inserted rows have cursors above `before`, so retries
+    // and duplicate-only polls never produce another `news:item`.
+    for (const item of read.all(before) as NewsItem[]) {
+      events.dispatchEvent({
+        type: "news:item",
+        sourceUrl: item.sourceUrl,
+        sourceDisplayName: item.sourceDisplayName,
+        identity: item.identity,
+        title: item.title,
+        cursor: item.cursor,
+      });
+    }
   }
 
   return {

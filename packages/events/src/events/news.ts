@@ -1,6 +1,15 @@
 import * as t from "@sinclair/typebox";
 
-export const eventValidation = t.Union([
-  t.Object({ type: t.Literal("news:added") }),
-]);
+const added = t.Object({ type: t.Literal("news:added") });
+
+const item = t.Object({
+  type: t.Literal("news:item"),
+  sourceUrl: t.String({ minLength: 1 }),
+  sourceDisplayName: t.String({ minLength: 1 }),
+  identity: t.String({ minLength: 1 }),
+  title: t.String(),
+  cursor: t.Integer({ minimum: 1 }),
+});
+
+export const eventValidation = t.Union([added, item]);
 export type Events = t.Static<typeof eventValidation>;
