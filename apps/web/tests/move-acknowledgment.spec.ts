@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
-import { mountDemo } from "../src/demo-session";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import type { Game } from "../src/game/game";
+import { mountGame } from "../src/game-session";
 
 function startSession() {
   const feed = new SyntheticEventFeed();
   let game!: Game;
   let sceneReady!: () => void;
-  const dispose = mountDemo(
+  const dispose = mountGame(
     feed,
     (mountedGame, ready) => {
       game = mountedGame;
@@ -16,6 +16,7 @@ function startSession() {
       return () => {};
     },
     () => {},
+    { isCompletionConfigured: () => true },
   );
   sceneReady();
   return { feed, game, dispose };
@@ -69,7 +70,7 @@ test("a Character acknowledges arrival once with the final position and sitting"
         sat: true,
       },
     ]);
-    expect(game.characters[0].state).toMatchObject({
+    expect(game.newsReader.state).toMatchObject({
       position: { x: 49, y: 79 },
       activity: "seated",
     });
@@ -85,7 +86,7 @@ test("a Character acknowledges arrival once with the final position and sitting"
 test("an unreachable move acknowledges an error and leaves the Character in place", () => {
   const { feed, game, dispose } = startSession();
   const results = watchMoveResults(feed);
-  const before = game.characters[0].state;
+  const before = game.newsReader.state;
 
   try {
     expect(
@@ -107,7 +108,7 @@ test("an unreachable move acknowledges an error and leaves the Character in plac
         agentId: "mira",
       },
     ]);
-    expect(game.characters[0].state).toEqual(before);
+    expect(game.newsReader.state).toEqual(before);
   } finally {
     results.stop();
     dispose();
@@ -184,7 +185,10 @@ test("council seating acknowledgments carry the dispatched move ID", () => {
   const results = watchMoveResults(feed);
 
   try {
-    feed.dispatchEvent({ type: "council:start" });
+    feed.dispatchEvent({
+      type: "council:start",
+      headlines: "Test headline (CoinDesk): Material liquidity impact.",
+    });
     const seating = moves.find((move) => move.agentId === "mira");
     if (!seating) throw new Error("Mira did not receive a seating move");
 

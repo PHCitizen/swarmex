@@ -46,4 +46,13 @@ A session-only building representing one **News Source**, labelled with its disp
 A news courier that drives from a **News Outlet Building** to the **Mailbox**, pauses to deliver, and returns to the same bay where it started.
 
 **Mailbox**:
-The main building's delivery point at the east entrance where **Delivery Vehicles** pause and the latest delivered headline is shown.
+The main building's delivery point at the east entrance. It holds unread **News Items** left by **Delivery Vehicles** and shows the latest delivered headline.
+
+**News Reader**:
+Mira, an independent inhabitant who collects news from the **Mailbox** and calls a **Council** when the news could materially affect crypto trading.
+
+**News Reader Office**:
+The **News Reader**’s room in the upper-right of the main building, with a desk for reviewing news and a bed for sleeping.
+
+**Council**:
+A gathering of council **Characters** and the **News Reader** to consider headlines she brings to their attention.

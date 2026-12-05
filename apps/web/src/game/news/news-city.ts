@@ -3,6 +3,7 @@ import type { AppEvent } from "../../app-event";
 import type { Area, Position } from "../building/building";
 import { deliveryRoute, type OutletSlot, outletSlots } from "./city-layout";
 import { DeliveryVehicle } from "./delivery-vehicle";
+import { Mailbox, type MailboxItem } from "./mailbox";
 import { type OutletAppearance, outletAppearance } from "./outlet-appearance";
 
 export const deliveryVisibleMs = 8_000;
@@ -63,17 +64,30 @@ export function outletArea(
  * spawn a second vehicle, even if a transport retries a frame.
  */
 export class NewsCity {
+  readonly mailbox = new Mailbox();
   readonly #outlets = new Map<string, NewsOutlet>();
   readonly #seen = new Set<string>();
+  readonly #pendingItems = new Map<number, MailboxItem>();
   #providerPairSlots?: readonly OutletSlot[];
   #vehicles: DeliveryVehicle[] = [];
   #nextVehicleId = 1;
   #delivered: DeliveredNews | null = null;
+  #emit: ((event: Events) => void) | undefined;
 
-  connect(events: Pick<AppEvent, "addEventListener">): () => void {
-    return events.addEventListener("news:item", (event) =>
+  connect(
+    events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
+  ): () => void {
+    const emit = (event: Events) => {
+      events.dispatchEvent(event);
+    };
+    this.#emit = emit;
+    const stop = events.addEventListener("news:item", (event) =>
       this.#receive(event),
     );
+    return () => {
+      stop();
+      if (this.#emit === emit) this.#emit = undefined;
+    };
   }
 
   advance(elapsedMs: number): void {
@@ -85,6 +99,12 @@ export class NewsCity {
           displayName: outlet?.displayName ?? "",
           ageMs: 0,
         };
+        const item = this.#pendingItems.get(vehicle.id);
+        if (item) {
+          this.#pendingItems.delete(vehicle.id);
+          this.mailbox.append(item);
+          this.#emit?.({ type: "news:delivered" });
+        }
       }
     }
     this.#vehicles = this.#vehicles.filter((vehicle) => !vehicle.done);
@@ -131,9 +151,17 @@ export class NewsCity {
 
     const outlet = this.#outletFor(event.sourceUrl, event.sourceDisplayName);
     if (!outlet) return;
+    const id = this.#nextVehicleId++;
+    this.#pendingItems.set(id, {
+      sourceUrl: event.sourceUrl,
+      sourceDisplayName: event.sourceDisplayName,
+      identity: event.identity,
+      title: event.title,
+      cursor: event.cursor,
+    });
     this.#vehicles.push(
       new DeliveryVehicle({
-        id: this.#nextVehicleId++,
+        id,
         sourceUrl: outlet.sourceUrl,
         title: event.title,
         accent: outlet.appearance.accent,

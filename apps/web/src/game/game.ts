@@ -1,34 +1,30 @@
 import type { AppEvent } from "../app-event";
 import { councilChairs, frontdeskTables } from "./building/building";
 import { planFloorTrip } from "./building/building-navigation";
+import { Character } from "./character/character";
 import {
-  Character,
-  type CharacterName,
-  characterNames,
-} from "./character/character";
+  NewsReader,
+  newsReaderAgentId,
+} from "./character/news-reader/news-reader";
 import type { ChatCompletion } from "./completion/chat-completion";
-import {
-  type CouncilJokeMember,
-  registerCouncilJoke,
-} from "./council/council-joke";
-import { registerCouncilSeating } from "./council/council-seating";
+import { Council } from "./council/council";
 import { NewsCity } from "./news/news-city";
 
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;
-  random?: () => number;
+  isCompletionConfigured?: () => boolean;
 }>;
 
-const assignedDesks = {
-  Mira: "BTC",
-  Orin: "ETH",
-  Sable: "HBAR",
-} satisfies Record<CharacterName, keyof typeof frontdeskTables>;
+const regularCharacters = [
+  { name: "Orin", ticker: "ETH" },
+  { name: "Sable", ticker: "HBAR" },
+] as const;
+type RegularCharacterName = (typeof regularCharacters)[number]["name"];
 
-const roster = characterNames.map((name, index) => {
-  const desk = frontdeskTables[assignedDesks[name]];
+const roster = regularCharacters.map(({ name, ticker }) => {
+  const desk = frontdeskTables[ticker];
   const start = { x: desk.x + 24, y: desk.y };
-  const chair = councilChairs[index];
+  const chair = councilChairs[name];
   return {
     name,
     agentId: name.toLowerCase(),
@@ -39,9 +35,14 @@ const roster = characterNames.map((name, index) => {
 });
 
 export const characterRoster: readonly {
-  name: CharacterName;
+  name: RegularCharacterName;
   agentId: string;
 }[] = roster;
+
+const councilRoster = [
+  { agentId: newsReaderAgentId, chair: councilChairs.Mira },
+  ...roster,
+];
 
 export class Game {
   readonly characters: readonly Character[] = roster.map(
@@ -50,50 +51,41 @@ export class Game {
   );
 
   readonly news = new NewsCity();
+  readonly newsReader: NewsReader;
+  readonly inhabitants: readonly (NewsReader | Character)[];
+  readonly #council: Council;
 
-  readonly #councilMembers: readonly CouncilJokeMember[] = roster.map(
-    ({ agentId, chair }, index) => ({
-      agentId,
-      chair,
-      isSeated: () => {
-        const { position, activity } = this.characters[index].state;
-        return (
-          activity === "seated" &&
-          position.x === chair.x &&
-          position.y === chair.y
-        );
-      },
-    }),
-  );
-
-  constructor(private readonly options: GameOptions = {}) {}
+  constructor(options: GameOptions = {}) {
+    this.newsReader = new NewsReader({
+      isCompletionConfigured: options.isCompletionConfigured ?? (() => false),
+      mailbox: this.news.mailbox,
+      completion: options.completion,
+    });
+    this.inhabitants = [this.newsReader, ...this.characters];
+    this.#council = new Council({
+      roster: councilRoster,
+      brieferAgentId: newsReaderAgentId,
+    });
+  }
 
   connect(
     events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
   ): () => void {
-    const disconnectCharacters = this.characters.map((character) =>
-      character.connect(events),
+    const disconnectInhabitants = this.inhabitants.map((inhabitant) =>
+      inhabitant.connect(events),
     );
-    const disconnectCouncil = registerCouncilSeating(events, roster);
+    const disconnectCouncil = this.#council.connect(events);
     const disconnectNews = this.news.connect(events);
-    const disconnectJoke = this.options.completion
-      ? registerCouncilJoke({
-          events,
-          roster: this.#councilMembers,
-          completion: this.options.completion,
-          random: this.options.random,
-        })
-      : undefined;
     return () => {
-      disconnectJoke?.();
       disconnectNews();
       disconnectCouncil();
-      for (const disconnect of disconnectCharacters) disconnect();
+      for (const disconnect of disconnectInhabitants) disconnect();
     };
   }
 
   advance(elapsedMs: number): void {
-    for (const character of this.characters) character.advance(elapsedMs);
+    for (const inhabitant of this.inhabitants) inhabitant.advance(elapsedMs);
+    this.#council.advance(elapsedMs);
     this.news.advance(elapsedMs);
   }
 }

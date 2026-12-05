@@ -6,6 +6,7 @@ import { vaultTooltip } from "../../treasury/vault-tooltip";
 import {
   characterSpriteBounds,
   drawCharacter,
+  drawSleepingMira,
 } from "../character/character-art";
 import type { Game } from "../game";
 import { mailbox } from "../news/city-layout";
@@ -14,6 +15,7 @@ import { deliveryVisibleMs } from "../news/news-city";
 import { SwapDelivery } from "../swap-delivery";
 import {
   areaContains,
+  newsReaderOffice,
   type Position,
   swapStation,
   vault,
@@ -167,13 +169,17 @@ export function mountBuilding(
           .fillRect(x + 1, y - 1, 5, 3);
       }
     }
-    game.characters.forEach(({ state }, index) => {
-      drawCharacter(
-        graphics,
-        state.position,
-        state.name,
-        state.activity === "walking" ? stride : 0,
-      );
+    game.inhabitants.forEach(({ state }, index) => {
+      if (state.activity === "sleeping") {
+        drawSleepingMira(graphics, newsReaderOffice.bed);
+      } else {
+        drawCharacter(
+          graphics,
+          state.position,
+          state.name,
+          state.activity === "walking" ? stride : 0,
+        );
+      }
       showCharacterName(state.position, state.name);
 
       const bubble = bubbles[index];
@@ -311,7 +317,7 @@ export function mountBuilding(
         heldTokenLogos = Array.from({ length: 4 }, () =>
           drawTokenLogo(this, "HBAR", 0, 0, 6).setDepth(2).setVisible(false),
         );
-        bubbles = game.characters.map(() =>
+        bubbles = game.inhabitants.map(() =>
           this.add
             .text(0, 0, "", {
               fontFamily: "monospace",
