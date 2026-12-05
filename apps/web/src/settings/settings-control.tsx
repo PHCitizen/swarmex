@@ -1,38 +1,32 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   type CompletionSettings,
-  type CompletionSettingsStore,
   isRemoteHttp,
 } from "../completion-settings/settings";
-import type { SigningSession } from "../swap-settings/signing-session";
+import type { AppSettings } from "./app-settings";
 import "./style.css";
 
-export function SettingsControl({
-  store,
-  signing,
-}: {
-  store: CompletionSettingsStore;
-  signing: SigningSession;
-}) {
+export function SettingsControl({ settings }: { settings: AppSettings }) {
+  const { completion, signing } = settings;
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
-  const [draft, setDraft] = useState<CompletionSettings>(() => store.current());
+  const [draft, setDraft] = useState<CompletionSettings>(() =>
+    completion.current(),
+  );
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [accountId, setAccountId] = useState(() => signing.current().accountId);
+  const [remember, setRemember] = useState(settings.rememberCredentials);
   const keyInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     function leavePage() {
       if (keyInput.current) keyInput.current.value = "";
-      signing.clearKey();
+      dialog.current?.close();
     }
     window.addEventListener("pagehide", leavePage);
-    return () => {
-      window.removeEventListener("pagehide", leavePage);
-      leavePage();
-    };
-  }, [signing]);
+    return () => window.removeEventListener("pagehide", leavePage);
+  }, []);
 
   function field<Key extends keyof CompletionSettings>(
     name: Key,
@@ -44,9 +38,8 @@ export function SettingsControl({
 
   function saveSettings() {
     try {
-      store.update(draft);
       const input = keyInput.current;
-      signing.update(accountId, input?.value);
+      settings.save(draft, accountId, input?.value ?? "", remember);
       if (input) input.value = signing.credentials().privateKey;
       setError("");
       setSaved(true);
@@ -62,7 +55,8 @@ export function SettingsControl({
         className="completion-settings-toggle"
         aria-haspopup="dialog"
         onClick={() => {
-          setDraft(store.current());
+          setDraft(completion.current());
+          setRemember(settings.rememberCredentials);
           const { accountId, privateKey } = signing.credentials();
           setAccountId(accountId);
           if (keyInput.current) keyInput.current.value = privateKey;
@@ -168,6 +162,18 @@ export function SettingsControl({
               />
             </div>
           </fieldset>
+          <label>
+            <input
+              type="checkbox"
+              checked={remember}
+              aria-describedby={`${title}-remember-help`}
+              onChange={(event) => {
+                setRemember(event.currentTarget.checked);
+                setSaved(false);
+              }}
+            />{" "}
+            Remember credentials on this browser
+          </label>
           {error && <p role="alert">{error}</p>}
           {saved && <output>Settings saved for new requests and swaps.</output>}
           <button type="button" onClick={saveSettings}>

@@ -3,16 +3,15 @@ import { createRoot } from "react-dom/client";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
 import { CouncilChat } from "./chat/council-chat";
 import { CouncilChatSession } from "./chat/council-chat-session";
-import { CompletionSettingsStore } from "./completion-settings/settings";
 import { mountDemo } from "./demo-session";
 import { BuildingViewport } from "./game/building/building-viewport";
 import { fittedFloorView } from "./game/building/floor-view";
 import { mountBuilding } from "./game/building/mount-building";
 import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
+import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
 import { createSwapSession } from "./swap/swap-session";
-import { SigningSession } from "./swap-settings/signing-session";
 import { PortfolioSession } from "./treasury/portfolio-session";
 import "./style.css";
 
@@ -29,21 +28,24 @@ function App() {
   const floorView = useRef(fittedFloorView);
   const showObstacles = useRef(false);
   const [feed] = useState(() => new SyntheticEventFeed());
-  const [completionSettings] = useState(() => new CompletionSettingsStore());
-  const [signing] = useState(() => new SigningSession());
+  const [settings] = useState(() => new AppSettings());
+  const { completion: completionSettings, signing } = settings;
   const [swap] = useState(() => createSwapSession({ signing }));
   const [treasury] = useState(() => new PortfolioSession());
   const [runDemo, setRunDemo] = useState<(() => boolean) | null>(null);
   const [chat, setChat] = useState<CouncilChatSession | null>(null);
 
   useEffect(() => {
-    const leavePage = () => swap.leavePage();
-    window.addEventListener("pagehide", leavePage);
-    return () => {
-      window.removeEventListener("pagehide", leavePage);
-      leavePage();
+    const restorePage = (event: PageTransitionEvent) => {
+      if (event.persisted) settings.restoreSigningKey();
     };
-  }, [swap]);
+    window.addEventListener("pagehide", swap.leavePage);
+    window.addEventListener("pageshow", restorePage);
+    return () => {
+      window.removeEventListener("pagehide", swap.leavePage);
+      window.removeEventListener("pageshow", restorePage);
+    };
+  }, [settings, swap]);
 
   useEffect(() => {
     let accountId: string | undefined;
@@ -119,7 +121,7 @@ function App() {
             />
           </Suspense>
         )}
-        <SettingsControl store={completionSettings} signing={signing} />
+        <SettingsControl settings={settings} />
       </div>
       <BuildingViewport host={host} view={floorView} />
       {chat && (

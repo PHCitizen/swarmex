@@ -1,5 +1,3 @@
-export const completionSettingsStorageKey = "swarmex.completion-settings.v1";
-
 export type CompletionSettings = Readonly<{
   baseUrl: string;
   model: string;
@@ -11,49 +9,6 @@ export const defaultCompletionSettings: CompletionSettings = {
   model: "",
   apiKey: "",
 };
-
-type SettingsStorage = Pick<Storage, "getItem" | "setItem">;
-
-function text(value: unknown, fallback: string): string {
-  return typeof value === "string" ? value : fallback;
-}
-
-export function loadCompletionSettings(
-  storage: SettingsStorage | undefined = globalThis.localStorage,
-): CompletionSettings {
-  if (!storage) return defaultCompletionSettings;
-
-  try {
-    const stored = JSON.parse(
-      storage.getItem(completionSettingsStorageKey) ?? "null",
-    ) as Record<string, unknown> | null;
-    if (!stored || typeof stored !== "object") return defaultCompletionSettings;
-
-    const baseUrl = text(stored.baseUrl, "");
-    return {
-      baseUrl: parseProviderUrl(baseUrl)?.href.replace(/\/+$/, "") ?? "",
-      model: text(stored.model, defaultCompletionSettings.model),
-      // The key is intentionally never loaded back from persistent storage.
-      apiKey: "",
-    };
-  } catch {
-    return defaultCompletionSettings;
-  }
-}
-
-export function saveCompletionSettings(
-  settings: CompletionSettings,
-  storage: SettingsStorage | undefined = globalThis.localStorage,
-): void {
-  if (!storage) return;
-  storage.setItem(
-    completionSettingsStorageKey,
-    JSON.stringify({
-      baseUrl: settings.baseUrl,
-      model: settings.model,
-    }),
-  );
-}
 
 function parseProviderUrl(input: string): URL | null {
   const value = input.trim();
@@ -95,12 +50,7 @@ export class CompletionSettingsStore {
   #settings: CompletionSettings;
   readonly #listeners = new Set<() => void>();
 
-  constructor(
-    initial: CompletionSettings = loadCompletionSettings(),
-    private readonly storage:
-      | SettingsStorage
-      | undefined = globalThis.localStorage,
-  ) {
+  constructor(initial: CompletionSettings = defaultCompletionSettings) {
     this.#settings = initial;
   }
 
@@ -109,12 +59,7 @@ export class CompletionSettingsStore {
   };
 
   update(settings: CompletionSettings): void {
-    const baseUrl = settings.baseUrl.trim()
-      ? completionProviderUrl(settings)
-      : "";
-    const next = { ...settings, baseUrl };
-    saveCompletionSettings(next, this.storage);
-    this.#settings = next;
+    this.#settings = settings;
     for (const listener of this.#listeners) listener();
   }
 
