@@ -19,6 +19,8 @@ import {
   worldSize,
 } from "./building";
 import { blockedFloorAreas } from "./building-navigation";
+import { drawFillerAreas, drawFillerRoads } from "./filler";
+import { defaultFillerSpecs, placeFillerAreas } from "./filler-layout";
 import { drawFloor, drawFloorApproach } from "./floor-art";
 import { type FloorView, fitFloor, floorPointAt } from "./floor-view";
 import { swapStationVisible } from "./world-layout";
@@ -269,9 +271,17 @@ export function mountBuilding(
         });
         resizeObserver.observe(parent);
         this.cameras.main.setOrigin(0, 0);
+        // 1. Draw primary ("needed") buildings, areas, and main roads first.
         extendApproach = drawFloorApproach(this);
         drawFloor(this);
         extendCityGround = drawCityGround(this);
+
+        // 2. Find open space after primary areas and add temporary filler.
+        const fillerLayout = placeFillerAreas(defaultFillerSpecs);
+        drawFillerAreas(this, fillerLayout.areas);
+
+        // 3. Draw connecting roads linking placed filler areas.
+        drawFillerRoads(this, fillerLayout.roads);
 
         graphics = this.add.graphics().setDepth(2);
         bubbles = game.characters.map(() =>
