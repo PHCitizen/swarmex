@@ -1,6 +1,10 @@
 import * as t from "@sinclair/typebox";
 
-const start = t.Object({ type: t.Literal("council:start") });
+const start = t.Object({
+  type: t.Literal("council:start"),
+  headlines: t.String({ minLength: 1 }),
+});
+const end = t.Object({ type: t.Literal("council:end") });
 
-export const eventValidation = t.Union([start]);
+export const eventValidation = t.Union([start, end]);
 export type Events = t.Static<typeof eventValidation>;

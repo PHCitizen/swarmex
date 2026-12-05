@@ -11,7 +11,13 @@ import { Game } from "../src/game/game";
 const [council, speak, move] = eventControls;
 
 test("debugger controls produce targeted events from valid inputs", () => {
-  expect(buildEvent(council, {})).toEqual({ type: "council:start" });
+  expect(buildEvent(council, {})).toBeNull();
+  expect(
+    buildEvent(council, { headlines: "ETF approved (CoinDesk): Flows rise." }),
+  ).toEqual({
+    type: "council:start",
+    headlines: "ETF approved (CoinDesk): Flows rise.",
+  });
   expect(buildEvent(speak, { agentId: "orin", text: "Ledger next." })).toEqual({
     type: "character:speak",
     agentId: "orin",
@@ -43,8 +49,13 @@ test("the log records delivered manual events and the council's follow-up moves"
   });
   const disconnect = new Game().connect(feed);
 
+  const councilCue = {
+    type: "council:start",
+    headlines: "ETF approved (CoinDesk): Flows rise.",
+  } as const;
+
   try {
-    expect(feed.dispatchEvent({ type: "council:start" })).toBe(false);
+    expect(feed.dispatchEvent(councilCue)).toBe(false);
     expect(log).toEqual([]);
 
     feed.start();
@@ -56,7 +67,7 @@ test("the log records delivered manual events and the council's follow-up moves"
       y: 110,
     } as const;
     feed.dispatchEvent(manual);
-    feed.dispatchEvent({ type: "council:start" });
+    feed.dispatchEvent(councilCue);
 
     expect(log.map(({ event }) => event)).toEqual([
       expect.objectContaining({
@@ -83,7 +94,7 @@ test("the log records delivered manual events and the council's follow-up moves"
         y: 79,
         sitOnArrival: true,
       }),
-      { type: "council:start" },
+      councilCue,
       manual,
     ]);
     expect(log.every(({ at }) => Number.isFinite(at.getTime()))).toBe(true);

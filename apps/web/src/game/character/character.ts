@@ -64,7 +64,17 @@ export class Character {
   }
 
   enqueue(action: CharacterQueuedAction): void {
+    const wasEmpty = this.#queue.length === 0;
     this.#queue.push(action);
+    if (
+      wasEmpty &&
+      action.type === "character:speak" &&
+      this.#state.speech === null
+    ) {
+      // Show speech immediately when already idle so synced events match the same frame.
+      this.#state = { ...this.#state, speech: action.text };
+      this.#speechRemainingMs = action.durationMs ?? speechDurationMs;
+    }
   }
 
   connect(
@@ -93,7 +103,7 @@ export class Character {
     const action = this.#queue[0];
     if (!action) return;
     if (action.type === "character:speak") {
-      this.#advanceSpeech(action.text, elapsedMs);
+      this.#advanceSpeech(action.text, action.durationMs, elapsedMs);
       return;
     }
     const move = action;
@@ -155,11 +165,15 @@ export class Character {
     }
   }
 
-  #advanceSpeech(text: string, elapsedMs: number): void {
+  #advanceSpeech(
+    text: string,
+    durationMs: number | undefined,
+    elapsedMs: number,
+  ): void {
     if (this.#state.speech === null) {
       // Start the display timer when the line first becomes visible.
       this.#state = { ...this.#state, speech: text };
-      this.#speechRemainingMs = speechDurationMs;
+      this.#speechRemainingMs = durationMs ?? speechDurationMs;
       return;
     }
     this.#speechRemainingMs -= elapsedMs;

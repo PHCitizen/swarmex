@@ -1,14 +1,14 @@
 import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
-import { mountDemo } from "../src/demo-session";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import type { Game } from "../src/game/game";
+import { mountGame } from "../src/game-session";
 
 function startSession() {
   const feed = new SyntheticEventFeed();
   let game!: Game;
   let sceneReady!: () => void;
-  const dispose = mountDemo(
+  const dispose = mountGame(
     feed,
     (mountedGame, ready) => {
       game = mountedGame;
@@ -16,7 +16,6 @@ function startSession() {
       return () => {};
     },
     () => {},
-    undefined,
     { isCompletionConfigured: () => true },
   );
   sceneReady();
@@ -186,7 +185,10 @@ test("council seating acknowledgments carry the dispatched move ID", () => {
   const results = watchMoveResults(feed);
 
   try {
-    feed.dispatchEvent({ type: "council:start" });
+    feed.dispatchEvent({
+      type: "council:start",
+      headlines: "Test headline (CoinDesk): Material liquidity impact.",
+    });
     const seating = moves.find((move) => move.agentId === "mira");
     if (!seating) throw new Error("Mira did not receive a seating move");
 

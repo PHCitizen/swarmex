@@ -1,6 +1,6 @@
 # Mira, the News Reader
 
-Status: the independent News Reader and her office are implemented; delivery, review, and Council briefing below describe the remaining design.
+Status: implemented (independent News Reader office, Mailbox batching and review, and Council briefing).
 
 Mira is an independent inhabitant, not part of the regular Character roster. Her behavior and state belong under `apps/web/src/game/character/news-reader/`. Her office replaces the upper-right construction room and contains a desk and a bed. See the [Game glossary](../../contexts/game/GLOSSARY.md).
 

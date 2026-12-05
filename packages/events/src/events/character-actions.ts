@@ -28,6 +28,7 @@ const speak = t.Object({
   type: t.Literal("character:speak"),
   agentId: t.String(),
   text: t.String(),
+  durationMs: t.Optional(t.Integer({ minimum: 1 })),
 });
 
 export const eventValidation = t.Union([

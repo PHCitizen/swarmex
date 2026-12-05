@@ -9,6 +9,7 @@ import { Mailbox, type MailboxItem } from "../../news/mailbox";
 import { Character, type CharacterQueuedAction } from "../character";
 import {
   buildNewsReviewMessages,
+  formatCouncilHeadlines,
   parseNewsReviewResponse,
 } from "./news-review";
 
@@ -25,19 +26,60 @@ type CharacterTask = {
 
 type PickupTask = {
   type: "pickup";
-  phase: "pending" | "collecting" | "cancelled" | "returning" | "reviewing";
+  phase:
+    | "pending"
+    | "collecting"
+    | "cancelled"
+    | "returning"
+    | "reviewing"
+    | "awaiting-council"
+    | "council";
   debounceRemainingMs: number;
   batch: readonly MailboxItem[];
+  headlines?: string;
   stopDelivery?: () => void;
 };
 
-type NewsReaderTask = CharacterTask | PickupTask;
+type CouncilTask = {
+  type: "council";
+  seatMove?: CharacterQueuedAction;
+  started: boolean;
+  ended: boolean;
+};
+
+type NewsReaderTask = CharacterTask | PickupTask | CouncilTask;
+
+type ActiveCouncil =
+  | {
+      kind: "pickup";
+      task: PickupTask;
+      headlines: string;
+      seatMoveRequested: boolean;
+      briefed: boolean;
+    }
+  | {
+      kind: "external";
+      task: CouncilTask;
+      headlines: string;
+      seatMoveRequested: boolean;
+      briefed: boolean;
+    };
 
 export type NewsReaderOptions = Readonly<{
   isCompletionConfigured: () => boolean;
   mailbox?: Mailbox;
   completion?: ChatCompletion;
 }>;
+
+function isSeatMove(
+  action: Extract<Events, { type: "character:move" }>,
+): boolean {
+  return (
+    action.sitOnArrival === true &&
+    action.x === councilChairs.Mira.x &&
+    action.y === councilChairs.Mira.y
+  );
+}
 
 export class NewsReader {
   readonly #character = new Character(
@@ -53,6 +95,7 @@ export class NewsReader {
   #configured: boolean;
   #events: Pick<AppEvent, "addEventListener" | "dispatchEvent"> | undefined;
   #generation = 0;
+  #activeCouncil: ActiveCouncil | undefined;
 
   constructor({
     isCompletionConfigured,
@@ -84,21 +127,82 @@ export class NewsReader {
     const generation = ++this.#generation;
     this.#events = events;
     const detachEmitter = this.#character.attachEmitter(events);
-    const enqueueCharacterAction = (
-      action: Extract<Events, { type: "character:move" | "character:speak" }>,
-    ) => {
-      if (action.agentId === newsReaderAgentId) {
-        this.#queue.push({ type: "character", action, started: false });
+
+    const stopMove = events.addEventListener("character:move", (action) => {
+      if (action.agentId !== newsReaderAgentId) return;
+      const council = this.#activeCouncil;
+      if (council && !council.seatMoveRequested && isSeatMove(action)) {
+        council.seatMoveRequested = true;
+        if (council.kind === "pickup") {
+          this.#character.enqueue(action);
+        } else {
+          council.task.seatMove = action;
+        }
+        return;
       }
-    };
-    const stopMove = events.addEventListener(
-      "character:move",
-      enqueueCharacterAction,
+      this.#queue.push({ type: "character", action, started: false });
+    });
+
+    const stopSpeak = events.addEventListener("character:speak", (action) => {
+      if (action.agentId !== newsReaderAgentId) return;
+      const council = this.#activeCouncil;
+      if (
+        council &&
+        !council.briefed &&
+        action.durationMs !== undefined &&
+        action.text === council.headlines
+      ) {
+        council.briefed = true;
+        this.#character.enqueue(action);
+        return;
+      }
+      this.#queue.push({ type: "character", action, started: false });
+    });
+
+    const stopCouncilStart = events.addEventListener(
+      "council:start",
+      ({ headlines }) => {
+        if (this.#activeCouncil) return;
+        const task: CouncilTask = {
+          type: "council",
+          started: false,
+          ended: false,
+        };
+        this.#activeCouncil = {
+          kind: "external",
+          task,
+          headlines,
+          seatMoveRequested: false,
+          briefed: false,
+        };
+        this.#queue.push(task);
+      },
     );
-    const stopSpeak = events.addEventListener(
-      "character:speak",
-      enqueueCharacterAction,
-    );
+
+    const stopCouncilEnd = events.addEventListener("council:end", () => {
+      const active = this.#activeCouncil;
+      this.#activeCouncil = undefined;
+      if (active?.kind === "pickup") {
+        if (active.briefed) {
+          this.#completePickup(active.task);
+        } else {
+          this.#failPickup(active.task);
+        }
+        return;
+      }
+      if (active?.kind === "external") {
+        active.task.ended = true;
+        const head = this.#queue[0];
+        if (
+          head?.type === "pickup" &&
+          head.phase === "awaiting-council" &&
+          head.headlines
+        ) {
+          this.#startPickupCouncil(head, head.headlines);
+        }
+      }
+    });
+
     const stopDelivered = events.addEventListener("news:delivered", () => {
       // Deliveries while unconfigured stay unread in the Mailbox until wake-up.
       // Deliveries during active collection reset the debounce via the temporary subscription.
@@ -106,16 +210,15 @@ export class NewsReader {
         this.#enqueuePickup();
       }
     });
+
     return () => {
       if (this.#generation === generation) this.#generation += 1;
-      for (const task of this.#queue) {
-        if (task.type === "pickup") {
-          task.stopDelivery?.();
-          task.stopDelivery = undefined;
-        }
-      }
+      this.#teardownTasks();
+      this.#activeCouncil = undefined;
       if (this.#events === events) this.#events = undefined;
       stopDelivered();
+      stopCouncilEnd();
+      stopCouncilStart();
       stopSpeak();
       stopMove();
       detachEmitter();
@@ -131,11 +234,13 @@ export class NewsReader {
 
     while (this.#queue.length > 0) {
       const task = this.#queue[0];
-      if (task.type === "character") {
-        this.#advanceCharacterTask(task, elapsedMs);
-        return;
-      }
-      if (this.#advancePickup(task, elapsedMs) === "break") return;
+      const done =
+        task.type === "character"
+          ? this.#advanceCharacterTask(task, elapsedMs)
+          : task.type === "council"
+            ? this.#advanceCouncilTask(task, elapsedMs)
+            : this.#advancePickup(task, elapsedMs);
+      if (!done) return;
     }
 
     if (!this.#configured && !this.#atBed && this.#character.idle) {
@@ -169,28 +274,48 @@ export class NewsReader {
     });
   }
 
-  #advanceCharacterTask(task: CharacterTask, elapsedMs: number): void {
+  #waitUntilCharacterIdle(elapsedMs: number): boolean {
+    if (this.#character.idle) return true;
+    this.#character.advance(elapsedMs);
+    return false;
+  }
+
+  #advanceCharacterTask(task: CharacterTask, elapsedMs: number): boolean {
     if (!task.started) {
-      if (!this.#character.idle) {
-        this.#character.advance(elapsedMs);
-        return;
-      }
+      if (!this.#waitUntilCharacterIdle(elapsedMs)) return false;
       task.started = true;
       this.#character.enqueue(task.action);
     }
     this.#character.advance(elapsedMs);
-    if (this.#character.idle) this.#queue.shift();
+    if (!this.#character.idle) return false;
+    this.#queue.shift();
+    return false;
   }
 
-  #advancePickup(task: PickupTask, elapsedMs: number): "continue" | "break" {
-    if (task.phase === "pending") {
-      if (!this.#character.idle) {
-        this.#character.advance(elapsedMs);
-        return "break";
+  #advanceCouncilTask(task: CouncilTask, elapsedMs: number): boolean {
+    if (!task.started) {
+      if (task.ended) {
+        this.#queue.shift();
+        return true;
       }
+      if (!this.#waitUntilCharacterIdle(elapsedMs)) return false;
+      task.started = true;
+      if (task.seatMove) this.#character.enqueue(task.seatMove);
+    }
+    this.#character.advance(elapsedMs);
+    if (task.ended && this.#character.idle) {
+      this.#queue.shift();
+      return true;
+    }
+    return false;
+  }
+
+  #advancePickup(task: PickupTask, elapsedMs: number): boolean {
+    if (task.phase === "pending") {
+      if (!this.#waitUntilCharacterIdle(elapsedMs)) return false;
       if (!this.#configured || !this.#mailbox.hasUnread()) {
         this.#completePickup(task);
-        return "continue";
+        return true;
       }
       task.phase = "collecting";
       task.debounceRemainingMs = debounceMs;
@@ -218,9 +343,9 @@ export class NewsReader {
         task.phase = "cancelled";
         if (this.#character.idle) {
           this.#completePickup(task);
-          return "continue";
+          return true;
         }
-        return "break";
+        return false;
       }
       if (this.#character.idle && task.debounceRemainingMs === 0) {
         task.stopDelivery?.();
@@ -228,21 +353,19 @@ export class NewsReader {
         task.batch = this.#mailbox.takeAll();
         if (task.batch.length === 0) {
           this.#completePickup(task);
-          return "continue";
+          return true;
         }
         task.phase = "returning";
         this.#character.enqueue({ type: "character:move", ...desk });
       }
-      return "break";
+      return false;
     }
 
     if (task.phase === "cancelled") {
       this.#character.advance(elapsedMs);
-      if (this.#character.idle) {
-        this.#completePickup(task);
-        return "continue";
-      }
-      return "break";
+      if (!this.#character.idle) return false;
+      this.#completePickup(task);
+      return true;
     }
 
     if (task.phase === "returning") {
@@ -250,15 +373,19 @@ export class NewsReader {
       if (this.#character.idle) {
         if (!this.#configured || !this.#completion) {
           this.#failPickup(task);
-          return "continue";
+          return true;
         }
         task.phase = "reviewing";
         this.#requestReview(task, this.#completion);
       }
-      return "break";
+      return false;
     }
 
-    return "break";
+    if (task.phase === "council") {
+      this.#character.advance(elapsedMs);
+    }
+
+    return false;
   }
 
   #requestReview(task: PickupTask, completion: ChatCompletion): void {
@@ -275,7 +402,22 @@ export class NewsReader {
             this.#failPickup(task);
             return;
           }
-          // Ticket 03 will start a Council briefing when result.status === "qualifying".
+          if (result.status === "qualifying") {
+            const headlines = formatCouncilHeadlines(
+              result.qualifyingHeadlines,
+            );
+            if (!this.#events) {
+              this.#failPickup(task);
+              return;
+            }
+            if (this.#activeCouncil) {
+              task.phase = "awaiting-council";
+              task.headlines = headlines;
+              return;
+            }
+            this.#startPickupCouncil(task, headlines);
+            return;
+          }
           this.#completePickup(task);
         },
         () => {
@@ -286,8 +428,50 @@ export class NewsReader {
       );
   }
 
+  #startPickupCouncil(task: PickupTask, headlines: string): void {
+    if (!this.#events) {
+      this.#failPickup(task);
+      return;
+    }
+    task.phase = "council";
+    task.headlines = undefined;
+    this.#activeCouncil = {
+      kind: "pickup",
+      task,
+      headlines,
+      seatMoveRequested: false,
+      briefed: false,
+    };
+    this.#events.dispatchEvent({ type: "council:start", headlines });
+  }
+
+  #teardownTasks(): void {
+    for (let i = this.#queue.length - 1; i >= 0; i--) {
+      const task = this.#queue[i];
+      if (task.type === "council") {
+        task.ended = true;
+        this.#queue.splice(i, 1);
+        continue;
+      }
+      if (task.type !== "pickup") continue;
+      task.stopDelivery?.();
+      task.stopDelivery = undefined;
+      if (task.phase === "pending") continue;
+      const alreadyBriefed =
+        this.#activeCouncil?.kind === "pickup" &&
+        this.#activeCouncil.task === task &&
+        this.#activeCouncil.briefed;
+      if (!alreadyBriefed && task.batch.length > 0) {
+        this.#mailbox.prepend(task.batch);
+        task.batch = [];
+      }
+      this.#queue.splice(i, 1);
+    }
+  }
+
   #failPickup(task: PickupTask): void {
     this.#mailbox.prepend(task.batch);
+    task.batch = [];
     this.#completePickup(task);
   }
 

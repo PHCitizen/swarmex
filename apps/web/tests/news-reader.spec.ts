@@ -80,12 +80,16 @@ function openGame(isCompletionConfigured: () => boolean) {
   const disconnect = game.connect(feed);
   const moves: Extract<Events, { type: "character:move" }>[] = [];
   const results: Events[] = [];
-  const councilStarts: Events[] = [];
+  const councilStarts: Extract<Events, { type: "council:start" }>[] = [];
+  const councilEnds: Extract<Events, { type: "council:end" }>[] = [];
+  const speeches: Extract<Events, { type: "character:speak" }>[] = [];
   let deliveredCount = 0;
   feed.addEventListener("character:move", (e) => moves.push(e));
   feed.addEventListener("character:move-succeeded", (e) => results.push(e));
   feed.addEventListener("character:move-failed", (e) => results.push(e));
   feed.addEventListener("council:start", (e) => councilStarts.push(e));
+  feed.addEventListener("council:end", (e) => councilEnds.push(e));
+  feed.addEventListener("character:speak", (e) => speeches.push(e));
   feed.addEventListener("news:delivered", () => {
     deliveredCount += 1;
   });
@@ -97,6 +101,8 @@ function openGame(isCompletionConfigured: () => boolean) {
     moves,
     results,
     councilStarts,
+    councilEnds,
+    speeches,
     deliveredCount: () => deliveredCount,
     completionCalls: () => completion.calls.length,
     disconnect: () => {
@@ -840,5 +846,592 @@ test("News Reader review validation distinguishes qualifying News Items from no-
     '{"summary":"Ok","qualifyingHeadlines":[{"source":"CoinDesk","headline":"","whyItMatters":"Reason"}]}',
   ]) {
     expect(parseNewsReviewResponse(bad).status).toBe("invalid");
+  }
+});
+
+test("qualifying review emits one council:start with headlines and seats Orin, Sable, and Mira without adding Mira to the regular roster", async () => {
+  const { feed, game, completion, councilStarts, deliveredCount, disconnect } =
+    openGame(() => true);
+
+  try {
+    expect(characterRoster.map(({ name }) => name)).toEqual(["Orin", "Sable"]);
+
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://coindesk/rss",
+      sourceDisplayName: "CoinDesk",
+      identity: "qualifying-1",
+      title: "Major exchange halts withdrawals",
+      cursor: 1,
+    });
+    advanceUntil(game, () => deliveredCount() === 1);
+    advanceUntil(game, () => completion.calls.length === 1);
+
+    completion.resolve(
+      JSON.stringify({
+        summary: "Exchange withdrawal halt.",
+        qualifyingHeadlines: [
+          {
+            source: "CoinDesk",
+            headline: "Major exchange halts withdrawals",
+            whyItMatters: "Freezes spot and derivatives liquidity.",
+          },
+        ],
+      }),
+    );
+    await settle();
+
+    expect(councilStarts).toHaveLength(1);
+    expect(councilStarts[0].headlines).toContain(
+      "Major exchange halts withdrawals",
+    );
+    expect(councilStarts[0].headlines).toContain(
+      "Freezes spot and derivatives liquidity.",
+    );
+
+    // While characters are still walking, no briefing speech is shown yet.
+    game.advance(100);
+    expect(game.newsReader.state.speech).toBeNull();
+    expect(game.inhabitants.map(({ state }) => state.activity)).toEqual([
+      "walking",
+      "walking",
+      "walking",
+    ]);
+
+    advanceUntil(game, () =>
+      game.inhabitants.every(({ state }) => state.activity === "seated"),
+    );
+    expect(game.inhabitants.map(({ state }) => state.position)).toEqual([
+      councilChairs.Mira,
+      councilChairs.Orin,
+      councilChairs.Sable,
+    ]);
+    expect(game.characters.map(({ state }) => state.name)).toEqual([
+      "Orin",
+      "Sable",
+    ]);
+  } finally {
+    disconnect();
+  }
+});
+
+test("Council briefing waits until all three are seated for this gathering, displays for five seconds, emits council:end, and releases Mira's queue", async () => {
+  const {
+    feed,
+    game,
+    completion,
+    results,
+    councilStarts,
+    councilEnds,
+    speeches,
+    deliveredCount,
+    disconnect,
+  } = openGame(() => true);
+
+  try {
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://coindesk/rss",
+      sourceDisplayName: "CoinDesk",
+      identity: "gate-1",
+      title: "Spot Bitcoin ETF approved",
+      cursor: 1,
+    });
+    advanceUntil(game, () => deliveredCount() === 1);
+    advanceUntil(game, () => completion.calls.length === 1);
+
+    // Send Orin to the east entrance right before Council starts so he arrives last.
+    feed.dispatchEvent({
+      type: "character:move",
+      moveId: "orin-away",
+      agentId: "orin",
+      ...mailboxPosition,
+    });
+    // Enqueue an unrelated move for Mira while review is pending; it must wait until council:end.
+    feed.dispatchEvent({
+      type: "character:move",
+      moveId: "after-council",
+      agentId: "mira",
+      ...newsReaderOffice.bedPosition,
+    });
+
+    completion.resolve(
+      JSON.stringify({
+        summary: "ETF approval.",
+        qualifyingHeadlines: [
+          {
+            source: "CoinDesk",
+            headline: "Spot Bitcoin ETF approved",
+            whyItMatters: "Opens regulated institutional inflows.",
+          },
+        ],
+      }),
+    );
+    await settle();
+
+    expect(councilStarts).toHaveLength(1);
+    const expectedHeadlines = councilStarts[0].headlines;
+
+    // Mira and Sable arrive first while Orin is still walking from the east entrance.
+    advanceUntil(
+      game,
+      () =>
+        game.newsReader.state.activity === "seated" &&
+        game.characters[1].state.activity === "seated",
+    );
+    expect(game.characters[0].state.activity).toBe("walking");
+
+    // A stale seating acknowledgment for Orin must not unlock the briefing.
+    feed.dispatchEvent({
+      type: "character:move-succeeded",
+      moveId: "stale-orin-seat",
+      agentId: "orin",
+      ...councilChairs.Orin,
+      sat: true,
+    });
+    expect(game.newsReader.state.speech).toBeNull();
+    expect(speeches).toEqual([]);
+    expect(councilEnds).toEqual([]);
+
+    // Advance until Orin seats and the briefing becomes visible.
+    advanceUntil(game, () => game.newsReader.state.speech !== null, 50);
+    expect(game.characters[0].state).toMatchObject({
+      position: councilChairs.Orin,
+      activity: "seated",
+    });
+    expect(game.newsReader.state.speech).toBe(expectedHeadlines);
+    expect(councilEnds).toEqual([]);
+
+    // Held for 4,999 ms from visibility; Mira's queued move has not started yet.
+    game.advance(4_999);
+    expect(game.newsReader.state.speech).toBe(expectedHeadlines);
+    expect(councilEnds).toEqual([]);
+    expect(game.newsReader.state).toMatchObject({
+      position: councilChairs.Mira,
+      activity: "seated",
+    });
+    expect(
+      results.some((e) => "moveId" in e && e.moveId === "after-council"),
+    ).toBe(false);
+
+    // At 5,000 ms, briefing clears, council:end emits, and Mira resumes her queue.
+    game.advance(1);
+    expect(game.newsReader.state.speech).toBeNull();
+    expect(councilEnds).toEqual([{ type: "council:end" }]);
+    expect(speeches.filter((s) => s.agentId !== "mira")).toEqual([]);
+
+    advanceUntil(game, () =>
+      results.some((e) => "moveId" in e && e.moveId === "after-council"),
+    );
+    expect(game.newsReader.state).toMatchObject({
+      position: newsReaderOffice.bedPosition,
+      activity: "idle",
+    });
+  } finally {
+    disconnect();
+  }
+});
+
+test("Council stays seated with no automatic return trip and handles a second qualifying batch", async () => {
+  const {
+    feed,
+    game,
+    completion,
+    councilStarts,
+    councilEnds,
+    deliveredCount,
+    disconnect,
+  } = openGame(() => true);
+
+  try {
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://coindesk/rss",
+      sourceDisplayName: "CoinDesk",
+      identity: "second-1",
+      title: "Stablecoin depegs sharply",
+      cursor: 1,
+    });
+    advanceUntil(game, () => deliveredCount() === 1);
+    advanceUntil(game, () => completion.calls.length === 1);
+
+    completion.resolve(
+      JSON.stringify({
+        summary: "Stablecoin stress.",
+        qualifyingHeadlines: [
+          {
+            source: "CoinDesk",
+            headline: "Stablecoin depegs sharply",
+            whyItMatters: "Disrupts collateral across trading venues.",
+          },
+        ],
+      }),
+    );
+    await settle();
+
+    advanceUntil(game, () => game.newsReader.state.speech !== null);
+    game.advance(5_000);
+    expect(councilEnds).toHaveLength(1);
+
+    // No generated discussion and no automatic return-to-desk trip after council:end.
+    game.advance(6_000);
+    expect(game.inhabitants.map(({ state }) => state)).toEqual([
+      {
+        name: "Mira",
+        position: councilChairs.Mira,
+        activity: "seated",
+        speech: null,
+      },
+      {
+        name: "Orin",
+        position: councilChairs.Orin,
+        activity: "seated",
+        speech: null,
+      },
+      {
+        name: "Sable",
+        position: councilChairs.Sable,
+        activity: "seated",
+        speech: null,
+      },
+    ]);
+
+    // A second qualifying batch gathers everyone again even though Orin and Sable are already seated.
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://lantern/rss",
+      sourceDisplayName: "Lantern Wire",
+      identity: "second-2",
+      title: "Protocol bridge exploited",
+      cursor: 2,
+    });
+    advanceUntil(game, () => deliveredCount() === 2);
+    advanceUntil(game, () => completion.calls.length === 2);
+
+    completion.resolve(
+      JSON.stringify({
+        summary: "Bridge exploit.",
+        qualifyingHeadlines: [
+          {
+            source: "Lantern Wire",
+            headline: "Protocol bridge exploited",
+            whyItMatters: "Threatens wrapped asset liquidity.",
+          },
+        ],
+      }),
+    );
+    await settle();
+
+    expect(councilStarts).toHaveLength(2);
+    advanceUntil(game, () => game.newsReader.state.speech !== null);
+    expect(game.newsReader.state.speech).toContain("Protocol bridge exploited");
+    game.advance(5_000);
+    expect(councilEnds).toHaveLength(2);
+  } finally {
+    disconnect();
+  }
+});
+
+test("failed Council seating ends without a briefing, restores the batch ahead of newer items, releases Mira's queue, and waits for a later delivery", async () => {
+  const {
+    feed,
+    game,
+    completion,
+    moves,
+    results,
+    councilStarts,
+    councilEnds,
+    speeches,
+    deliveredCount,
+    disconnect,
+  } = openGame(() => true);
+
+  try {
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://coindesk/rss",
+      sourceDisplayName: "CoinDesk",
+      identity: "seat-fail-orig",
+      title: "Original qualifying story",
+      cursor: 1,
+    });
+    advanceUntil(game, () => deliveredCount() === 1);
+    advanceUntil(game, () => completion.calls.length === 1);
+
+    feed.dispatchEvent({
+      type: "character:move",
+      moveId: "after-failed-seating",
+      agentId: "mira",
+      ...newsReaderOffice.deskPosition,
+    });
+
+    completion.resolve(
+      JSON.stringify({
+        summary: "Qualifying story.",
+        qualifyingHeadlines: [
+          {
+            source: "CoinDesk",
+            headline: "Original qualifying story",
+            whyItMatters: "Direct liquidity impact.",
+          },
+        ],
+      }),
+    );
+    await settle();
+
+    expect(councilStarts).toHaveLength(1);
+    const sableSeatMove = moves
+      .filter((move) => move.agentId === "sable")
+      .at(-1);
+    if (!sableSeatMove) throw new Error("Expected Sable seating move");
+
+    // Stale move-failed for another moveId must not end the gathering.
+    feed.dispatchEvent({
+      type: "character:move-failed",
+      moveId: "stale-fail",
+      agentId: "sable",
+    });
+    expect(councilEnds).toEqual([]);
+
+    // Matching seating failure ends the Council without a briefing.
+    feed.dispatchEvent({
+      type: "character:move-failed",
+      moveId: sableSeatMove.moveId,
+      agentId: "sable",
+    });
+    expect(councilEnds).toEqual([{ type: "council:end" }]);
+    expect(game.newsReader.state.speech).toBeNull();
+    expect(speeches).toEqual([]);
+    expect(game.news.mailbox.count).toBe(1);
+
+    // Mira's queued move runs and no immediate retry occurs.
+    advanceUntil(game, () =>
+      results.some((e) => "moveId" in e && e.moveId === "after-failed-seating"),
+    );
+    game.advance(10_000);
+    expect(completion.calls).toHaveLength(1);
+    expect(councilStarts).toHaveLength(1);
+    expect(game.news.mailbox.count).toBe(1);
+
+    // A later delivery puts the original batch ahead of the newer item.
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://lantern/rss",
+      sourceDisplayName: "Lantern Wire",
+      identity: "seat-fail-newer",
+      title: "Newer story after seating failure",
+      cursor: 2,
+    });
+    advanceUntil(game, () => deliveredCount() === 2);
+    advanceUntil(game, () => completion.calls.length === 2);
+
+    const retryPrompt = completion.calls[1].messages
+      .map((m) => m.content)
+      .join("\n");
+    const origPos = retryPrompt.indexOf("Original qualifying story");
+    const newerPos = retryPrompt.indexOf("Newer story after seating failure");
+    expect(origPos).toBeGreaterThan(-1);
+    expect(newerPos).toBeGreaterThan(origPos);
+
+    completion.resolve(
+      JSON.stringify({ summary: "Reviewed.", qualifyingHeadlines: [] }),
+    );
+    await settle();
+  } finally {
+    disconnect();
+  }
+});
+
+test("Council seating timeout at 30 seconds ends without a briefing, restores the batch ahead of newer items, and recovers on wake-up", async () => {
+  let configured = true;
+  const {
+    feed,
+    game,
+    completion,
+    results,
+    councilStarts,
+    councilEnds,
+    speeches,
+    deliveredCount,
+    disconnect,
+  } = openGame(() => configured);
+
+  try {
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://coindesk/rss",
+      sourceDisplayName: "CoinDesk",
+      identity: "timeout-orig",
+      title: "Original timed-out story",
+      cursor: 1,
+    });
+    advanceUntil(game, () => deliveredCount() === 1);
+    advanceUntil(game, () => completion.calls.length === 1);
+
+    // Keep Orin speaking for >30s so his Council seating move cannot finish within the 30s deadline.
+    for (let i = 0; i < 13; i++) {
+      feed.dispatchEvent({
+        type: "character:speak",
+        agentId: "orin",
+        text: `Busy ${i}`,
+      });
+    }
+    feed.dispatchEvent({
+      type: "character:move",
+      moveId: "after-timeout",
+      agentId: "mira",
+      ...newsReaderOffice.deskPosition,
+    });
+
+    completion.resolve(
+      JSON.stringify({
+        summary: "Urgent news.",
+        qualifyingHeadlines: [
+          {
+            source: "CoinDesk",
+            headline: "Original timed-out story",
+            whyItMatters: "Major shock.",
+          },
+        ],
+      }),
+    );
+    await settle();
+    expect(councilStarts).toHaveLength(1);
+
+    // Just before 30 seconds, the Council is still waiting and Mira's queued move has not executed.
+    game.advance(29_999);
+    expect(councilEnds).toEqual([]);
+    expect(game.newsReader.state.speech).toBeNull();
+    expect(
+      results.some((e) => "moveId" in e && e.moveId === "after-timeout"),
+    ).toBe(false);
+
+    // At 30 seconds, seating times out with no briefing and restores the original batch.
+    game.advance(1);
+    expect(councilEnds).toEqual([{ type: "council:end" }]);
+    expect(game.newsReader.state.speech).toBeNull();
+    expect(speeches.filter((s) => s.agentId === "mira")).toEqual([]);
+    expect(game.news.mailbox.count).toBe(1);
+
+    // Mira's queued move completes and no immediate retry occurs.
+    advanceUntil(game, () =>
+      results.some((e) => "moveId" in e && e.moveId === "after-timeout"),
+    );
+    game.advance(10_000);
+    expect(completion.calls).toHaveLength(1);
+
+    // If a newer item is already in the Mailbox while sleeping, wake-up reviews original ahead of newer.
+    configured = false;
+    advanceUntil(game, () => game.newsReader.state.activity === "sleeping");
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://lantern/rss",
+      sourceDisplayName: "Lantern Wire",
+      identity: "timeout-newer",
+      title: "Newer story while asleep",
+      cursor: 2,
+    });
+    advanceUntil(game, () => deliveredCount() === 2);
+    expect(game.news.mailbox.count).toBe(2);
+
+    configured = true;
+    advanceUntil(game, () => completion.calls.length === 2);
+    const wakeupPrompt = completion.calls[1].messages
+      .map((m) => m.content)
+      .join("\n");
+    const origPos = wakeupPrompt.indexOf("Original timed-out story");
+    const newerPos = wakeupPrompt.indexOf("Newer story while asleep");
+    expect(origPos).toBeGreaterThan(-1);
+    expect(newerPos).toBeGreaterThan(origPos);
+
+    completion.resolve(
+      JSON.stringify({ summary: "Reviewed.", qualifyingHeadlines: [] }),
+    );
+    await settle();
+  } finally {
+    disconnect();
+  }
+});
+
+test("an external council:start during a Mailbox review does not wedge Mira's qualifying Council or queue", async () => {
+  const {
+    feed,
+    game,
+    completion,
+    results,
+    councilStarts,
+    councilEnds,
+    deliveredCount,
+    disconnect,
+  } = openGame(() => true);
+
+  try {
+    feed.dispatchEvent({
+      type: "news:item",
+      sourceUrl: "https://coindesk/rss",
+      sourceDisplayName: "CoinDesk",
+      identity: "overlap-1",
+      title: "Major protocol exploit confirmed",
+      cursor: 1,
+    });
+    advanceUntil(game, () => deliveredCount() === 1);
+    advanceUntil(game, () => completion.calls.length === 1);
+
+    // An external council:start arrives while Mira is waiting on review at her desk.
+    feed.dispatchEvent({
+      type: "council:start",
+      headlines: "External debug notice",
+    });
+    expect(councilStarts).toHaveLength(1);
+
+    // While the external Council is still seating, Mira's review finishes with qualifying news.
+    completion.resolve(
+      JSON.stringify({
+        summary: "Exploit confirmed.",
+        qualifyingHeadlines: [
+          {
+            source: "CoinDesk",
+            headline: "Major protocol exploit confirmed",
+            whyItMatters: "Drains primary pool liquidity.",
+          },
+        ],
+      }),
+    );
+    await settle();
+
+    // Queue an unrelated move behind everything.
+    feed.dispatchEvent({
+      type: "character:move",
+      moveId: "after-both-councils",
+      agentId: "mira",
+      ...newsReaderOffice.bedPosition,
+    });
+
+    // External Council cannot seat Mira while her PickupTask owns the front of her queue,
+    // so it times out at 30s and then Mira's qualifying Council starts and completes cleanly.
+    game.advance(30_000);
+    expect(councilEnds).toHaveLength(1);
+    expect(councilStarts).toHaveLength(2);
+    expect(councilStarts[1].headlines).toContain(
+      "Major protocol exploit confirmed",
+    );
+
+    advanceUntil(game, () => game.newsReader.state.speech !== null);
+    expect(game.newsReader.state.speech).toContain(
+      "Major protocol exploit confirmed",
+    );
+    game.advance(5_000);
+    expect(councilEnds).toHaveLength(2);
+    expect(game.newsReader.state.speech).toBeNull();
+
+    advanceUntil(game, () =>
+      results.some((e) => "moveId" in e && e.moveId === "after-both-councils"),
+    );
+    expect(game.newsReader.state).toMatchObject({
+      position: newsReaderOffice.bedPosition,
+      activity: "idle",
+    });
+  } finally {
+    disconnect();
   }
 });

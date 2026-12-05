@@ -1,22 +1,23 @@
 import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
-import type { Schedule } from "../src/demo-runner";
-import { mountDemo } from "../src/demo-session";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import type { Game } from "../src/game/game";
-import { createScenarioClock } from "./scenario-clock";
+import { mountGame } from "../src/game-session";
 
-const cue = { type: "council:start" } as const;
+const cue = {
+  type: "council:start",
+  headlines:
+    "Exchange halts withdrawals (CoinDesk): Freezes trading liquidity.",
+} as const;
 
 function mountSession(
   feed: SyntheticEventFeed,
-  onReady: (runDemo: () => boolean) => void = () => {},
-  schedule?: Schedule,
+  onReady: () => void = () => {},
 ) {
   let sceneReady!: () => void;
   let game!: Game;
   let destroyed = false;
-  const dispose = mountDemo(
+  const dispose = mountGame(
     feed,
     (mountedGame, ready) => {
       game = mountedGame;
@@ -26,7 +27,6 @@ function mountSession(
       };
     },
     onReady,
-    schedule,
     { isCompletionConfigured: () => true },
   );
   return { game, sceneReady, dispose, isDestroyed: () => destroyed };
@@ -52,7 +52,7 @@ test("all three inhabitants receive the first council cue sent when the scene be
       name: "Mira",
       position: { x: 49, y: 79 },
       activity: "seated",
-      speech: null,
+      speech: cue.headlines,
     },
     {
       name: "Orin",
@@ -67,6 +67,8 @@ test("all three inhabitants receive the first council cue sent when the scene be
       speech: null,
     },
   ]);
+  session.game.advance(5_000);
+  expect(session.game.newsReader.state.speech).toBeNull();
   session.dispose();
 });
 
@@ -135,6 +137,12 @@ test("a second move waits for that Character to arrive at council", () => {
     position: { x: 49, y: 79 },
     activity: "seated",
   });
+  session.game.advance(5_000);
+  expect(mira.state).toMatchObject({
+    position: { x: 49, y: 79 },
+    activity: "seated",
+    speech: null,
+  });
   session.game.advance(6_000);
   expect(mira.state).toMatchObject({
     position: { x: 119, y: 196 },
@@ -145,88 +153,19 @@ test("a second move waits for that Character to arrive at council", () => {
   session.dispose();
 });
 
-test("Run Demo sends one conversation and leaves the Characters seated with no bubbles", () => {
-  const clock = createScenarioClock();
-  const feed = new SyntheticEventFeed();
-  let runDemo!: () => boolean;
-  const session = mountSession(
-    feed,
-    (run) => {
-      runDemo = run;
-    },
-    clock.schedule,
-  );
-  const received: Events[] = [];
-  feed.addEventListener("council:start", (event) => received.push(event));
-  feed.addEventListener("character:speak", (event) => received.push(event));
-  const speech = () =>
-    session.game.inhabitants.map(({ state }) => state.speech);
-
-  try {
-    session.sceneReady();
-    expect(runDemo()).toBe(true);
-    expect(runDemo()).toBe(false);
-    expect(received).toEqual([cue]);
-
-    session.game.advance(6_000);
-    clock.advance(5_999);
-    expect(received).toEqual([cue]);
-    clock.advance(1);
-    session.game.advance(16);
-    expect(speech()).toEqual(["Welcome.", null, "The gold is secure."]);
-
-    session.game.advance(2_600);
-    expect(speech()).toEqual([null, null, null]);
-    clock.advance(2_600);
-    session.game.advance(16);
-    expect(speech()).toEqual([null, "Ledger next.", null]);
-    expect(received).toEqual([
-      cue,
-      { type: "character:speak", agentId: "mira", text: "Welcome." },
-      {
-        type: "character:speak",
-        agentId: "sable",
-        text: "The gold is secure.",
-      },
-      { type: "character:speak", agentId: "orin", text: "Ledger next." },
-    ]);
-
-    session.game.advance(3_000);
-    const finishedTranscript = [...received];
-    expect(runDemo()).toBe(false);
-    clock.advance(12_000);
-    session.game.advance(6_000);
-    expect(received).toEqual(finishedTranscript);
-    expect(speech()).toEqual([null, null, null]);
-    expect(session.game.inhabitants.map(({ state }) => state.activity)).toEqual(
-      ["seated", "seated", "seated"],
-    );
-  } finally {
-    session.dispose();
-  }
-});
-
-test("teardown during the council delay cancels the remaining script", () => {
-  const clock = createScenarioClock();
-  const feed = new SyntheticEventFeed();
-  const spoken: Events[] = [];
-  const session = mountSession(feed, (run) => run(), clock.schedule);
-  feed.addEventListener("character:speak", (event) => spoken.push(event));
-
-  session.sceneReady();
-  session.dispose();
-  // A new consumer on that feed must not receive the disposed session's lines.
-  feed.start();
-  clock.advance(12_000);
-  expect(spoken).toEqual([]);
-});
-
-test("the shared feed rejects malformed moves before delivery", () => {
+test("the shared feed rejects malformed moves and council starts before delivery", () => {
   const feed = new SyntheticEventFeed();
   const received: Events[] = [];
   feed.addEventListener("character:move", (event) => received.push(event));
+  feed.addEventListener("council:start", (event) => received.push(event));
   feed.start();
   const incomplete = { type: "character:move", agentId: "mira", x: 49 };
   expect(feed.dispatchEvent(incomplete as Events)).toBe(false);
+  expect(
+    feed.dispatchEvent({ type: "council:start" } as unknown as Events),
+  ).toBe(false);
+  expect(feed.dispatchEvent({ type: "council:start", headlines: "" })).toBe(
+    false,
+  );
   expect(received).toEqual([]);
 });

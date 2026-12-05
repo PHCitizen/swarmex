@@ -110,3 +110,15 @@ export function parseNewsReviewResponse(raw: string): NewsReviewResult {
     qualifyingHeadlines: items,
   };
 }
+
+/** Formats qualifying headlines and their market relevance for a Council briefing. */
+export function formatCouncilHeadlines(
+  headlines: readonly QualifyingHeadline[],
+): string {
+  return headlines
+    .map(
+      ({ source, headline, whyItMatters }) =>
+        `${headline} (${source}): ${whyItMatters}`,
+    )
+    .join("\n");
+}

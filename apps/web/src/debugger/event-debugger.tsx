@@ -13,7 +13,7 @@ import { SwapQuotePanel } from "./swap-quote-panel";
 type DebuggerProps = Readonly<{
   signing: SigningSession;
   feed: AppEvent;
-  runDemo: (() => boolean) | null;
+  ready: boolean;
   onShowObstacles: (show: boolean) => void;
 }>;
 
@@ -71,14 +71,13 @@ function EventField({
 export function EventDebugger({
   signing,
   feed,
-  runDemo,
+  ready,
   onShowObstacles,
 }: DebuggerProps) {
   const panel = useId();
   const eventType = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
-  const [demoRan, setDemoRan] = useState(false);
   const [control, setControl] = useState(eventControls[0]);
   const [drafts, setDrafts] = useState<Readonly<Record<string, EventDraft>>>(
     {},
@@ -128,15 +127,6 @@ export function EventDebugger({
         <section aria-label="Controls">
           <h3>Controls</h3>
           <div className="debugger-controls">
-            <button
-              type="button"
-              disabled={!runDemo || demoRan}
-              onClick={() => {
-                if (runDemo?.()) setDemoRan(true);
-              }}
-            >
-              Run Demo
-            </button>
             <label>
               <input
                 type="checkbox"
@@ -171,7 +161,7 @@ export function EventDebugger({
           <form
             onSubmit={(submit) => {
               submit.preventDefault();
-              if (runDemo && event) feed.dispatchEvent(event);
+              if (ready && event) feed.dispatchEvent(event);
             }}
           >
             {control.fields.map((field) => (
@@ -182,7 +172,7 @@ export function EventDebugger({
                 onChange={(value) => updateField(field.name, value)}
               />
             ))}
-            <button type="submit" disabled={!runDemo || !event}>
+            <button type="submit" disabled={!ready || !event}>
               Trigger {control.label}
             </button>
           </form>

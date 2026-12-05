@@ -22,7 +22,14 @@ test("only the Character backed by the addressed Agent shows the line", () => {
 
 test("queued speech waits for the walk and the previous bubble to clear", () => {
   const { feed, game, speak, speech } = startGame();
-  feed.dispatchEvent({ type: "council:start" });
+  feed.dispatchEvent({
+    type: "character:move",
+    moveId: "walk-to-chair",
+    agentId: "mira",
+    x: 49,
+    y: 79,
+    sitOnArrival: true,
+  });
   speak("mira", "First.");
   speak("mira", "Second.");
 
