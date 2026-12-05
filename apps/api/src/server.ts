@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { startApiHost } from "./api-host";
 
 const configSource =
@@ -31,7 +31,12 @@ try {
     config,
     port,
     hostname: host,
-    coingecko: { apiKey: process.env.COINGECKO_API_KEY },
+    coingecko: {
+      apiKey: process.env.COINGECKO_API_KEY,
+      cachePath:
+        process.env.COINGECKO_CACHE_PATH ||
+        fileURLToPath(new URL("../coingecko-cache.json", import.meta.url)),
+    },
   });
   console.log(`Swarmex API listening on ${api.url}`);
   const shutdown = () => {

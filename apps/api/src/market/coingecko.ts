@@ -9,6 +9,7 @@ import {
 } from "@swarmex/market-data";
 import { Elysia } from "elysia";
 import { failure, securityHeaders } from "../http-response";
+import { readSnapshotFile, writeSnapshotFile } from "./snapshot-file";
 
 const coinIds = [benchmarkMarketId, ...walletMarketIds];
 const freshForMs = 15 * 60_000;
@@ -16,6 +17,7 @@ const unavailable = "CoinGecko market data is unavailable.";
 
 export type CoinGeckoOptions = Readonly<{
   apiKey?: string;
+  cachePath?: string;
   now?: () => number;
   fetch?: typeof fetch;
   logger?: Pick<Console, "log" | "warn">;
@@ -67,6 +69,7 @@ function dailyCloses(chart: unknown, observedAt: number): DailyClose[] {
 
 export function createCoinGeckoMarket({
   apiKey,
+  cachePath,
   now = Date.now,
   fetch: request = fetch,
   logger = console,
@@ -83,6 +86,7 @@ export function createCoinGeckoMarket({
   }
   let cached: { at: number; snapshot: MarketSnapshot } | undefined;
   let refreshing: Promise<MarketSnapshot> | undefined;
+  let shouldLoadCache = Boolean(cachePath);
 
   async function fetchCoinGeckoJson(
     path: string,
@@ -151,6 +155,15 @@ export function createCoinGeckoMarket({
       observedAt: new Date(at).toISOString(),
       assets: Object.fromEntries(observations),
     };
+    if (cachePath) {
+      try {
+        await writeSnapshotFile(cachePath, snapshot);
+      } catch {
+        logger.warn(
+          "[CoinGecko] Could not save snapshot cache; using memory only.",
+        );
+      }
+    }
     cached = { at, snapshot };
     logger.log(
       `[CoinGecko] Snapshot refreshed (${observations.length} assets).`,
@@ -158,9 +171,25 @@ export function createCoinGeckoMarket({
     return snapshot;
   }
 
+  async function loadOrRefresh() {
+    if (shouldLoadCache && cachePath) {
+      shouldLoadCache = false;
+      try {
+        const saved = await readSnapshotFile(cachePath, coinIds);
+        if (saved && saved.at <= now()) cached = saved;
+      } catch {
+        logger.warn(
+          "[CoinGecko] Could not load snapshot cache; fetching fresh data.",
+        );
+      }
+    }
+    if (cached && now() - cached.at < freshForMs) return cached.snapshot;
+    return refresh();
+  }
+
   async function snapshot() {
     if (cached && now() - cached.at < freshForMs) return cached.snapshot;
-    refreshing ??= refresh()
+    refreshing ??= loadOrRefresh()
       .catch((error) => {
         const reason =
           error instanceof CoinGeckoRefreshError

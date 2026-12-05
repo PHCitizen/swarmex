@@ -18,7 +18,7 @@ pnpm dev
 
 Use your deployment's server secret mechanism in production. Do not put this key in `VITE_*`, browser settings, or source control. Without the key the market snapshot endpoint is unavailable; Council chat, swaps, and other API features do not require it.
 
-Look for `[CoinGecko]` in the API terminal. Startup reports whether a key was loaded; the first snapshot request triggers a refresh. The logs show refresh results, upstream HTTP errors, and whether cached data was served after a failure. They never print the key.
+Look for `[CoinGecko]` in the API terminal. Startup reports whether a key was loaded; the first snapshot request uses the saved snapshot if fresh, otherwise it triggers a refresh. The logs show refresh results, upstream HTTP errors, and whether cached data was served after a failure. They never print the key.
 
 ## Review your testnet wallet
 
@@ -26,7 +26,9 @@ Configure a completion provider and select a Hedera testnet account in Settings.
 
 The browser reads balances from the public Hedera testnet lookup and matches supported token IDs, not symbols. HBAR and WHBAR are separate balances that share HBAR signals. SAUCE is reviewed separately, BTC is only the benchmark, and testnet USDC is shown as a token, not fiat buying power. Unsupported holdings and missing market coverage are shown as exclusions or unavailable evidence.
 
-The server shares a wallet-independent CoinGecko snapshot at `/api/coingecko/snapshot`, reusing it for 15 minutes. If refresh fails, it serves the last successful observation with a stale notice through one hour from its original timestamp. Without usable data, or if the observation expires before the review finishes, chat reports market data unavailable. A review is also discarded if the selected account changes, including switching away and back.
+The server shares a wallet-independent CoinGecko snapshot at `/api/coingecko/snapshot`, reusing it for 15 minutes from its original observation time, even across API restarts. If refresh fails, it serves the last successful observation with a stale notice through one hour from its original timestamp. Without usable data, or if the observation expires before the review finishes, chat reports market data unavailable. A review is also discarded if the selected account changes, including switching away and back.
+
+The API saves the last successful snapshot to `apps/api/coingecko-cache.json` (ignored by Git). Set `COINGECKO_CACHE_PATH` to use a different file, for example on a persistent volume in production. The file contains only public market observations, not wallet data or the API key. If the file is missing or unreadable, the API fetches a fresh snapshot.
 
 The report shows completed-day evidence (SMA50/SMA200, Wilder RSI, 30-day return relative to BTC, and mean absolute daily move) where available. Prices are public-market references, not testnet quotes. BUY requires a qualifying rule-based candidate and an explicit, valid approval from the separate reviewer. A held asset can get a deterministic SELL only below SMA200 and with negative relative return. All other cases show `NO_SIGNAL` with a reason. The review omits entry-price and open-order checks and supplies no trade sizes or stops. Any swap requires a new explicit request and the existing manual quote confirmation.
 
