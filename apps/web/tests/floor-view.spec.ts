@@ -40,7 +40,7 @@ test("panning reaches overflow news plots but cannot move the center outside the
     panFloor(zoomFloor(fittedFloorView, 2), { x: 10, y: -10 }),
     { x: 0.5, y: 0.5 },
   );
-  expect(bottomLeft.x).toBeCloseTo(0);
+  expect(bottomLeft.x).toBeCloseTo(-190);
   expect(bottomLeft.y).toBeCloseTo(460);
   const topRight = floorPointAt(
     panFloor(zoomFloor(fittedFloorView, 2), { x: -10, y: 10 }),

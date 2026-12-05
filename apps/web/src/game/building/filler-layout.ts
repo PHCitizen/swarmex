@@ -2,8 +2,9 @@ import { avenue, outletSlots } from "../news/city-layout";
 import { outletArea } from "../news/news-city";
 import { outletAppearance } from "../news/outlet-appearance";
 import { type Area, buildingBounds, swapStation, worldSize } from "./building";
+import { gpuFarmBounds, solarFarmBounds } from "./gpu-farm";
 
-export type FillerKind = "utility-yard" | "civic-plaza";
+export type FillerKind = "civic-plaza";
 
 export type FillerSpec = Readonly<{
   id: string;
@@ -41,13 +42,6 @@ export const drivewayRoad = {
 } as const;
 
 export const defaultFillerSpecs: readonly FillerSpec[] = [
-  {
-    id: "utility-yard",
-    kind: "utility-yard",
-    label: "SOLAR YARD",
-    width: 144,
-    height: 112,
-  },
   {
     id: "civic-plaza",
     kind: "civic-plaza",
@@ -103,6 +97,8 @@ export function reservedCityAreas(): readonly Area[] {
   };
 
   return [
+    padArea(gpuFarmBounds, 6),
+    padArea(solarFarmBounds, 6),
     padArea(buildingBounds, 6),
     drivewayRoad,
     {

@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import type { CompletionSettings } from "../../completion-settings/settings";
 import type { SwapSession } from "../../swap/swap-session";
 import type { PortfolioView } from "../../treasury/portfolio-session";
 import { vaultTooltip } from "../../treasury/vault-tooltip";
@@ -23,6 +24,11 @@ import { drawFillerAreas, drawFillerRoads } from "./filler";
 import { defaultFillerSpecs, placeFillerAreas } from "./filler-layout";
 import { drawFloor, drawFloorApproach } from "./floor-art";
 import { type FloorView, fitFloor, floorPointAt } from "./floor-view";
+import {
+  drawGpuFarmDynamic,
+  drawGpuFarmStatic,
+  drawSolarFarmStatic,
+} from "./gpu-farm-art";
 import { swapStationVisible } from "./world-layout";
 
 const textResolution = 3;
@@ -43,6 +49,7 @@ export function mountBuilding(
   showObstacles?: () => boolean,
   treasury?: () => PortfolioView,
   swap?: Pick<SwapSession, "current" | "subscribe">,
+  completionSettings?: () => CompletionSettings,
 ): () => void {
   const delivery =
     swapStationVisible && swap ? new SwapDelivery(swap) : undefined;
@@ -120,6 +127,11 @@ export function mountBuilding(
     };
     const stride = Math.floor(elapsedMs / 110) % 2 === 0 ? 1 : -1;
     graphics.clear();
+    drawGpuFarmDynamic(
+      graphics,
+      elapsedMs,
+      completionSettings?.().baseUrl ?? "",
+    );
     const treasuryView = treasury?.();
     const portfolio = treasuryView?.portfolio;
     vaultLabel.setVisible(false);
@@ -274,6 +286,8 @@ export function mountBuilding(
         // 1. Draw primary ("needed") buildings, areas, and main roads first.
         extendApproach = drawFloorApproach(this);
         drawFloor(this);
+        drawGpuFarmStatic(this);
+        drawSolarFarmStatic(this);
         extendCityGround = drawCityGround(this);
 
         // 2. Find open space after primary areas and add temporary filler.

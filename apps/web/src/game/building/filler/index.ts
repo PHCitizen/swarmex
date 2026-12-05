@@ -7,7 +7,6 @@ import {
 } from "../filler-layout";
 import { drawCivicPlaza } from "./civic-plaza";
 import { fillerColors } from "./primitives";
-import { drawUtilityYard } from "./utility-yard";
 
 type FillerDrawer = (
   graphics: Phaser.GameObjects.Graphics,
@@ -15,7 +14,6 @@ type FillerDrawer = (
 ) => void;
 
 const fillerDrawers: Record<FillerKind, FillerDrawer> = {
-  "utility-yard": drawUtilityYard,
   "civic-plaza": drawCivicPlaza,
 };
 

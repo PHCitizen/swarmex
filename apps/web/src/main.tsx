@@ -95,6 +95,7 @@ function App() {
           import.meta.env.DEV ? () => showObstacles.current : undefined,
           treasury.current,
           swap,
+          completionSettings.current,
         ),
       (run) => {
         if (disposed) return;

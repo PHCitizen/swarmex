@@ -13,11 +13,8 @@ test("places filler areas in open space outside all reserved city areas and each
   const reserved = reservedCityAreas();
   const layout = placeFillerAreas(defaultFillerSpecs, reserved);
 
-  expect(layout.areas).toHaveLength(2);
-  expect(layout.areas.map((placed) => placed.spec.id)).toEqual([
-    "utility-yard",
-    "civic-plaza",
-  ]);
+  expect(layout.areas).toHaveLength(1);
+  expect(layout.areas.map((placed) => placed.spec.id)).toEqual(["civic-plaza"]);
 
   for (const placed of layout.areas) {
     expect(placed.area.x).toBeGreaterThanOrEqual(0);
