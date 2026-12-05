@@ -3,11 +3,12 @@ import { type Area, worldSize } from "./building";
 
 export const swapStationVisible = true;
 
-// Full navigation/panning extent, including overflow news plots.
+// Full navigation/panning extent, including the west GPU Farm and overflow news plots.
 export const worldBounds = {
-  x: 0,
+  x: -190,
   y: 0,
-  ...worldSize,
+  width: worldSize.width + 190,
+  height: worldSize.height,
 } as const satisfies Area;
 
 // Match the primary composition: main floor, first two outlets, and swap

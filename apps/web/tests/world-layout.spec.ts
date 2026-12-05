@@ -10,6 +10,7 @@ import {
 } from "../src/game/building/building";
 import { findFloorPath } from "../src/game/building/building-navigation";
 import { fittedFloorView, floorPointAt } from "../src/game/building/floor-view";
+import { gpuFarmBounds } from "../src/game/building/gpu-farm";
 import {
   newsRoad,
   newsRoadInView,
@@ -27,7 +28,19 @@ import { outletAppearance } from "../src/game/news/outlet-appearance";
 test("the restored machine shares the world with the merged News District", () => {
   expect(swapStationVisible).toBe(true);
   expect(newsRoad).toBe(avenue);
-  expect(worldBounds).toEqual({ x: 0, y: 0, width: 800, height: 460 });
+  expect(worldBounds).toEqual({ x: -190, y: 0, width: 990, height: 460 });
+});
+
+test("the GPU Farm sits entirely inside worldBounds and strictly left of the main building", () => {
+  expect(gpuFarmBounds.x).toBeGreaterThanOrEqual(worldBounds.x);
+  expect(gpuFarmBounds.y).toBeGreaterThanOrEqual(worldBounds.y);
+  expect(gpuFarmBounds.x + gpuFarmBounds.width).toBeLessThanOrEqual(
+    worldBounds.x + worldBounds.width,
+  );
+  expect(gpuFarmBounds.y + gpuFarmBounds.height).toBeLessThanOrEqual(
+    worldBounds.y + worldBounds.height,
+  );
+  expect(gpuFarmBounds.x + gpuFarmBounds.width).toBeLessThan(buildingBounds.x);
 });
 
 test("the initial composition frames the main building, first two outlets, and station", () => {
