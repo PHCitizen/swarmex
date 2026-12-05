@@ -7,7 +7,7 @@ import {
 import { Elysia } from "elysia";
 import { failure, securityHeaders } from "../http-response";
 
-const coinIds = ["bitcoin", "hedera-hashgraph"] as const;
+const coinIds = ["bitcoin", "hedera-hashgraph", "saucerswap"] as const;
 const freshForMs = 15 * 60_000;
 const unavailable = "CoinGecko market data is unavailable.";
 
@@ -70,6 +70,7 @@ export function createCoinGeckoMarket({
   async function get(
     path: string,
     params: Record<string, string>,
+    { allowMissing = false } = {},
   ): Promise<unknown> {
     if (!key) throw new Error(unavailable);
     const response = await request(
@@ -80,6 +81,7 @@ export function createCoinGeckoMarket({
         signal: AbortSignal.timeout(15_000),
       },
     );
+    if (allowMissing && response.status === 404) return undefined;
     if (!response.ok) throw new Error(unavailable);
     return response.json();
   }
@@ -92,18 +94,20 @@ export function createCoinGeckoMarket({
     const results = await Promise.allSettled(
       coinIds.map(async (id) => {
         const market = byId.get(id);
-        const chart = await get(`/coins/${id}/market_chart`, {
-          days: "365",
-          interval: "daily",
-        });
+        if (!market) return undefined;
+        const chart = await get(
+          `/coins/${id}/market_chart`,
+          { days: "365", interval: "daily" },
+          { allowMissing: true },
+        );
         return [
           id,
           {
-            priceUsd: metric(market?.current_price, true),
-            volume24hUsd: metric(market?.total_volume),
-            marketCapUsd: metric(market?.market_cap),
-            fdvUsd: metric(market?.fully_diluted_valuation),
-            closes: dailyCloses(chart, now()),
+            priceUsd: metric(market.current_price, true),
+            volume24hUsd: metric(market.total_volume),
+            marketCapUsd: metric(market.market_cap),
+            fdvUsd: metric(market.fully_diluted_valuation),
+            closes: chart === undefined ? [] : dailyCloses(chart, now()),
           },
         ] as const;
       }),
@@ -113,9 +117,9 @@ export function createCoinGeckoMarket({
     const snapshot: MarketSnapshot = {
       observedAt: new Date(at).toISOString(),
       assets: Object.fromEntries(
-        results.map((result) => {
+        results.flatMap((result) => {
           if (result.status === "rejected") throw result.reason;
-          return result.value;
+          return result.value ? [result.value] : [];
         }),
       ),
     };

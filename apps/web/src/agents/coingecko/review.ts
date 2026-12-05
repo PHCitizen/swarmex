@@ -1,9 +1,9 @@
 import { type MarketSnapshot, marketSnapshotPath } from "@swarmex/market-data";
 import { readTestnetBalances } from "../../wallet/testnet-balances";
-import { decideHbar } from "./decision-report";
+import { type DecisionReport, decideWallet } from "./decision-report";
 
 export const reviewDisclosure =
-  "CoinGecko review: your configured model provider may receive the HBAR quantity, calculated decision, and market references, but not your selected account ID, signing key, or raw price history.";
+  "CoinGecko review: your configured model provider may receive token names or IDs, quantities, calculated decisions, and market references, but not your selected account ID, signing key, or raw price history.";
 
 type SelectedAccount = Readonly<{
   current: () => { accountId: string };
@@ -38,7 +38,7 @@ export function createCoinGeckoReview(
         }
       });
       const assertCurrent = () => cancel.signal.throwIfAborted();
-      let result: Promise<ReturnType<typeof decideHbar>> | undefined;
+      let result: Promise<DecisionReport> | undefined;
       async function readMarket(): Promise<MarketSnapshot> {
         try {
           const response = await request(marketSnapshotPath, {
@@ -75,7 +75,7 @@ export function createCoinGeckoReview(
             readMarket(),
           ]);
           assertCurrent();
-          return decideHbar(market, wallet.tinybars);
+          return decideWallet(market, wallet);
         } catch (error) {
           assertCurrent();
           throw error;

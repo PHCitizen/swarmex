@@ -50,11 +50,27 @@ async function reviewHarness(
     holdMarket,
     accountId = account,
     balanceStatus = 200,
+    tokenPages = [],
+    benchmarkCloses = btcCloses,
+    sauce,
   }: {
     closes?: typeof hbarCloses;
     holdMarket?: Promise<void>;
     accountId?: string;
     balanceStatus?: number;
+    tokenPages?: {
+      token_id: string;
+      balance: string;
+      symbol?: string;
+      decimals?: number;
+    }[][];
+    benchmarkCloses?: typeof btcCloses;
+    sauce?: {
+      closes: typeof hbarCloses;
+      priceUsd: number;
+      fdvUsd: number | null;
+      volume24hUsd?: number;
+    };
   } = {},
 ) {
   let marketReads = 0;
@@ -76,8 +92,9 @@ async function reviewHarness(
       json: {
         observedAt,
         assets: {
-          bitcoin: { ...market, priceUsd: 110, closes: btcCloses },
+          bitcoin: { ...market, priceUsd: 110, closes: benchmarkCloses },
           "hedera-hashgraph": { ...market, priceUsd: 0.09, closes },
+          saucerswap: sauce && { ...market, ...sauce },
         },
       },
     });
@@ -93,7 +110,20 @@ async function reviewHarness(
           json: { balance: { balance: "250000000" } },
         });
       } else if (path === `/api/v1/accounts/${account}/tokens`) {
-        await route.fulfill({ json: { tokens: [], links: { next: null } } });
+        const index = Number(
+          new URL(route.request().url()).searchParams.get("page") ?? 0,
+        );
+        await route.fulfill({
+          json: {
+            tokens: tokenPages[index] ?? [],
+            links: {
+              next:
+                index + 1 < tokenPages.length
+                  ? `${path}?page=${index + 1}`
+                  : null,
+            },
+          },
+        });
       } else {
         quoteReads++;
         await route.fulfill({ status: 500 });
@@ -189,6 +219,32 @@ async function reviewHarness(
 
 const request = "Review my wallet with CoinGecko";
 
+test("wallet pages identify WHBAR as shared HBAR exposure and exclude USDC and lookalike IDs", async ({
+  page,
+}) => {
+  const chat = await reviewHarness(page, {
+    tokenPages: [
+      [{ token_id: "0.0.5449", balance: "12625000", decimals: 8 }],
+      [
+        { token_id: "0.0.15058", balance: "125000000", symbol: "HBAR" },
+        { token_id: "0.0.456858", balance: "42", symbol: "USDC" },
+        { token_id: "0.0.1183558", balance: "1234567" },
+      ],
+    ],
+  });
+  const view = await chat.ask(request);
+  expect(view.error).toBeUndefined();
+  const answer = view.messages.at(-1)?.content;
+  expect(answer).toContain("HBAR: SELL (2.5 HBAR + 1.25 WHBAR held)");
+  expect(answer).not.toContain("WHBAR: SELL");
+  expect(answer).toContain("12.625 testnet USDC");
+  expect(answer).toContain("not fiat buying power");
+  expect(answer).toContain("0.0.456858: 42 smallest units");
+  expect(answer).toContain("Unsupported testnet token ID");
+  expect(answer).toContain("SAUCE: NO_SIGNAL (1.234567 SAUCE held)");
+  expect(answer).toContain("No CoinGecko market coverage for SAUCE");
+});
+
 test("explicit chat review reports a grounded SELL, not provider prose, using read-only balances", async ({
   page,
 }) => {
@@ -262,6 +318,98 @@ test("a held HBAR balance with no relative weakness has no exit signal", async (
     "does not meet both exit conditions",
   );
 });
+
+const risingSauce = {
+  // 170 closes at $1, then 15 pairs of +$0.020 and -$0.011.
+  closes: btcCloses.map(({ at }, i) => ({
+    at,
+    priceUsd:
+      i < 170
+        ? 1
+        : 1 + (Math.floor((i - 170) / 2) * 9 + (i % 2 === 0 ? 20 : 9)) / 1000,
+  })),
+  priceUsd: 1.2,
+  volume24hUsd: 20_000_000,
+  fdvUsd: 600_000_000,
+};
+
+test("a qualifying SAUCE entry remains an unreviewed BUY candidate with worked completed-day evidence", async ({
+  page,
+}) => {
+  const chat = await reviewHarness(page, {
+    sauce: risingSauce,
+    benchmarkCloses: btcCloses.map((close, i) =>
+      i < 170 ? close : { ...close, priceUsd: 105 },
+    ),
+  });
+  const result = await chat.ask(request);
+  const answer = result.messages.at(-1)?.content;
+  expect(answer).toContain("SAUCE: NO_SIGNAL — unreviewed BUY candidate");
+  expect(answer).toContain("Entry-price and open-order checks are omitted");
+  const toolResult = chat.providerInputs
+    .flatMap(({ messages }) => messages)
+    .find(({ role }) => role === "tool");
+  const report = JSON.parse(toolResult?.content ?? "{}");
+  expect(report.btcTrend).toBe("ABOVE_SMA200");
+  const sauce = report.decisions.find(
+    ({ asset }: { asset: string }) => asset === "SAUCE",
+  );
+  expect(sauce).toMatchObject({ candidate: "BUY", signal: "NO_SIGNAL" });
+  expect(sauce.indicators.priceUsd).toBe(1.2);
+  expect(sauce.indicators.sma50Usd).toBeCloseTo(1.0465, 7);
+  expect(sauce.indicators.sma200Usd).toBeCloseTo(1.011625, 7);
+  expect(sauce.indicators.rsi14).toBeCloseTo(62.801932367, 7);
+  expect(sauce.indicators.relativeReturn30).toBeCloseTo(0.085, 7);
+  expect(sauce.indicators.meanAbsDailyMove14).toBeCloseTo(0.014017998, 7);
+  expect(sauce.indicators.fdvToMarketCap).toBe(2);
+});
+
+test("a newer completed history cannot be compared with a benchmark ending a day earlier", async ({
+  page,
+}) => {
+  const chat = await reviewHarness(page, {
+    sauce: risingSauce,
+    benchmarkCloses: btcCloses.map((close) => ({
+      ...close,
+      at: close.at - day,
+    })),
+  });
+  const result = await chat.ask(request);
+  expect(result.messages.at(-1)?.content).toContain(
+    "30-day return vs BTC: unavailable",
+  );
+  expect(result.messages.at(-1)?.content).not.toContain(
+    "unreviewed BUY candidate",
+  );
+});
+
+for (const { name, sauce, reason } of [
+  {
+    name: "unavailable dilution",
+    sauce: { ...risingSauce, fdvUsd: null },
+    reason: "A new entry needs a valid FDV/market-cap ratio",
+  },
+  {
+    name: "excessive dilution",
+    sauce: { ...risingSauce, fdvUsd: 600_000_001 },
+    reason: "A new entry needs a valid FDV/market-cap ratio",
+  },
+  {
+    name: "volume below the floor",
+    sauce: { ...risingSauce, volume24hUsd: 19_999_999 },
+    reason: "24-hour USD volume is below $20 million",
+  },
+]) {
+  test(`an otherwise qualifying entry stays NO_SIGNAL with ${name}`, async ({
+    page,
+  }) => {
+    const chat = await reviewHarness(page, { sauce });
+    const result = await chat.ask(request);
+    const answer = result.messages.at(-1)?.content;
+    expect(answer).toContain("SAUCE: NO_SIGNAL (0 SAUCE held)");
+    expect(answer).toContain(reason);
+  });
+}
 
 test("switching away and back during an in-flight review discards its result", async ({
   page,

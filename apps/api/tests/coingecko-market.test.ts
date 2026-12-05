@@ -75,7 +75,10 @@ test("the public snapshot contains only fixed, normalized USD market observation
         );
         seen.push(url.pathname);
         if (url.pathname.endsWith("/markets")) {
-          assert.equal(url.searchParams.get("ids"), "bitcoin,hedera-hashgraph");
+          assert.equal(
+            url.searchParams.get("ids"),
+            "bitcoin,hedera-hashgraph,saucerswap",
+          );
           return Response.json([
             {
               id: "bitcoin",
@@ -90,6 +93,7 @@ test("the public snapshot contains only fixed, normalized USD market observation
               total_volume: 456,
               market_cap: 789,
             },
+            { id: "saucerswap", current_price: 0.04 },
             { id: "not-requested", current_price: 12 },
           ]);
         }
@@ -124,11 +128,19 @@ test("the public snapshot contains only fixed, normalized USD market observation
         fdvUsd: null,
         closes: [{ at: observedAt - day * 1.5, priceUsd: 0.13 }],
       },
+      saucerswap: {
+        priceUsd: 0.04,
+        volume24hUsd: null,
+        marketCapUsd: null,
+        fdvUsd: null,
+        closes: [{ at: observedAt - day * 1.5, priceUsd: 0.13 }],
+      },
     },
   });
   assert.deepEqual(seen.sort(), [
     "/api/v3/coins/bitcoin/market_chart",
     "/api/v3/coins/hedera-hashgraph/market_chart",
     "/api/v3/coins/markets",
+    "/api/v3/coins/saucerswap/market_chart",
   ]);
 });
