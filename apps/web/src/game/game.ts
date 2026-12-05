@@ -61,9 +61,11 @@ export class Game {
   readonly #councilMembers: readonly CouncilJokeMember[];
 
   constructor(private readonly options: GameOptions = {}) {
-    this.newsReader = new NewsReader(
-      options.isCompletionConfigured ?? (() => false),
-    );
+    this.newsReader = new NewsReader({
+      isCompletionConfigured: options.isCompletionConfigured ?? (() => false),
+      mailbox: this.news.mailbox,
+      completion: options.completion,
+    });
     this.inhabitants = [this.newsReader, ...this.characters];
     this.#councilMembers = councilRoster.map(({ agentId, chair }, index) => ({
       agentId,

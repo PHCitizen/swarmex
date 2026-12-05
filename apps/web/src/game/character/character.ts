@@ -7,7 +7,12 @@ type CharacterAction = Extract<
   { type: "character:move" | "character:speak" }
 >;
 type Move = Extract<Events, { type: "character:move" }>;
-type QueuedMove = Omit<Move, "agentId" | "moveId"> & { moveId?: string };
+export type CharacterQueuedMove = Omit<Move, "agentId" | "moveId"> & {
+  moveId?: string;
+};
+export type CharacterQueuedAction =
+  | CharacterQueuedMove
+  | Extract<CharacterAction, { type: "character:speak" }>;
 type FindPath = (
   start: Position,
   destination: Position,
@@ -26,10 +31,7 @@ type CharacterState = Readonly<{
 
 export class Character {
   #state: CharacterState;
-  readonly #queue: (
-    | QueuedMove
-    | Extract<CharacterAction, { type: "character:speak" }>
-  )[] = [];
+  readonly #queue: CharacterQueuedAction[] = [];
   #walk: { route: readonly Position[]; waypoint: number } | null = null;
   #speechRemainingMs = 0;
   #emit: ((event: Events) => void) | undefined;
@@ -47,22 +49,37 @@ export class Character {
     return this.#state;
   }
 
-  connect(
-    events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
-  ): () => void {
+  get idle(): boolean {
+    return this.#queue.length === 0;
+  }
+
+  attachEmitter(events: Pick<AppEvent, "dispatchEvent">): () => void {
     const emit = (event: Events) => {
       events.dispatchEvent(event);
     };
     this.#emit = emit;
+    return () => {
+      if (this.#emit === emit) this.#emit = undefined;
+    };
+  }
+
+  enqueue(action: CharacterQueuedAction): void {
+    this.#queue.push(action);
+  }
+
+  connect(
+    events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
+  ): () => void {
+    const detachEmitter = this.attachEmitter(events);
     const enqueue = (event: CharacterAction) => {
-      if (event.agentId === this.agentId) this.#queue.push(event);
+      if (event.agentId === this.agentId) this.enqueue(event);
     };
     const stopMoving = events.addEventListener("character:move", enqueue);
     const stopSpeaking = events.addEventListener("character:speak", enqueue);
     return () => {
       stopMoving();
       stopSpeaking();
-      if (this.#emit === emit) this.#emit = undefined;
+      detachEmitter();
     };
   }
 

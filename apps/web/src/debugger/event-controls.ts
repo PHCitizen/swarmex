@@ -18,6 +18,7 @@ type CommandEventType = Exclude<
   | "chat:completion-succeeded"
   | "chat:completion-failed"
   | "news:added"
+  | "news:delivered"
   | "news:item"
 >;
 

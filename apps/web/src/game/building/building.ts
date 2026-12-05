@@ -47,6 +47,7 @@ export const doors = {
 
 export const newsReaderOffice = {
   desk: { x: 234, y: 47, width: 25, height: 11 },
+  deskPosition: { x: 246, y: 62 },
   bed: { x: 285, y: 49, width: 32, height: 17 },
   bedPosition: { x: 301, y: 70 },
 } as const;
