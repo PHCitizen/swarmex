@@ -11,6 +11,7 @@ import { mountBuilding } from "./game/building/mount-building";
 import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
 import { startNewsStream } from "./game/news/news-stream";
+import { SpotPricesSession } from "./market/spot-prices";
 import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
 import { createSwapSession } from "./swap/swap-session";
@@ -34,6 +35,7 @@ function App() {
   const { completion: completionSettings, signing } = settings;
   const [swap] = useState(() => createSwapSession({ signing }));
   const [treasury] = useState(() => new PortfolioSession());
+  const [spotPrices] = useState(() => new SpotPricesSession());
   const [runDemo, setRunDemo] = useState<(() => boolean) | null>(null);
   const [chat, setChat] = useState<CouncilChatSession | null>(null);
 
@@ -70,6 +72,17 @@ function App() {
   }, [signing, treasury]);
 
   useEffect(() => {
+    void spotPrices.load();
+    const refresh = window.setInterval(() => {
+      void spotPrices.load();
+    }, 60_000);
+    return () => {
+      window.clearInterval(refresh);
+      spotPrices.cancel();
+    };
+  }, [spotPrices]);
+
+  useEffect(() => {
     const parent = host.current;
     if (!parent) return;
 
@@ -96,6 +109,7 @@ function App() {
           treasury.current,
           swap,
           completionSettings.current,
+          spotPrices.current,
         ),
       (run) => {
         if (disposed) return;
@@ -115,7 +129,7 @@ function App() {
       completion.close();
       setRunDemo(null);
     };
-  }, [feed, completionSettings, signing, treasury, swap]);
+  }, [feed, completionSettings, signing, treasury, swap, spotPrices]);
 
   return (
     <main>

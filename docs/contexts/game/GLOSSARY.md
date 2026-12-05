@@ -47,3 +47,6 @@ A news courier that drives from a **News Outlet Building** to the **Mailbox**, p
 
 **Mailbox**:
 The main building's delivery point at the east entrance where **Delivery Vehicles** pause and the latest delivered headline is shown.
+
+**Coin Park**:
+The same-width compound north of the main building across a connecting road, featuring a circular park with central statues for BTC, ETH, and HBAR encircled by smaller statues for the selected account's token holdings.
