@@ -53,6 +53,9 @@ async function reviewHarness(
     tokenPages = [],
     benchmarkCloses = btcCloses,
     sauce,
+    marketStatus = 200,
+    marketAgeMs = 0,
+    staleMarket = false,
   }: {
     closes?: typeof hbarCloses;
     holdMarket?: Promise<void>;
@@ -71,6 +74,9 @@ async function reviewHarness(
       fdvUsd: number | null;
       volume24hUsd?: number;
     };
+    marketStatus?: number;
+    marketAgeMs?: number;
+    staleMarket?: boolean;
   } = {},
 ) {
   let marketReads = 0;
@@ -89,8 +95,10 @@ async function reviewHarness(
       fdvUsd: null,
     };
     await route.fulfill({
+      status: marketStatus,
       json: {
         observedAt,
+        ...(staleMarket ? { stale: true } : {}),
         assets: {
           bitcoin: { ...market, priceUsd: 110, closes: benchmarkCloses },
           "hedera-hashgraph": { ...market, priceUsd: 0.09, closes },
@@ -152,6 +160,8 @@ async function reviewHarness(
       body: stream(tool),
     });
   });
+  if (marketAgeMs)
+    await page.clock.setFixedTime(Date.parse(observedAt) + marketAgeMs);
   await page.goto("/");
   const chat = await page.evaluateHandle(async (initialAccount) => {
     const load = (path: string) => import(/* @vite-ignore */ path);
@@ -271,6 +281,42 @@ test("explicit chat review reports a grounded SELL, not provider prose, using re
     quoteReads: 0,
   });
 });
+
+test("chat labels a stale CoinGecko review with the original observation time", async ({
+  page,
+}) => {
+  const chat = await reviewHarness(page, {
+    staleMarket: true,
+    marketAgeMs: 60 * 60_000,
+  });
+  const view = await chat.ask(request);
+  expect(view.error).toBeUndefined();
+  const answer = view.messages.at(-1)?.content;
+  expect(answer).toContain(
+    `Stale CoinGecko market data (observed ${observedAt})`,
+  );
+  expect(answer).toContain("HBAR: SELL");
+});
+
+for (const { label, options } of [
+  { label: "the endpoint is unavailable", options: { marketStatus: 503 } },
+  {
+    label: "the snapshot has expired",
+    options: { staleMarket: true, marketAgeMs: 60 * 60_000 + 1 },
+  },
+]) {
+  test(`chat reports no current recommendation when ${label}`, async ({
+    page,
+  }) => {
+    const chat = await reviewHarness(page, options);
+    const view = await chat.ask(request);
+    expect(view.error).toBe("CoinGecko market data is unavailable.");
+    expect(view.messages.map(({ role }: { role: string }) => role)).toEqual([
+      "user",
+    ]);
+    expect(chat.providerInputs).toEqual([]);
+  });
+}
 
 test("quoted Character dialogue and prior recommendations authorize neither tool", async ({
   page,

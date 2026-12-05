@@ -1,6 +1,7 @@
 import {
   type DailyClose,
   type MarketSnapshot,
+  marketSnapshotMaxAgeMs,
   marketSnapshotPath,
   utcDay,
 } from "@swarmex/market-data";
@@ -129,9 +130,17 @@ export function createCoinGeckoMarket({
 
   async function snapshot() {
     if (cached && now() - cached.at < freshForMs) return cached.snapshot;
-    refreshing ??= refresh().finally(() => {
-      refreshing = undefined;
-    });
+    refreshing ??= refresh()
+      .catch((error) => {
+        // The last success can expire while callers wait for this refresh.
+        if (cached && now() - cached.at <= marketSnapshotMaxAgeMs) {
+          return { ...cached.snapshot, stale: true as const };
+        }
+        throw error;
+      })
+      .finally(() => {
+        refreshing = undefined;
+      });
     return refreshing;
   }
 

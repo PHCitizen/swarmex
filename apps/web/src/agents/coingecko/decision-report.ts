@@ -293,7 +293,9 @@ const percent = (value: number | null) =>
 const decimal = (value: number | null) =>
   value === null ? "unavailable" : value.toFixed(2);
 
-export function formatDecisionReport(report: DecisionReport): string {
+export function formatDecisionReport(
+  report: DecisionReport & Pick<MarketSnapshot, "stale">,
+): string {
   const evidence = report.decisions.map(
     ({ asset, balances, candidate, signal, reason, indicators }) => {
       const {
@@ -315,6 +317,9 @@ export function formatDecisionReport(report: DecisionReport): string {
       return `${asset}: ${outcome} (${quantities || `0 ${asset}`} held). ${reason} Price: ${usd(priceUsd)}; SMA50: ${usd(sma50Usd)}; SMA200: ${usd(sma200Usd)}; RSI(14): ${decimal(rsi14)}; 30-day return vs BTC: ${percent(relativeReturn30)}; mean absolute daily move (14): ${percent(meanAbsDailyMove14)}; 24h volume: ${usd(volume24hUsd)}; FDV/market cap: ${decimal(fdvToMarketCap)}.`;
     },
   );
+  const observation = report.stale
+    ? `Stale CoinGecko market data (observed ${report.observedAt}). ${report.priceSource}.`
+    : `Observed ${report.observedAt} (${report.priceSource}).`;
   return [
     ...evidence,
     `BTC benchmark: ${report.btcTrend === "ABOVE_SMA200" ? "above SMA200" : report.btcTrend === "AT_OR_BELOW_SMA200" ? "at or below SMA200" : "trend unavailable"}.`,
@@ -323,7 +328,7 @@ export function formatDecisionReport(report: DecisionReport): string {
         ? `${quantity} ${asset}: ${reason}`
         : `${asset}: ${quantity}. ${reason}`,
     ),
-    `Observed ${report.observedAt} (${report.priceSource}).`,
+    observation,
     report.limitations,
   ].join("\n");
 }
