@@ -19,6 +19,7 @@ import {
   troughs,
   vault,
 } from "./building";
+import { coinParkRoad } from "./coin-park";
 import { pixelLettering } from "./pixel-lettering";
 import { drawTokenLogo } from "./token-logos";
 import { swapStationVisible } from "./world-layout";
@@ -50,6 +51,11 @@ export function drawFloorApproach(scene: Phaser.Scene) {
     const first = Math.floor((top - 8) / 18) * 18 + 8;
     for (let dash = first; dash < bottom; dash += 18) {
       if (dash >= avenue.y - 8 && dash < avenue.y + avenue.height) continue;
+      if (
+        dash >= coinParkRoad.y - 8 &&
+        dash < coinParkRoad.y + coinParkRoad.height
+      )
+        continue;
       approach.fillRect(centerX, dash, 2, 8);
     }
   };

@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import type { CompletionSettings } from "../../completion-settings/settings";
+import type { SpotPricesView } from "../../market/spot-prices";
 import type { SwapSession } from "../../swap/swap-session";
 import type { PortfolioView } from "../../treasury/portfolio-session";
 import { vaultTooltip } from "../../treasury/vault-tooltip";
@@ -22,6 +23,13 @@ import {
   worldSize,
 } from "./building";
 import { blockedFloorAreas } from "./building-navigation";
+import { buildCoinParkStatues, findHoveredStatue } from "./coin-park";
+import {
+  type CoinParkLogoPool,
+  createCoinParkLogoPool,
+  drawCoinParkDynamic,
+  drawCoinParkStatic,
+} from "./coin-park-art";
 import { drawFillerAreas, drawFillerRoads } from "./filler";
 import { defaultFillerSpecs, placeFillerAreas } from "./filler-layout";
 import { drawFloor, drawFloorApproach } from "./floor-art";
@@ -29,6 +37,7 @@ import { type FloorView, fitFloor, floorPointAt } from "./floor-view";
 import {
   drawGpuFarmDynamic,
   drawGpuFarmStatic,
+  drawSolarFarmDynamic,
   drawSolarFarmStatic,
 } from "./gpu-farm-art";
 import { drawTokenLogo, preloadTokenLogos } from "./token-logos";
@@ -53,15 +62,18 @@ export function mountBuilding(
   treasury?: () => PortfolioView,
   swap?: Pick<SwapSession, "current" | "subscribe">,
   completionSettings?: () => CompletionSettings,
+  spotPrices?: () => SpotPricesView,
 ): () => void {
   const delivery =
     swapStationVisible && swap ? new SwapDelivery(swap) : undefined;
   let graphics: Phaser.GameObjects.Graphics;
   let heldTokenLogos: Phaser.GameObjects.Image[];
+  let coinParkLogos: CoinParkLogoPool;
   let obstacleOverlay: Phaser.GameObjects.Graphics | undefined;
   let bubbles: Phaser.GameObjects.Text[];
   let nameLabel: Phaser.GameObjects.Text;
   let vaultLabel: Phaser.GameObjects.Text;
+  let statueLabel: Phaser.GameObjects.Text;
   let swapLabel: Phaser.GameObjects.Text;
   let deliveryLabel: Phaser.GameObjects.Text;
   let elapsedMs = 0;
@@ -136,8 +148,22 @@ export function mountBuilding(
       elapsedMs,
       completionSettings?.().baseUrl ?? "",
     );
+    drawSolarFarmDynamic(graphics, elapsedMs);
     const treasuryView = treasury?.();
     const portfolio = treasuryView?.portfolio;
+    const statues = buildCoinParkStatues(spotPrices?.(), treasuryView);
+    const hoveredStatue = findHoveredStatue(statues, worldPointer);
+    drawCoinParkDynamic(scene, graphics, coinParkLogos, statues, hoveredStatue);
+    if (hoveredStatue) {
+      if (statueLabel.text !== hoveredStatue.tooltip) {
+        statueLabel.setText(hoveredStatue.tooltip);
+      }
+      statueLabel
+        .setPosition(hoveredStatue.position.x, hoveredStatue.hitArea.y - 3)
+        .setVisible(true);
+    } else {
+      statueLabel.setVisible(false);
+    }
     vaultLabel.setVisible(false);
     if (treasuryView && worldPointer && areaContains(vault, worldPointer)) {
       const text = vaultTooltip(treasuryView);
@@ -302,6 +328,7 @@ export function mountBuilding(
         // 1. Draw primary ("needed") buildings, areas, and main roads first.
         extendApproach = drawFloorApproach(this);
         drawFloor(this);
+        drawCoinParkStatic(this);
         drawGpuFarmStatic(this);
         drawSolarFarmStatic(this);
         extendCityGround = drawCityGround(this);
@@ -317,6 +344,7 @@ export function mountBuilding(
         heldTokenLogos = Array.from({ length: 4 }, () =>
           drawTokenLogo(this, "HBAR", 0, 0, 6).setDepth(2).setVisible(false),
         );
+        coinParkLogos = createCoinParkLogoPool(this);
         bubbles = game.inhabitants.map(() =>
           this.add
             .text(0, 0, "", {
@@ -354,6 +382,19 @@ export function mountBuilding(
           })
           .setOrigin(0, 0.5)
           .setDepth(5);
+        statueLabel = this.add
+          .text(0, 0, "", {
+            fontFamily: "monospace",
+            fontSize: "9px",
+            resolution: textResolution,
+            color: "#fff2cf",
+            backgroundColor: "#241b25",
+            padding: { x: 5, y: 4 },
+            wordWrap: { width: 180, useAdvancedWrap: true },
+          })
+          .setOrigin(0.5, 1)
+          .setDepth(5)
+          .setVisible(false);
         swapLabel = this.add
           .text(
             swapStation.x + swapStation.width / 2,

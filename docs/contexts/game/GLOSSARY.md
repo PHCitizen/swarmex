@@ -56,3 +56,6 @@ The **News Reader**’s room in the upper-right of the main building, with a des
 
 **Council**:
 A gathering of council **Characters** and the **News Reader** to consider headlines she brings to their attention.
+
+**Coin Park**:
+The same-width compound north of the main building across a connecting road, featuring a circular park with central statues for BTC, ETH, and HBAR encircled by smaller statues for the selected account's token holdings.

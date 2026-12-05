@@ -2,6 +2,7 @@ import { avenue, outletSlots } from "../news/city-layout";
 import { outletArea } from "../news/news-city";
 import { outletAppearance } from "../news/outlet-appearance";
 import { type Area, buildingBounds, swapStation, worldSize } from "./building";
+import { coinParkBounds, coinParkRoad } from "./coin-park";
 import { gpuFarmBounds, solarFarmBounds } from "./gpu-farm";
 
 export type FillerKind = "civic-plaza" | "courier-lot";
@@ -105,6 +106,8 @@ export function reservedBuildingAreas(): readonly Area[] {
   );
 
   return [
+    padArea(coinParkBounds, 6),
+    padArea(coinParkRoad, fillerRoadCurb),
     padArea(gpuFarmBounds, 6),
     padArea(solarFarmBounds, 6),
     padArea(buildingBounds, 6),

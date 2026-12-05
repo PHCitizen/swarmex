@@ -1,9 +1,15 @@
-import { type Portfolio, readPortfolio } from "./portfolio";
+import {
+  type Portfolio,
+  type PortfolioDetails,
+  readPortfolioDetails,
+  type TokenHolding,
+} from "./portfolio";
 
 export type PortfolioView = Readonly<{
   accountId: string;
   status: "empty" | "loading" | "ready" | "error";
   portfolio?: Portfolio;
+  holdings?: readonly TokenHolding[];
   error?: string;
 }>;
 
@@ -12,7 +18,12 @@ export class PortfolioSession {
   #listeners = new Set<() => void>();
   #pending?: AbortController;
 
-  constructor(private readonly read = readPortfolio) {}
+  constructor(
+    private readonly read: (
+      accountId: string,
+      signal: AbortSignal,
+    ) => Promise<Portfolio | PortfolioDetails> = readPortfolioDetails,
+  ) {}
 
   current = () => this.#view;
   subscribe = (listener: () => void) => {
@@ -32,9 +43,18 @@ export class PortfolioSession {
     this.#publish({ accountId, status: accountId ? "loading" : "empty" });
     if (!accountId) return;
     try {
-      const portfolio = await this.read(accountId, pending.signal);
+      const result = await this.read(accountId, pending.signal);
       if (!pending.signal.aborted) {
-        this.#publish({ accountId, status: "ready", portfolio });
+        if ("portfolio" in result) {
+          this.#publish({
+            accountId,
+            status: "ready",
+            portfolio: result.portfolio,
+            holdings: result.holdings,
+          });
+        } else {
+          this.#publish({ accountId, status: "ready", portfolio: result });
+        }
       }
     } catch (error) {
       if (!pending.signal.aborted) {

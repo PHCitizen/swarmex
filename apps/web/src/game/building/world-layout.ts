@@ -6,18 +6,18 @@ export const swapStationVisible = true;
 // Full navigation/panning extent, including the west GPU Farm and overflow news plots.
 export const worldBounds = {
   x: -190,
-  y: 0,
+  y: -264,
   width: worldSize.width + 190,
-  height: worldSize.height,
+  height: worldSize.height + 264,
 } as const satisfies Area;
 
-// Fit the campus overview, including the west farms and southern filler areas.
+// Fit the campus overview, including the Coin Park, west farms, and southern filler areas.
 // Keep a small margin around the buildings; additional news plots stay pannable.
 export const initialViewBounds = {
   x: -180,
-  y: -12,
+  y: -258,
   width: 980,
-  height: 444,
+  height: 690,
 } as const satisfies Area;
 
 export const newsRoad = avenue;

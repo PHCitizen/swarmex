@@ -92,3 +92,117 @@ export function fitGpuFarmSign(
     width: (text.length * 4 - 1) * size,
   };
 }
+
+export const solarSupplyRange = {
+  minKwh: 24,
+  maxKwh: 240,
+} as const;
+
+export type SolarFarmTelemetry = Readonly<{
+  supplyRatio: number;
+  kwh: number;
+  kwhLabel: string;
+  spectrumColor: number;
+  trackerTilt: number;
+  activitySpeed: number;
+}>;
+
+export type SolarSpectrumSegment = Readonly<{
+  index: number;
+  ratio: number;
+  color: number;
+  lit: boolean;
+  activeEdge: boolean;
+}>;
+
+const spectrumStops: readonly { ratio: number; color: number }[] = [
+  { ratio: 0, color: 0xe84848 },
+  { ratio: 0.25, color: 0xf5843d },
+  { ratio: 0.5, color: 0xffbf53 },
+  { ratio: 0.75, color: 0x9ce05a },
+  { ratio: 1, color: 0x46e38a },
+];
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+function interpolateHexColor(from: number, to: number, t: number): number {
+  const r1 = (from >> 16) & 0xff;
+  const g1 = (from >> 8) & 0xff;
+  const b1 = from & 0xff;
+  const r2 = (to >> 16) & 0xff;
+  const g2 = (to >> 8) & 0xff;
+  const b2 = to & 0xff;
+  const r = Math.round(r1 + (r2 - r1) * t);
+  const g = Math.round(g1 + (g2 - g1) * t);
+  const b = Math.round(b1 + (b2 - b1) * t);
+  return (r << 16) | (g << 8) | b;
+}
+
+/**
+ * Maps a normalized supply ratio in [0, 1] along a red-to-green spectrum.
+ */
+export function supplySpectrumColor(ratio: number): number {
+  const clamped = clamp01(ratio);
+  for (let i = 1; i < spectrumStops.length; i++) {
+    const prev = spectrumStops[i - 1];
+    const next = spectrumStops[i];
+    if (clamped <= next.ratio) {
+      const span = next.ratio - prev.ratio;
+      const localT = span > 0 ? (clamped - prev.ratio) / span : 0;
+      return interpolateHexColor(prev.color, next.color, localT);
+    }
+  }
+  return spectrumStops[spectrumStops.length - 1].color;
+}
+
+/**
+ * Computes discrete red-to-green gauge segments for the current supply ratio.
+ */
+export function solarSpectrumSegments(
+  supplyRatio: number,
+  segmentCount = 22,
+): SolarSpectrumSegment[] {
+  const count = Math.max(1, Math.floor(segmentCount));
+  const clamped = clamp01(supplyRatio);
+  const litCount = Math.round(clamped * count);
+
+  return Array.from({ length: count }, (_, index) => {
+    const ratio = count === 1 ? 1 : index / (count - 1);
+    return {
+      index,
+      ratio,
+      color: supplySpectrumColor(ratio),
+      lit: index < litCount,
+      activeEdge: litCount > 0 && index === litCount - 1,
+    };
+  });
+}
+
+/**
+ * Computes live Solar Farm telemetry (variable KWH, supply ratio, spectrum color,
+ * sun-tracker tilt, and mechanical speed) for a given elapsed simulation time.
+ */
+export function solarFarmTelemetry(elapsedMs: number): SolarFarmTelemetry {
+  const seconds = Math.max(0, elapsedMs) / 1000;
+  const wave =
+    0.5 +
+    0.35 * Math.sin(seconds * 0.42) +
+    0.11 * Math.sin(seconds * 1.3 + 0.9) +
+    0.04 * Math.sin(seconds * 3.1 + 2.0);
+  const supplyRatio = clamp01(wave);
+  const kwh = Math.round(
+    solarSupplyRange.minKwh +
+      supplyRatio * (solarSupplyRange.maxKwh - solarSupplyRange.minKwh),
+  );
+
+  return {
+    supplyRatio,
+    kwh,
+    kwhLabel: `${kwh} KWH`,
+    spectrumColor: supplySpectrumColor(supplyRatio),
+    trackerTilt: Math.sin(seconds * 0.65),
+    activitySpeed: 0.45 + supplyRatio * 1.15,
+  };
+}

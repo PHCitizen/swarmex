@@ -28,7 +28,7 @@ import { outletAppearance } from "../src/game/news/outlet-appearance";
 test("the restored machine shares the world with the merged News District", () => {
   expect(swapStationVisible).toBe(true);
   expect(newsRoad).toBe(avenue);
-  expect(worldBounds).toEqual({ x: -190, y: 0, width: 990, height: 460 });
+  expect(worldBounds).toEqual({ x: -190, y: -264, width: 990, height: 724 });
 });
 
 test("the GPU Farm sits entirely inside worldBounds and strictly left of the main building", () => {
@@ -43,10 +43,10 @@ test("the GPU Farm sits entirely inside worldBounds and strictly left of the mai
   expect(gpuFarmBounds.x + gpuFarmBounds.width).toBeLessThan(buildingBounds.x);
 });
 
-test("the initial campus overview frames the west farms through the east edge", () => {
+test("the initial campus overview frames the Coin Park, west farms, and east edge", () => {
   expect(floorPointAt(fittedFloorView, { x: 0, y: 0 })).toEqual({
     x: -180,
-    y: -12,
+    y: -258,
   });
   expect(floorPointAt(fittedFloorView, { x: 1, y: 1 })).toEqual({
     x: 800,

@@ -1,7 +1,7 @@
 import type Phaser from "phaser";
 import { type Area, worldSize } from "../building/building";
 import { pixelLettering } from "../building/pixel-lettering";
-import { newsRoadInView } from "../building/world-layout";
+import { newsRoadInView, worldBounds } from "../building/world-layout";
 import {
   avenue,
   deliveryPoint,
@@ -237,7 +237,12 @@ export function drawCityGround(scene: Phaser.Scene) {
   const ground = scene.add.graphics().setDepth(0);
   ground
     .fillStyle(0x1b2f36)
-    .fillRect(avenue.x, 0, worldSize.width - avenue.x, worldSize.height);
+    .fillRect(
+      avenue.x,
+      worldBounds.y,
+      worldSize.width - avenue.x,
+      worldBounds.height,
+    );
 
   const road = scene.add.graphics().setDepth(0);
   let roadWidth: number | undefined;
