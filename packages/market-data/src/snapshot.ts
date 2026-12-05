@@ -1,4 +1,5 @@
 export const marketSnapshotPath = "/api/coingecko/snapshot";
+export const marketSnapshotMaxAgeMs = 60 * 60_000;
 export const dayMs = 86_400_000;
 export const utcDay = (time: number) => Math.floor(time / dayMs) * dayMs;
 
@@ -12,5 +13,6 @@ export type MarketObservation = Readonly<{
 }>;
 export type MarketSnapshot = Readonly<{
   observedAt: string;
+  stale?: true;
   assets: Readonly<Partial<Record<string, MarketObservation>>>;
 }>;

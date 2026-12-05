@@ -110,7 +110,9 @@ export type DecisionReport = ReturnType<typeof decideHbar>;
 const usd = (value: number | null) =>
   value === null ? "unavailable" : `$${Number(value.toPrecision(5))}`;
 
-export function formatDecisionReport(report: DecisionReport): string {
+export function formatDecisionReport(
+  report: DecisionReport & Pick<MarketSnapshot, "stale">,
+): string {
   const evidence = report.decisions.map(
     ({ asset, quantity, signal, reason, indicators }) => {
       const { priceUsd, sma200Usd, relativeReturn30 } = indicators;
@@ -121,9 +123,8 @@ export function formatDecisionReport(report: DecisionReport): string {
       return `${asset}: ${signal} (${quantity} HBAR held). ${reason} Price: ${usd(priceUsd)}; SMA200: ${usd(sma200Usd)}; 30-day return vs BTC: ${relative}.`;
     },
   );
-  return [
-    ...evidence,
-    `Observed ${report.observedAt} (${report.priceSource}).`,
-    report.limitations,
-  ].join("\n");
+  const observation = report.stale
+    ? `Stale CoinGecko market data (observed ${report.observedAt}). ${report.priceSource}.`
+    : `Observed ${report.observedAt} (${report.priceSource}).`;
+  return [...evidence, observation, report.limitations].join("\n");
 }

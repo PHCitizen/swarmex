@@ -1,4 +1,8 @@
-import { type MarketSnapshot, marketSnapshotPath } from "@swarmex/market-data";
+import {
+  type MarketSnapshot,
+  marketSnapshotMaxAgeMs,
+  marketSnapshotPath,
+} from "@swarmex/market-data";
 import { readTestnetBalances } from "../../wallet/testnet-balances";
 import { decideHbar } from "./decision-report";
 
@@ -11,7 +15,6 @@ type SelectedAccount = Readonly<{
 }>;
 
 const unavailable = "CoinGecko market data is unavailable.";
-const maxAgeMs = 60 * 60_000;
 
 export function createCoinGeckoReview(
   selected: SelectedAccount,
@@ -38,7 +41,7 @@ export function createCoinGeckoReview(
         }
       });
       const assertCurrent = () => cancel.signal.throwIfAborted();
-      let result: Promise<ReturnType<typeof decideHbar>> | undefined;
+      let result: ReturnType<typeof run> | undefined;
       async function readMarket(): Promise<MarketSnapshot> {
         try {
           const response = await request(marketSnapshotPath, {
@@ -53,7 +56,7 @@ export function createCoinGeckoReview(
           const age = now() - at;
           if (
             !Number.isFinite(age) ||
-            age > maxAgeMs ||
+            age > marketSnapshotMaxAgeMs ||
             age < -60_000 ||
             new Date(at).toISOString() !== snapshot.observedAt
           )
@@ -75,7 +78,10 @@ export function createCoinGeckoReview(
             readMarket(),
           ]);
           assertCurrent();
-          return decideHbar(market, wallet.tinybars);
+          return {
+            ...decideHbar(market, wallet.tinybars),
+            stale: market.stale,
+          };
         } catch (error) {
           assertCurrent();
           throw error;
