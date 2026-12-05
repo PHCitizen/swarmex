@@ -2,7 +2,7 @@ import { Elysia } from "elysia";
 import type { AppEvent } from "../app-event";
 import { failure, securityHeaders } from "../http-response";
 import { createNewsStream } from "../news/stream";
-import { createAllowlist } from "./allowlist";
+import { type AllowedHosts, createAllowlist } from "./allowlist";
 
 const requestHeaders = [
   "accept",
@@ -24,13 +24,13 @@ const responseTypes = new Set([
 ]);
 
 export function createApi({
-  config,
+  allowedHosts,
   events,
 }: {
-  config: unknown;
+  allowedHosts: AllowedHosts;
   events: Pick<AppEvent, "addEventListener">;
 }) {
-  const isAllowed = createAllowlist(config);
+  const isAllowed = createAllowlist(allowedHosts);
 
   const proxy = async ({ request }: { request: Request }) => {
     const url = new URL(request.url);

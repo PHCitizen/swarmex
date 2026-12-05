@@ -197,7 +197,7 @@ test("invalid News config and an inaccessible SQLite file fail host startup clea
         port: 0,
         hostname: "127.0.0.1",
       }),
-      /Invalid News config/,
+      /Invalid API config at \/news/,
     );
   }
   await assert.rejects(

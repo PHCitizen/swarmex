@@ -3,13 +3,14 @@ import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { type TestContext, test } from "node:test";
+import { parseApiConfig } from "../src/api-config";
 import { startApiHost } from "../src/api-host";
 import { createAllowlist } from "../src/provider/allowlist";
 
 test("config validates exact origins, independently of path and query", () => {
-  const isAllowed = createAllowlist({
-    allowedHosts: [{ protocol: "https", host: "www.google.com" }],
-  });
+  const isAllowed = createAllowlist([
+    { protocol: "https", host: "www.google.com" },
+  ]);
   for (const url of [
     "https://www.google.com/",
     "https://www.google.com/search?q=pi",
@@ -36,7 +37,7 @@ test("config validates exact origins, independently of path and query", () => {
       { protocol: "https", host: "*.google.com" },
     ].map((entry) => ({ allowedHosts: [entry] })),
   ]) {
-    assert.throws(() => createAllowlist(config));
+    assert.throws(() => createAllowlist(parseApiConfig(config).allowedHosts));
   }
 });
 

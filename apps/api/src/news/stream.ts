@@ -4,9 +4,8 @@ const encoder = new TextEncoder();
 const heartbeatMs = 15_000;
 
 /**
- * Server-sent events for committed News Items. The stream carries only live
- * `news:item` events; it does not replay stored rows, so a browser refresh
- * starts a fresh city with no historical deliveries.
+ * The stream carries only live `news:item` events. It does not replay
+ * stored rows, so a browser refresh starts a fresh city.
  */
 export function createNewsStream(
   events: Pick<AppEvent, "addEventListener">,

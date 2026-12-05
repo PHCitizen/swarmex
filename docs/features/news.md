@@ -46,9 +46,27 @@ The host logs new items as `[News] <displayName>: <title>`, for example `[News] 
 
 `apps/api/src/api-host.ts` owns host composition through `startApiHost(...)`. It validates configuration and opens storage before listening, subscribes the logger before starting workers, and returns the listening `url` and an asynchronous, idempotent `stop()`. Shutdown unregisters the logger, stops ingestion, closes SQLite, and closes the HTTP server. The executable calls this cleanup on SIGINT or SIGTERM.
 
+## Generate fake news for local development
+
+Add `fakeNews` alongside `allowedHosts` in `apps/api/config.json`:
+
+```json
+{
+  "allowedHosts": [],
+  "fakeNews": {
+    "news_id": ["Lantern Wire", "Moonberry Post"],
+    "new_item_ms": 3000
+  }
+}
+```
+
+The API waits one interval, then emits one `news:item` per interval. Each item uses a randomly selected `news_id` as its provider display name (`sourceDisplayName`), a stable synthetic `sourceUrl` for that provider, and a randomly selected headline prefixed with `[Fake]`. `news_id` must contain at least one non-blank string; `new_item_ms` must be an integer from 1 to 2147483647.
+
+Fake items use the existing live stream, not SQLite, and their cursors are separate from the ingestion cursor. You can use `fakeNews` with or without `news`. Remove `fakeNews` to disable it.
+
 ## Live news events and the frontend city
 
-`GET /api/news/events` is a server-sent event stream (`apps/api/src/news/stream.ts`). Each committed News Item produces one `data: {...}` frame containing the same `news:item` payload that the module dispatched, so `sourceUrl` plus `identity` remain the deduplication key. The stream carries only live events and never replays stored history: refreshing the browser starts an empty city, and outlet buildings are recreated as new items arrive. A periodic comment frame keeps idle connections open.
+`GET /api/news/events` is a server-sent event stream (`apps/api/src/news/stream.ts`). Each `news:item` event, whether from feed ingestion or the fake news generator, produces one `data: {...}` frame with the same payload, so `sourceUrl` plus `identity` remain the deduplication key. The stream carries only live events and never replays stored history: refreshing the browser starts an empty city, and outlet buildings are recreated as new items arrive. A periodic comment frame keeps idle connections open.
 
 `apps/web/src/main.tsx` opens the stream with the browser's `EventSource` after the Phaser scene and synthetic feed are ready, and closes it on teardown. `apps/web/src/game/news/` owns the session-only city state:
 

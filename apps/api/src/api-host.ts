@@ -2,10 +2,11 @@ import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { node } from "@elysiajs/node";
 import { Elysia } from "elysia";
+import { parseApiConfig } from "./api-config";
 import { AppEvent } from "./app-event";
 import { failure } from "./http-response";
 import { createNews } from "./news";
-import { parseNewsConfig } from "./news/config";
+import { startFakeNews } from "./news/fake-news";
 import { registerNewsLogger } from "./news/logger";
 import { createApi } from "./provider/proxy";
 
@@ -37,13 +38,7 @@ export async function startApiHost({
   logger = console,
 }: HostOptions) {
   const allowedRequestHosts = new Set<string>();
-  let providerConfig = config;
-  let newsConfig: ReturnType<typeof parseNewsConfig> | undefined;
-  if (config && typeof config === "object" && "news" in config) {
-    const { news, ...provider } = config;
-    newsConfig = parseNewsConfig(news);
-    providerConfig = provider;
-  }
+  const { allowedHosts, news: newsConfig, fakeNews } = parseApiConfig(config);
   const events = new AppEvent();
   const app = new Elysia({ adapter: node() })
     .onRequest(({ request }) => {
@@ -53,7 +48,7 @@ export async function startApiHost({
         return failure(403, "Use the local API address.");
       }
     })
-    .use(createApi({ config: providerConfig, events }));
+    .use(createApi({ allowedHosts, events }));
 
   let news: ReturnType<typeof createNews> | undefined;
   let unsubscribe: (() => void) | undefined;
@@ -101,11 +96,13 @@ export async function startApiHost({
     allowedRequestHosts.add("localhost");
   }
   news?.start();
+  const stopFakeNews = fakeNews && startFakeNews(fakeNews, events);
   let stopping: Promise<void> | undefined;
   return {
     url: `http://${urlHost}:${actualPort}`,
     stop(): Promise<void> {
       stopping ??= (async () => {
+        stopFakeNews?.();
         unsubscribe?.();
         try {
           await news?.stop();
