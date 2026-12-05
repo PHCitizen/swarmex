@@ -1,5 +1,6 @@
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { createCoinGeckoReview } from "./agents/coingecko/review";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
 import { CouncilChat } from "./chat/council-chat";
 import { CouncilChatSession } from "./chat/council-chat-session";
@@ -79,6 +80,7 @@ function App() {
       events: feed,
       settings: () => completionSettings.current(),
       swap,
+      coingeckoReview: createCoinGeckoReview(signing),
     });
     let disposed = false;
     let stopNewsStream: (() => void) | undefined;
@@ -112,7 +114,7 @@ function App() {
       completion.close();
       setRunDemo(null);
     };
-  }, [feed, completionSettings, treasury, swap]);
+  }, [feed, completionSettings, signing, treasury, swap]);
 
   return (
     <main>

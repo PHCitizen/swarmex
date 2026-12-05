@@ -5,3 +5,5 @@ Select **Open settings** to configure the completion provider and your Hedera te
 To restore all three credentials on reload, check **Remember credentials on this browser** and select **Save**. This stores them unencrypted in browser storage, where scripts running on this site or anyone with access to the browser profile can read them. Use only a trusted device and a dedicated testnet account.
 
 To remove the stored credentials, uncheck the box and select **Save**. They remain usable on the current page but won't be restored on reload. Closing Settings without saving doesn't change the stored credentials.
+
+Requesting a [CoinGecko wallet review](coingecko-agent.md) can save short notes in this browser independently of credential storage. The notes are keyed by a hash of the reviewer and selected account, not by a stored account ID. Clear this site's browser data to remove notes.

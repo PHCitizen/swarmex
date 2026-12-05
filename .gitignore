@@ -3,7 +3,10 @@ node_modules/
 dist/
 playwright-report/
 test-results/
+/apps/api/.env
 /apps/api/config.json
+/apps/api/coingecko-cache.json
+/apps/api/coingecko-cache.json.*.tmp
 news.sqlite
 news.sqlite-journal
 news.sqlite-wal

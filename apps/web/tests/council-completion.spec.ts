@@ -64,7 +64,7 @@ for (const failure of [
       .getByRole("button", { name: "Ask the Council", exact: true })
       .click();
     await page
-      .getByLabel("Ask about the dialogue or request a swap")
+      .getByRole("textbox", { name: /Ask about the dialogue/ })
       .fill("what going on?");
     await page.getByRole("button", { name: "Send question" }).click();
     await expect(page.getByRole("alert")).toContainText(failure.expected, {
@@ -98,18 +98,17 @@ test("the Council guide can recover after a provider failure without reusing an 
   await page
     .getByRole("button", { name: "Ask the Council", exact: true })
     .click();
+  const question = page.getByRole("textbox", {
+    name: /Ask about the dialogue/,
+  });
   for (const status of [401, 404]) {
-    await page
-      .getByLabel("Ask about the dialogue or request a swap")
-      .fill("what going on?");
+    await question.fill("what going on?");
     await page.getByRole("button", { name: "Send question" }).click();
     await expect(page.getByRole("alert")).toContainText(`HTTP ${status}`, {
       timeout: 20_000,
     });
   }
-  await page
-    .getByLabel("Ask about the dialogue or request a swap")
-    .fill("Try again");
+  await question.fill("Try again");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect(page.getByRole("log", { name: "Chat messages" })).toContainText(
     "The provider connection is working again.",
@@ -231,12 +230,13 @@ test("the Council guide offers the swap tool and sends its real validation failu
     .getByRole("button", { name: "Ask the Council", exact: true })
     .click();
   await page
-    .getByLabel("Ask about the dialogue or request a swap")
+    .getByRole("textbox", { name: /Ask about the dialogue/ })
     .fill("Swap 0.01 HBAR to DOGE");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect.poll(() => requests.length, { timeout: 20_000 }).toBe(2);
   expect(requests[0].tools?.map((tool) => tool.function.name)).toEqual([
     "swap",
+    "run_coingecko_review",
   ]);
   const result = requests[1].messages.find(
     (message) => message.role === "tool",

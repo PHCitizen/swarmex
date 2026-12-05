@@ -36,7 +36,7 @@ export function createSwapTool(handler: SwapToolHandler) {
 
 ## Register tools
 
-Compose tool builders in `apps/web/src/agent-tools/index.ts`. Export `AgentToolHandlers` (optional handler map) and `createAgentTools(handlers)`, returning `defineExtension({ name, tools })` when at least one handler is present or `undefined` when empty so runtimes install nothing for unconfigured toolsets.
+Compose tool builders in `apps/web/src/agent-tools/index.ts`. Export `AgentToolHandlers` and `createAgentTools(handlers)`, returning `undefined` when empty so runtimes install nothing for unconfigured toolsets. The Council guide gets the configured swap and review tools together in an isolated routing pass. `createCoinGeckoReviewerTools` composes the separate child toolset with handlers bound to that run.
 
 ## Adapt and wire in the consumer
 
@@ -45,7 +45,11 @@ Keep domain logic and session adapters in the consuming feature module (for exam
 - Export the testable core action returning structured data (`prepareChatSwap(swap, request)`).
 - Export a thin handler adapter returning `Promise<string>` (`createChatSwapHandler(swap)`).
 
-Accept only the domain session (`swap?: SwapSession`) at the feature boundary (`apps/web/src/chat/browser-completion-runtime.ts`). Instantiate `createAgentTools({ swap: createChatSwapHandler(swap) })` inside the feature runtime rather than in `main.tsx`, and attach extensions only to the conversations authorized to call them (`council-guide:` sessions).
+Accept only the domain session (`swap?: SwapSession`) at the feature boundary (`apps/web/src/chat/browser-completion-runtime.ts`). Instantiate `createAgentTools({ swap: createChatSwapHandler(swap) })` inside the feature runtime rather than in `main.tsx`, and attach extensions only to the conversations authorized to call them. The browser completion runtime checks the active conversation ID, one-use grant, and recognized action (if any) at execution; schemas do not authorize calls. The routing pass uses only user questions, not Character dialogue or tool results from earlier turns.
+
+A reusable memory builder takes a scope string and a binder at setup. The binder supplies the consumer's already-scoped args-only handler; the scope is not part of the model-facing arguments. Storage and wire formatting stay in the consumer.
+
+**Durable delegation exception:** `run_coingecko_review` forwards its execution API and context to the runtime adapter. The child must be owned by the running tool task so it can execute while the parent waits and be cancelled with it. Calling back into the serialized browser completion queue would deadlock. Verdict, memory, and swap handlers don't need this API.
 
 ## Completion checks
 

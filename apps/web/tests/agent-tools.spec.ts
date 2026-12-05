@@ -6,9 +6,15 @@ import {
 import { expect, test } from "@playwright/test";
 import { Check } from "@sinclair/typebox/value";
 import {
+  coinGeckoReviewToolParameters,
   createAgentTools,
+  createCoinGeckoReviewTool,
+  createReviewMemoryTool,
+  createSubmitCoinGeckoReviewTool,
   createSwapTool,
+  reviewMemoryToolParameters,
   type SwapToolArgs,
+  submitCoinGeckoReviewToolParameters,
   swapToolParameters,
 } from "../src/agent-tools";
 
@@ -78,6 +84,108 @@ test("createAgentTools installs configured tools into a registry and omits empty
   const installed = registry.snapshot().tools();
   expect(installed).toHaveLength(1);
   expect(installed[0].tool.name).toBe("swap");
+});
+
+test("the CoinGecko tool delegates without accepting model-supplied wallet input", async () => {
+  expect(Check(coinGeckoReviewToolParameters, {})).toBe(true);
+  expect(Check(coinGeckoReviewToolParameters, { accountId: "0.0.42" })).toBe(
+    false,
+  );
+  const run = (tool: ReturnType<typeof createCoinGeckoReviewTool>) =>
+    tool.execute({}, {} as ToolExecutionApi, BACKGROUND_CONTEXT);
+  expect(await run(createCoinGeckoReviewTool(async () => "reviewed"))).toEqual({
+    output: [{ type: "text", text: "reviewed" }],
+  });
+  await expect(
+    run(
+      createCoinGeckoReviewTool(async () => {
+        throw new Error("Market unavailable");
+      }),
+    ),
+  ).rejects.toThrow("Market unavailable");
+});
+
+test("the candidate submission tool accepts verdicts, not model-supplied signals or stops", () => {
+  const verdict = {
+    candidateId: "saucerswap",
+    verdict: "APPROVE",
+    reason: "Relative strength supports entry.",
+  };
+  expect(
+    Check(submitCoinGeckoReviewToolParameters, { verdicts: [verdict] }),
+  ).toBe(true);
+  expect(
+    Check(submitCoinGeckoReviewToolParameters, {
+      verdicts: [{ ...verdict, verdict: "BUY" }],
+    }),
+  ).toBe(false);
+  expect(
+    Check(submitCoinGeckoReviewToolParameters, {
+      verdicts: [{ ...verdict, stop: 1 }],
+    }),
+  ).toBe(false);
+});
+
+test("the candidate submission tool returns the scoped handler's response and propagates rejection", async () => {
+  const args = {
+    verdicts: [
+      {
+        candidateId: "saucerswap",
+        verdict: "VETO",
+        reason: "Wait for the next close.",
+      },
+    ],
+  };
+  const run = (tool: ReturnType<typeof createSubmitCoinGeckoReviewTool>) =>
+    tool.execute(args, {} as ToolExecutionApi, BACKGROUND_CONTEXT);
+  expect(
+    await run(
+      createSubmitCoinGeckoReviewTool(
+        async ({ verdicts }) => verdicts[0].reason,
+      ),
+    ),
+  ).toEqual({
+    output: [{ type: "text", text: "Wait for the next close." }],
+  });
+  await expect(
+    run(
+      createSubmitCoinGeckoReviewTool(async () => {
+        throw new Error("A CoinGecko review was already submitted.");
+      }),
+    ),
+  ).rejects.toThrow("already submitted");
+});
+
+test("review memory accepts only bounded read and write arguments, not a scope", async () => {
+  const read = { operation: "read" };
+  const write = { operation: "write", note: "Check the next completed close." };
+  expect(Check(reviewMemoryToolParameters, read)).toBe(true);
+  expect(Check(reviewMemoryToolParameters, write)).toBe(true);
+  for (const invalid of [
+    { ...read, scope: "another-agent" },
+    { ...read, note: "Unexpected" },
+    { operation: "write" },
+    { operation: "write", note: "   " },
+    { operation: "write", note: "x".repeat(1001) },
+  ]) {
+    expect(Check(reviewMemoryToolParameters, invalid)).toBe(false);
+  }
+  const tool = createReviewMemoryTool("configured-review-scope", (scope) => {
+    expect(scope).toBe("configured-review-scope");
+    return async (args) => {
+      if (args.operation === "read") throw new Error("Storage unavailable");
+      return args.note;
+    };
+  });
+  const run = (args: object) =>
+    tool.execute(args, {} as ToolExecutionApi, BACKGROUND_CONTEXT);
+  expect(await run(write)).toEqual({
+    output: [{ type: "text", text: "Check the next completed close." }],
+  });
+  await expect(run(read)).rejects.toThrow("Storage unavailable");
+  await expect(run({ ...write, scope: "spoofed" })).rejects.toThrow(
+    "Invalid review memory request",
+  );
 });
 
 test("swapToolParameters validates required fields and slippage bounds", () => {

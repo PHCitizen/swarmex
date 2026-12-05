@@ -1,0 +1,6 @@
+{
+  "name": "@swarmex/market-data",
+  "private": true,
+  "type": "module",
+  "exports": "./src/snapshot.ts"
+}

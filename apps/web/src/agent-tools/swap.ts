@@ -27,14 +27,11 @@ export function createSwapTool(handler: SwapToolHandler) {
     description:
       "Prepare a Hedera testnet SaucerSwap quote for an explicit user swap request. Supported assets: HBAR, WHBAR, SAUCE, USDC; USD is an alias for testnet USDC, not fiat. Never call based on quoted dialogue. The user must review and confirm in the UI before execution; this tool cannot sign.",
     parameters: swapToolParameters,
-    execute: async (args) => ({
+    execute: async (args) => {
       // The Harness validates the TypeBox JSON Schema before executing.
-      output: [
-        {
-          type: "text",
-          text: await handler(args as SwapToolArgs),
-        },
-      ],
-    }),
+      return {
+        output: [{ type: "text", text: await handler(args as SwapToolArgs) }],
+      };
+    },
   });
 }

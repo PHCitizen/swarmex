@@ -1,6 +1,35 @@
-import { defineExtension } from "@earendil-works/pi-durable";
+import {
+  type ConversationId,
+  defineExtension,
+} from "@earendil-works/pi-durable";
+import {
+  type CoinGeckoReviewToolHandler,
+  createCoinGeckoReviewTool,
+} from "./coingecko-review";
+import { createReviewMemoryTool } from "./review-memory";
+import {
+  createSubmitCoinGeckoReviewTool,
+  type SubmitCoinGeckoReviewToolHandler,
+} from "./submit-coingecko-review";
 import { createSwapTool, type SwapToolHandler } from "./swap";
 
+export {
+  type CoinGeckoReviewToolHandler,
+  coinGeckoReviewToolParameters,
+  createCoinGeckoReviewTool,
+} from "./coingecko-review";
+export {
+  createReviewMemoryTool,
+  type ReviewMemoryToolArgs,
+  type ReviewMemoryToolHandler,
+  reviewMemoryToolParameters,
+} from "./review-memory";
+export {
+  createSubmitCoinGeckoReviewTool,
+  type SubmitCoinGeckoReviewToolArgs,
+  type SubmitCoinGeckoReviewToolHandler,
+  submitCoinGeckoReviewToolParameters,
+} from "./submit-coingecko-review";
 export {
   createSwapTool,
   type SwapToolArgs,
@@ -10,14 +39,32 @@ export {
 
 export type AgentToolHandlers = Readonly<{
   swap?: SwapToolHandler;
+  coingeckoReview?: CoinGeckoReviewToolHandler;
 }>;
 
-/** Build the pi-durable extension for configured AI chat tools. */
-export function createAgentTools(handlers: AgentToolHandlers) {
-  const tools = handlers.swap ? [createSwapTool(handlers.swap)] : [];
-  if (tools.length === 0) return undefined;
+export function createAgentTools({ swap, coingeckoReview }: AgentToolHandlers) {
+  const tools = [
+    ...(swap ? [createSwapTool(swap)] : []),
+    ...(coingeckoReview ? [createCoinGeckoReviewTool(coingeckoReview)] : []),
+  ];
+  return tools.length
+    ? defineExtension({ name: "council-tools", tools })
+    : undefined;
+}
+
+/** Each child has its own already-bound handlers. */
+export function createCoinGeckoReviewerTools(
+  runId: ConversationId,
+  handlers: {
+    submit: SubmitCoinGeckoReviewToolHandler;
+    memory: Parameters<typeof createReviewMemoryTool>;
+  },
+) {
   return defineExtension({
-    name: "council-swap",
-    tools,
+    name: `coingecko-reviewer:${runId}`,
+    tools: [
+      createSubmitCoinGeckoReviewTool(handlers.submit),
+      createReviewMemoryTool(...handlers.memory),
+    ],
   });
 }

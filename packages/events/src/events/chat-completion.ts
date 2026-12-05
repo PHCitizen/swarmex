@@ -14,6 +14,12 @@ const requested = t.Object({
   requestId: t.String({ minLength: 1 }),
   sessionId: t.String({ minLength: 1 }),
   messages: t.Array(message),
+  // The guide routes tools using the raw question, without Character dialogue.
+  councilQuestion: t.Optional(t.String({ minLength: 1 })),
+  // Set by the chat session from the current user's raw turn, never model input.
+  intent: t.Optional(
+    t.Union([t.Literal("coingecko-review"), t.Literal("swap")]),
+  ),
 });
 
 const succeeded = t.Object({

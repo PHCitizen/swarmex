@@ -5,6 +5,10 @@ import { Elysia } from "elysia";
 import { parseApiConfig } from "./api-config";
 import { AppEvent } from "./app-event";
 import { failure } from "./http-response";
+import {
+  type CoinGeckoOptions,
+  createCoinGeckoMarket,
+} from "./market/coingecko";
 import { createNews } from "./news";
 import { startFakeNews } from "./news/fake-news";
 import { registerNewsLogger } from "./news/logger";
@@ -15,6 +19,7 @@ type HostOptions = {
   port: number;
   hostname: string;
   newsStartupDelayMs?: number;
+  coingecko?: CoinGeckoOptions;
   logger?: Pick<Console, "log" | "error">;
 };
 
@@ -37,6 +42,7 @@ export async function startApiHost({
   port,
   hostname,
   newsStartupDelayMs = 60_000,
+  coingecko,
   logger = console,
 }: HostOptions) {
   const allowedRequestHosts = new Set<string>();
@@ -50,7 +56,8 @@ export async function startApiHost({
         return failure(403, "Use the local API address.");
       }
     })
-    .use(createApi({ allowedHosts, events }));
+    .use(createApi({ allowedHosts, events }))
+    .use(createCoinGeckoMarket(coingecko));
 
   let news: ReturnType<typeof createNews> | undefined;
   let unsubscribe: (() => void) | undefined;

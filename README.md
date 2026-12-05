@@ -32,4 +32,6 @@ pnpm test
 
 The frontend tests and Playwright configuration live in `apps/web`.
 
+Optional CoinGecko access and its server-side API key are described in [CoinGecko wallet review setup](docs/features/coingecko-agent.md#enable-market-data).
+
 Optional backend News ingestion and console logging are described in [News setup](docs/features/news.md#enable-ingestion-in-the-api-host).
