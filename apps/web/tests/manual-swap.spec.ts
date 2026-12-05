@@ -4,8 +4,8 @@ import type {
   SwapOutcome,
   SwapQuote,
 } from "@swarmex/saucerswap";
-import { ManualSwapSession } from "../src/debugger/manual-swap-session";
-import { SwapQuoteSession } from "../src/debugger/swap-quote-session";
+import { ManualSwapSession } from "../src/swap/manual-swap-session";
+import { SwapQuoteSession } from "../src/swap/swap-quote-session";
 import { SigningSession } from "../src/swap-settings/signing-session";
 
 const quote: SwapQuote = {

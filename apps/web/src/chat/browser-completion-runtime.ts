@@ -16,6 +16,8 @@ import {
   completionProviderUrl,
   isCompleteSettings,
 } from "../completion-settings/settings";
+import type { ChatSwapSession } from "../swap/chat-swap-session";
+import { createSwapTools } from "./swap-tools";
 
 type Request = Extract<Events, { type: "chat:completion-request" }>;
 type MessageInput = Request["messages"][number];
@@ -23,6 +25,7 @@ type MessageInput = Request["messages"][number];
 export type BrowserCompletionRuntimeOptions = Readonly<{
   events: Pick<AppEvent, "addEventListener" | "dispatchEvent">;
   settings: () => CompletionSettings;
+  swap?: ChatSwapSession;
 }>;
 
 const providerId = "openai-compatible";
@@ -101,6 +104,7 @@ function answerText(entry: EntryRecord | undefined): string {
 
 class Runtime {
   readonly models = createModels();
+  readonly swapTools;
   readonly #conversations = new Map<string, Promise<Conversation>>();
   #harness: Harness | undefined;
   #apiKey = "";
@@ -110,7 +114,9 @@ class Runtime {
     readonly storage: IndexedDbStorage,
     readonly settings: CompletionSettings,
     readonly baseUrl: string,
+    swap?: ChatSwapSession,
   ) {
+    this.swapTools = swap ? createSwapTools(swap) : undefined;
     const api = openAICompletionsApi();
     this.models.setProvider(
       createProvider<"openai-completions">({
@@ -199,6 +205,10 @@ class Runtime {
           ownership: { kind: "ownerless" },
           agent: {
             model: { provider: providerId, modelId: this.settings.model },
+            extensions:
+              this.swapTools && request.sessionId.startsWith("council-guide:")
+                ? [this.swapTools]
+                : [],
             ...(instructions ? { instructions } : {}),
           },
         },
@@ -216,6 +226,7 @@ class Runtime {
 async function openRuntime(
   settings: CompletionSettings,
   baseUrl: string,
+  swap?: ChatSwapSession,
 ): Promise<Runtime> {
   if (!navigator.locks) {
     throw new Error("Open this page on localhost or HTTPS to use storage.");
@@ -249,8 +260,9 @@ async function openRuntime(
         let storage: IndexedDbStorage | undefined;
         try {
           storage = await IndexedDbStorage.open(storageName);
-          const runtime = new Runtime(storage, settings, baseUrl);
+          const runtime = new Runtime(storage, settings, baseUrl, swap);
           const registry = createRegistry();
+          if (runtime.swapTools) registry.install(runtime.swapTools);
           const harness = await Harness.open(
             storage,
             { models: runtime.models, registry },
@@ -278,6 +290,7 @@ function redact(message: string, apiKey: string): string {
 export function startBrowserCompletionRuntime({
   events,
   settings,
+  swap,
 }: BrowserCompletionRuntimeOptions): () => void {
   let disposed = false;
   const runtimes = new Map<string, Promise<Runtime>>();
@@ -300,10 +313,12 @@ export function startBrowserCompletionRuntime({
     const existing = runtimes.get(key);
     if (existing) return existing;
 
-    const runtime = openRuntime(snapshot, baseUrl).catch((error: unknown) => {
-      runtimes.delete(key);
-      throw error;
-    });
+    const runtime = openRuntime(snapshot, baseUrl, swap).catch(
+      (error: unknown) => {
+        runtimes.delete(key);
+        throw error;
+      },
+    );
     runtimes.set(key, runtime);
     return runtime;
   }

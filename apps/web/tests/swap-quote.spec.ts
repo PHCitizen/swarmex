@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { SwapQuote } from "@swarmex/saucerswap";
-import { SwapQuoteSession } from "../src/debugger/swap-quote-session";
+import { SwapQuoteSession } from "../src/swap/swap-quote-session";
 
 const quote: SwapQuote = {
   from: "HBAR",

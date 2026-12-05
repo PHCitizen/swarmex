@@ -13,10 +13,12 @@ export function ManualSwapControls({
   session,
   quote,
   maxFee,
+  manageLifecycle = true,
 }: {
   session: ManualSwapSession;
   quote: SwapQuote | undefined;
   maxFee: number;
+  manageLifecycle?: boolean;
 }) {
   const id = useId();
   const { attempt } = useSyncExternalStore(session.subscribe, session.current);
@@ -24,6 +26,7 @@ export function ManualSwapControls({
   const confirmation = session.activeConfirmation(quote);
 
   useEffect(() => {
+    if (!manageLifecycle) return;
     function leavePage() {
       session.leavePage();
     }
@@ -32,7 +35,7 @@ export function ManualSwapControls({
       window.removeEventListener("pagehide", leavePage);
       leavePage();
     };
-  }, [session]);
+  }, [session, manageLifecycle]);
 
   return (
     <>

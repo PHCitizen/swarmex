@@ -1,10 +1,10 @@
 import { createSaucerSwap, type SwapRequest } from "@swarmex/saucerswap";
 import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { ManualSwapControls } from "../swap/manual-swap-controls";
+import { ManualSwapSession } from "../swap/manual-swap-session";
+import { SwapQuoteAmounts } from "../swap/swap-quote-amounts";
+import { SwapQuoteSession } from "../swap/swap-quote-session";
 import type { SigningSession } from "../swap-settings/signing-session";
-import { ManualSwapControls } from "./manual-swap-controls";
-import { ManualSwapSession } from "./manual-swap-session";
-import { SwapQuoteAmounts } from "./swap-quote-amounts";
-import { SwapQuoteSession } from "./swap-quote-session";
 
 const client = createSaucerSwap({ network: "testnet" });
 const assets = client.supportedAssets;
