@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import { initialViewBounds } from "../src/game/building/world-layout";
 
 // Match the initial composition so canvas samples map directly to world units.
-test.use({ viewport: { width: 1232, height: 616 } });
+test.use({ viewport: { width: 1960, height: 888 } });
 
 test("opens the floor with the regular Characters at the Frontdesk without a backend", async ({
   page,
@@ -12,7 +12,7 @@ test("opens the floor with the regular Characters at the Frontdesk without a bac
   await page.route("**/*", (route) =>
     ["document", "script", "stylesheet"].includes(
       route.request().resourceType(),
-    )
+    ) || new URL(route.request().url()).pathname.startsWith("/logos/")
       ? route.continue()
       : route.abort(),
   );

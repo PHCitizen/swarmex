@@ -43,14 +43,14 @@ test("the GPU Farm sits entirely inside worldBounds and strictly left of the mai
   expect(gpuFarmBounds.x + gpuFarmBounds.width).toBeLessThan(buildingBounds.x);
 });
 
-test("the initial composition frames the main building, first two outlets, and station", () => {
+test("the initial campus overview frames the west farms through the east edge", () => {
   expect(floorPointAt(fittedFloorView, { x: 0, y: 0 })).toEqual({
-    x: 0,
-    y: -24,
+    x: -180,
+    y: -12,
   });
   expect(floorPointAt(fittedFloorView, { x: 1, y: 1 })).toEqual({
-    x: 616,
-    y: 284,
+    x: 800,
+    y: 432,
   });
   expect(buildingBounds.x + buildingBounds.width).toBeLessThan(worldSize.width);
   for (const slot of outletSlots) {

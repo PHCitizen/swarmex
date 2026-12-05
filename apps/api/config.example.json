@@ -1,6 +1,7 @@
 {
   "allowedHosts": [
     { "protocol": "https", "host": "api.openai.com" },
+    { "protocol": "https", "host": "openrouter.ai" },
     { "protocol": "https", "host": "chatgpt.com" },
     { "protocol": "http", "host": "127.0.0.1:11434" },
     { "protocol": "http", "host": "localhost:11434" }
