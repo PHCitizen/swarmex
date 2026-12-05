@@ -19,5 +19,9 @@
         "pollIntervalMs": 60000
       }
     ]
+  },
+  "fakeNews": {
+    "news_id": ["Lantern Wire", "Moonberry Post"],
+    "new_item_ms": 3000
   }
 }

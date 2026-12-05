@@ -1,5 +1,4 @@
 import * as t from "@sinclair/typebox";
-import { Value } from "@sinclair/typebox/value";
 
 const sourceSchema = t.Object(
   {
@@ -10,7 +9,7 @@ const sourceSchema = t.Object(
   { additionalProperties: false },
 );
 
-const newsConfigSchema = t.Object(
+export const newsConfigSchema = t.Object(
   {
     databasePath: t.String({ pattern: "\\S" }),
     sources: t.Array(sourceSchema, { minItems: 1 }),
@@ -18,27 +17,31 @@ const newsConfigSchema = t.Object(
   { additionalProperties: false },
 );
 
-function assertHttpUrl(url: string): void {
-  const parsed = URL.parse(url);
-  if (
-    !parsed ||
-    !["http:", "https:"].includes(parsed.protocol) ||
-    parsed.username ||
-    parsed.password ||
-    parsed.hash
-  ) {
-    throw new Error(
-      "Invalid News config: each sources[].url must be an absolute HTTP(S) URL without credentials or a fragment.",
-    );
-  }
-}
+export const fakeNewsConfigSchema = t.Object(
+  {
+    news_id: t.Array(t.String({ pattern: "\\S" }), { minItems: 1 }),
+    new_item_ms: t.Integer({ minimum: 1, maximum: 2_147_483_647 }),
+  },
+  { additionalProperties: false },
+);
 
-export function parseNewsConfig(value: unknown) {
-  if (!Value.Check(newsConfigSchema, value)) {
-    throw new Error(
-      "Invalid News config: expected databasePath and a non-empty sources array, each with url, displayName, and integer pollIntervalMs (1–2147483647).",
-    );
+export type FakeNewsConfig = t.Static<typeof fakeNewsConfigSchema>;
+
+export function assertNewsSourceUrls(
+  config: t.Static<typeof newsConfigSchema>,
+): void {
+  for (const [index, { url }] of config.sources.entries()) {
+    const parsed = URL.parse(url);
+    if (
+      !parsed ||
+      !["http:", "https:"].includes(parsed.protocol) ||
+      parsed.username ||
+      parsed.password ||
+      parsed.hash
+    ) {
+      throw new Error(
+        `Invalid API config at /news/sources/${index}/url: expected an absolute HTTP(S) URL without credentials or a fragment.`,
+      );
+    }
   }
-  for (const source of value.sources) assertHttpUrl(source.url);
-  return value;
 }

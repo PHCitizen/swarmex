@@ -197,7 +197,7 @@ test("invalid News config and an inaccessible SQLite file fail host startup clea
         port: 0,
         hostname: "127.0.0.1",
       }),
-      /Invalid News config/,
+      /Invalid API config at \/news/,
     );
   }
   await assert.rejects(
@@ -266,6 +266,7 @@ test(
       config,
       port: 0,
       hostname: "127.0.0.1",
+      newsStartupDelayMs: 0,
       logger: { log: () => seeded.resolve(), error: assert.fail },
     });
     stopHost = () => seed.stop();
@@ -279,6 +280,7 @@ test(
       config,
       port: 0,
       hostname: "127.0.0.1",
+      newsStartupDelayMs: 0,
       logger: {
         log: (...args) => {
           logs.push(args);
@@ -346,6 +348,7 @@ test(
       },
       port: 0,
       hostname: "127.0.0.1",
+      newsStartupDelayMs: 0,
       logger: {
         log: (line: string) => {
           logs.push(line);
@@ -407,6 +410,7 @@ test(
       },
       port: 0,
       hostname: "127.0.0.1",
+      newsStartupDelayMs: 0,
       logger: {
         log: (line: string) => {
           if (line === "[News] Retry Source: Second" && !failed) {
@@ -436,8 +440,48 @@ test(
   },
 );
 
+test("the API delays its first News poll for 60 seconds and cancels it on shutdown", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const poll = t.mock.method(
+    globalThis,
+    "fetch",
+    async () => new Response(null, { status: 204 }),
+  );
+  const start = () =>
+    startApiHost({
+      config: {
+        allowedHosts: [],
+        news: {
+          databasePath: ":memory:",
+          sources: [
+            {
+              url: "https://example.com/rss",
+              displayName: "Example Wire",
+              pollIntervalMs: 60_000,
+            },
+          ],
+        },
+      },
+      port: 0,
+      hostname: "127.0.0.1",
+    });
+
+  const host = await start();
+  t.after(host.stop);
+  t.mock.timers.tick(59_999);
+  assert.equal(poll.mock.callCount(), 0);
+  t.mock.timers.tick(1);
+  assert.equal(poll.mock.callCount(), 1);
+  await host.stop();
+
+  const stoppedEarly = await start();
+  await stoppedEarly.stop();
+  t.mock.timers.tick(60_000);
+  assert.equal(poll.mock.callCount(), 1);
+});
+
 test(
-  "the API executable ingests News and exits cleanly on SIGTERM",
+  "the API executable serves health and exits cleanly on SIGTERM before News polling starts",
   {
     timeout: 10_000,
     // Windows has no signal delivery: child.kill("SIGTERM") terminates the child
@@ -450,11 +494,10 @@ test(
   async (t) => {
     const directory = await mkdtemp(join(tmpdir(), "swarmex-host-process-"));
     let stopChild = async () => {};
+    let polls = 0;
     const upstream = createServer((_request, response) => {
-      response.end(`<rss version="2.0"><channel>
-      <title>Fixture</title><link>https://example.com</link><description>Fixture</description>
-      <item><guid>cli</guid><title>CLI report</title></item>
-    </channel></rss>`);
+      polls += 1;
+      response.writeHead(204).end();
     });
     t.after(async () => {
       await stopChild();
@@ -508,24 +551,29 @@ test(
     };
     let output = "";
     let errors = "";
-    const logged = completion();
+    const ready = completion();
     child.stdout.on("data", (chunk) => {
       output += chunk;
-      if (output.includes("[News] CLI Source: CLI report")) logged.resolve();
+      if (output.includes("Swarmex API listening on ")) ready.resolve();
     });
     child.stderr.on("data", (chunk) => {
       errors += chunk;
     });
     await Promise.race([
-      logged.promise,
+      ready.promise,
       exited.then(() => {
-        throw new Error(`Host exited before logging News: ${errors}`);
+        throw new Error(`Host exited before listening: ${errors}`);
       }),
     ]);
-    assert.match(output, /Swarmex API listening on http:\/\/127\.0\.0\.1:\d+/);
+    const url = output.match(
+      /Swarmex API listening on (http:\/\/127\.0\.0\.1:\d+)/,
+    )?.[1];
+    assert.ok(url, output);
+    assert.equal(await (await fetch(`${url}/api/health`)).text(), "ok");
     child.kill("SIGTERM");
     const [code, signal] = await exited;
     assert.equal(code, 0, errors);
     assert.equal(signal, null);
+    assert.equal(polls, 0);
   },
 );

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { parseNewsConfig } from "../src/news/config";
+import { parseApiConfig } from "../src/api-config";
 
 const usage = `Usage: pnpm --filter @swarmex/api news:count [--source <displayName>] [--limit <n>]
 
@@ -43,12 +43,15 @@ try {
   );
 }
 
-let news: ReturnType<typeof parseNewsConfig>;
+let apiConfig: ReturnType<typeof parseApiConfig>;
 try {
-  news = parseNewsConfig((config as { news?: unknown }).news);
+  apiConfig = parseApiConfig(config);
 } catch (error) {
   fail((error as Error).message);
 }
+const { news } = apiConfig;
+if (!news)
+  fail("Enable the news section in the API config to count stored items.");
 
 let database: DatabaseSync;
 try {
@@ -83,7 +86,10 @@ try {
     }));
 
   console.log(`News Items in ${news.databasePath}\n`);
-  const width = Math.max(6, ...rows.map((row) => row.source.length + row.note.length));
+  const width = Math.max(
+    6,
+    ...rows.map((row) => row.source.length + row.note.length),
+  );
   console.log(`${"source".padEnd(width)}  items  last cursor`);
   for (const row of rows) {
     console.log(
@@ -97,11 +103,10 @@ try {
     );
 
   if (limit > 0) {
-    const recent = database
-      .prepare(
-        `SELECT cursor, source_display_name AS source, title FROM news_items
+    const recent = database.prepare(
+      `SELECT cursor, source_display_name AS source, title FROM news_items
          WHERE source_display_name = ? ORDER BY cursor DESC LIMIT ?`,
-      );
+    );
     for (const row of rows) {
       const items = recent.all(row.source, limit) as {
         cursor: number;
