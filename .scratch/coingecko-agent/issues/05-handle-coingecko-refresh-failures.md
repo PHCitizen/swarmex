@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Review HBAR in chat
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] After the 15-minute freshness window, refresh on demand. If the refresh fails, reuse the last successful snapshot only while its age is no more than one hour.
 - [ ] Failed refreshes do not advance the observation timestamp or replace the last successful snapshot. Stale fallback data is labeled in chat with its original observation time.

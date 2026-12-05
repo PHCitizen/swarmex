@@ -4,7 +4,7 @@
 
 **Blocked by:** 01: Review HBAR in chat
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The browser reads all wallet token pages and uses reviewed testnet token-ID mappings, not symbol matching. HBAR and WHBAR appear as distinct balances with shared market evidence, not conflicting signals or unrelated exposures.
 - [ ] The API adds only the verified mapped assets to the same shared snapshot. BTC is a benchmark, testnet USDC is context rather than fiat buying power, and unsupported holdings or missing coverage are called out.
