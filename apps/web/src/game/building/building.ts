@@ -10,10 +10,8 @@ export function areaContains(area: Area, { x, y }: Position) {
   );
 }
 
-// The building's interior stays at `floorSize`; the camera fits the larger
-// world so the news district to the east is visible without panning.
 export const floorSize = { width: 400, height: 284 } as const;
-export const worldSize = { width: 800, height: 300 } as const;
+export const worldSize = { width: 800, height: 460 } as const;
 export const buildingBounds = { x: 16, y: 16, width: 325, height: 248 };
 
 export const frontdeskTables = {
@@ -49,6 +47,37 @@ export const constructionSites = [
   { x: 201, y: 20, width: 135, height: 78 },
   { x: 201, y: 147, width: 135, height: 113 },
 ] as const;
+
+// The only connection out of the main building is its existing east entrance.
+export const entranceApproach = { x: 325, y: 112, width: 38, height: 9 };
+export const buildingEntrance = { x: 336, top: 104, bottom: 129 };
+export const exteriorWalkway = { x: 349, y: 112, width: 44, height: 128 };
+export const swapStation = { x: 410, y: 140, width: 164, height: 100 };
+export const swapMachine = { x: 490, y: 162, width: 66, height: 63 };
+export const swapSeats = [
+  { x: 430, y: 214 },
+  { x: 452, y: 214 },
+  { x: 474, y: 214 },
+] as const;
+export const swapStationDoor = {
+  x: swapSeats[1].x - 8,
+  y: swapStation.y + 1,
+  width: 16,
+  height: 4,
+} as const;
+// Only this approach connects the avenue to the station's north edge.
+export const stationApproach = {
+  x: swapSeats[1].x - 4,
+  y: swapStation.y - 16,
+  width: 9,
+  height: 24,
+} as const;
+export const swapDeliveryPoints = {
+  guard: { x: 143, y: 248 },
+  courier: { x: 140, y: 235 },
+  counter: { x: 472, y: 199 },
+  seat: swapSeats[0],
+} as const;
 
 export const vault = { x: 24, y: 182, width: 40, height: 70 };
 export const troughs = [30, 117].map((x) => ({

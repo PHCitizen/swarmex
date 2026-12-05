@@ -1,13 +1,7 @@
 import type { Events } from "@swarmex/events";
 import type { AppEvent } from "../../app-event";
 import type { Area, Position } from "../building/building";
-import {
-  deliveryRoute,
-  northFrontEdge,
-  type OutletSlot,
-  outletSlots,
-  southFrontEdge,
-} from "./city-layout";
+import { deliveryRoute, type OutletSlot, outletSlots } from "./city-layout";
 import { DeliveryVehicle } from "./delivery-vehicle";
 import { type OutletAppearance, outletAppearance } from "./outlet-appearance";
 
@@ -51,13 +45,13 @@ export function outletArea(
   return slot.side === "north"
     ? {
         x,
-        y: northFrontEdge - appearance.depth,
+        y: slot.frontEdge - appearance.depth,
         width: appearance.width,
         height: appearance.depth,
       }
     : {
         x,
-        y: southFrontEdge,
+        y: slot.frontEdge,
         width: appearance.width,
         height: appearance.depth,
       };
@@ -71,6 +65,7 @@ export function outletArea(
 export class NewsCity {
   readonly #outlets = new Map<string, NewsOutlet>();
   readonly #seen = new Set<string>();
+  #providerPairSlots?: readonly OutletSlot[];
   #vehicles: DeliveryVehicle[] = [];
   #nextVehicleId = 1;
   #delivered: DeliveredNews | null = null;
@@ -101,7 +96,9 @@ export class NewsCity {
   }
 
   get outlets(): readonly NewsOutlet[] {
-    return [...this.#outlets.values()];
+    return [...this.#outlets.values()].sort(
+      (a, b) => a.slot.index - b.slot.index,
+    );
   }
 
   get vehicles(): readonly VehicleState[] {
@@ -151,7 +148,28 @@ export class NewsCity {
   #outletFor(sourceUrl: string, displayName: string): NewsOutlet | undefined {
     const existing = this.#outlets.get(sourceUrl);
     if (existing) return existing;
-    const slot = outletSlots[this.#outlets.size];
+    const used = new Set(
+      [...this.#outlets.values()].map(({ slot }) => slot.index),
+    );
+    const pairIndex = ["moonberry post", "lantern wire"].indexOf(
+      displayName.trim().toLowerCase(),
+    );
+    if (pairIndex >= 0 && !this.#providerPairSlots) {
+      const available = outletSlots.filter(({ index }) => !used.has(index));
+      if (available.length >= 2)
+        this.#providerPairSlots = available.slice(0, 2);
+    }
+    const preferred = this.#providerPairSlots?.[pairIndex];
+    const slot =
+      preferred && !used.has(preferred.index)
+        ? preferred
+        : outletSlots.find(
+            ({ index }) =>
+              !used.has(index) &&
+              !this.#providerPairSlots?.some(
+                (reserved) => reserved.index === index,
+              ),
+          );
     if (!slot) return undefined;
     const appearance = outletAppearance(displayName, slot.side);
     const outlet: NewsOutlet = {

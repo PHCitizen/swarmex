@@ -1,7 +1,9 @@
 import type Phaser from "phaser";
+import { avenue } from "../news/city-layout";
 import {
   type Area,
   buildingBounds,
+  buildingEntrance,
   constructionSites,
   councilChairs,
   councilTable,
@@ -9,10 +11,15 @@ import {
   frontdeskBounds,
   frontdeskTables,
   rooms,
+  swapMachine,
+  swapSeats,
+  swapStation,
+  swapStationDoor,
   troughs,
   vault,
 } from "./building";
 import { pixelLettering } from "./pixel-lettering";
+import { swapStationVisible } from "./world-layout";
 
 const ink = 0x101d2a;
 const steel = 0x52697b;
@@ -21,46 +28,28 @@ const mint = 0x74ead8;
 const amber = 0xffbf53;
 
 export function drawFloorApproach(scene: Phaser.Scene) {
-  // The main building's driveway uses the same materials as the News District
-  // avenue: dark asphalt, steel curbs, and a dashed center line. It runs
-  // vertically and opens into the avenue at the mailbox.
   const approach = scene.add.graphics().setDepth(-1);
   const roadX = 349;
   const roadWidth = 44;
   const curb = 3;
   const centerX = roadX + roadWidth / 2 - 1;
-  // The avenue's asphalt band, where the driveway mouth must stay open.
-  const avenueTop = 100;
-  const avenueBottom = 132;
 
   return ({ x, y, height }: Area) => {
-    // Extend past the visible area so panning never exposes a road end.
     const top = y - 8;
     const bottom = y + height + 8;
     approach.clear();
-
     approach.fillStyle(0x22323a).fillRect(roadX, top, roadWidth, bottom - top);
     approach.fillStyle(0x516a72).fillRect(roadX, top, curb, bottom - top);
     approach.fillRect(roadX + roadWidth - curb, top, curb, bottom - top);
-    // Open the east curb where the avenue meets the driveway.
     approach
       .fillStyle(0x22323a)
-      .fillRect(
-        roadX + roadWidth - curb,
-        avenueTop,
-        curb,
-        avenueBottom - avenueTop,
-      );
-
-    // Dashed center line, paused across the junction so the T reads cleanly.
+      .fillRect(roadX + roadWidth - curb, avenue.y, curb, avenue.height);
     approach.fillStyle(0xd9d3a6, 0.55);
     const first = Math.floor((top - 8) / 18) * 18 + 8;
     for (let dash = first; dash < bottom; dash += 18) {
-      if (dash >= avenueTop - 8 && dash < avenueBottom) continue;
+      if (dash >= avenue.y - 8 && dash < avenue.y + avenue.height) continue;
       approach.fillRect(centerX, dash, 2, 8);
     }
-
-    // The dashed line above the building runs from the left edge to the road.
     const start = 342 + Math.floor((x - 342) / 12) * 12;
     approach.fillStyle(steel);
     for (let dash = start; dash <= 342; dash += 12)
@@ -69,8 +58,9 @@ export function drawFloorApproach(scene: Phaser.Scene) {
 }
 
 export function drawFloor(scene: Phaser.Scene) {
-  const art = scene.add.graphics();
-  const labels = scene.add.graphics();
+  // Keep the station above the News District's ground layer, below characters.
+  const art = scene.add.graphics().setDepth(1);
+  const labels = scene.add.graphics().setDepth(1);
   const rect = (x: number, y: number, w: number, h: number, color: number) =>
     art.fillStyle(color).fillRect(x, y, w, h);
   const disc = (x: number, y: number, r: number, color: number) =>
@@ -146,7 +136,7 @@ export function drawFloor(scene: Phaser.Scene) {
   rect(337, 105, 26, 24, ink);
   rect(339, 108, 22, 18, steel);
   for (let x = 342; x < 361; x += 4) rect(x, 109, 1, 16, lip);
-  portal(336, 104, 129);
+  portal(buildingEntrance.x, buildingEntrance.top, buildingEntrance.bottom);
   vent(166, 24, 27);
   vent(295, 137, 31);
   // Paired conduits along the service spine.
@@ -252,7 +242,7 @@ export function drawFloor(scene: Phaser.Scene) {
     worksBay(area, `0${i + 1}`);
   });
 
-  // Staged materials below the second site's permit board.
+  // Restore the staged materials in the lower construction room.
   for (const x of [214, 232]) {
     rect(x, 234, 17, 15, ink);
     rect(x + 1, 235, 15, 10, 0x986447);
@@ -263,6 +253,71 @@ export function drawFloor(scene: Phaser.Scene) {
     tri(x, 236, x - 4, 247, x + 4, 247, 0xe88446);
     rect(x - 2, 242, 4, 2, 0xfce3ac);
     rect(x - 5, 247, 10, 2, ink);
+  }
+
+  if (swapStationVisible) {
+    // The open-air station is accessed through its road-facing entry.
+    const station = swapStation;
+    const sx = station.x;
+    const sy = station.y;
+    const sw = station.width;
+    const sh = station.height;
+    // Match Moonberry Post's layered plot surround and warm metal trim.
+    rect(sx - 5, sy - 5, sw + 10, sh + 10, 0x263b41);
+    rect(sx - 3, sy - 3, sw + 6, sh + 6, 0x1c2d33);
+    rect(sx, sy, sw, sh, ink);
+    rect(sx + 1, sy + 1, sw - 2, sh - 2, 0x4a4a3f);
+    deck(sx + 3, sy + 3, sw - 6, sh - 6, 0x304751);
+    rect(sx + 3, sy + 3, sw - 6, 1, 0xbcb492);
+    rect(sx + 3, sy + sh - 4, sw - 6, 1, 0xbcb492);
+    // Match the news outlets' small loading-bay door, facing the avenue.
+    const door = swapStationDoor;
+    rect(door.x, door.y, door.width, door.height, 0x0d1a21);
+    rect(door.x + 1, door.y + 1, door.width - 2, 1, mint);
+    rect(door.x + 2, door.y + 2, 2, 2, 0x0d1a21);
+    rect(door.x + door.width - 4, door.y + 2, 2, 2, 0x0d1a21);
+    const machine = swapMachine;
+    const mx = machine.x;
+    const my = machine.y;
+    rect(mx + 3, my + 4, machine.width, machine.height, ink);
+    rect(mx, my, machine.width, machine.height, steel);
+    rect(mx + 2, my + 2, machine.width - 4, machine.height - 4, 0x24404a);
+    rect(mx + 3, my + 3, machine.width - 6, 9, ink);
+    lettering(
+      mx + Math.floor((machine.width - 29) / 2),
+      my + 5,
+      "SAUCE",
+      6,
+      mint,
+    );
+    // Glowing exchange screen, input slot, and output tray.
+    const screenWidth = machine.width - 18;
+    const screenHeight = machine.height - 35;
+    rect(mx + 6, my + 15, screenWidth, screenHeight, ink);
+    rect(mx + 7, my + 16, screenWidth - 2, screenHeight - 2, 0x43898e);
+    lettering(
+      mx + 6 + Math.floor((screenWidth - 19) / 2),
+      my + 15 + Math.floor((screenHeight - 5) / 2),
+      "SWAP",
+      5,
+    );
+    disc(mx + machine.width - 7, my + 19, 2, mint);
+    disc(mx + machine.width - 7, my + 27, 2, amber);
+    rect(mx + 7, my + machine.height - 17, machine.width - 14, 3, ink);
+    rect(mx + 7, my + machine.height - 9, machine.width - 14, 4, ink);
+    rect(mx + 8, my + machine.height - 9, machine.width - 16, 1, lip);
+    // Small canopy attached to the machine; no enclosing building shell.
+    rect(mx - 4, my - 12, machine.width + 8, 8, ink);
+    rect(mx - 3, my - 11, machine.width + 6, 5, steel);
+    rect(mx - 3, my - 6, machine.width + 6, 2, mint);
+    rect(mx - 2, my - 4, 2, 4, steel);
+    rect(mx + machine.width, my - 4, 2, 4, steel);
+    lettering(swapSeats[0].x - 8, swapSeats[0].y - 31, "WAIT", 6);
+    for (const { x, y } of swapSeats) {
+      rect(x - 8, y - 8, 16, 16, ink);
+      rect(x - 6, y - 7, 12, 10, steel);
+      rect(x - 6, y + 3, 12, 2, mint);
+    }
   }
 
   // Hydroponic troughs soften the junction between the public rooms.

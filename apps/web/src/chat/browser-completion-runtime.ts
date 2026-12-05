@@ -50,6 +50,25 @@ const proxyFetch: typeof fetch = async (input, init) => {
   );
 };
 
+function providerHttpFailure(status: number): string {
+  switch (status) {
+    case 400:
+      return "The AI provider rejected the request (HTTP 400). Check that the model supports chat completions and tools.";
+    case 401:
+      return "The AI provider rejected the API key (HTTP 401). Check Completion Settings.";
+    case 403:
+      return "The AI request was forbidden (HTTP 403). Check the provider origin in the API allowlist and your provider permissions.";
+    case 404:
+      return "The AI endpoint or model was not found (HTTP 404). Check the API base URL and model in Completion Settings.";
+    case 429:
+      return "The AI provider is rate-limited or out of quota (HTTP 429). Check your quota or try again later.";
+    default:
+      return status >= 500
+        ? `The AI provider or proxy is unavailable (HTTP ${status}). Check the provider connection or try again later.`
+        : `The AI request failed (HTTP ${status}). Check Completion Settings.`;
+  }
+}
+
 function modelFor(
   settings: CompletionSettings,
   baseUrl: string,
@@ -109,7 +128,24 @@ class Runtime {
   readonly #conversations = new Map<string, Promise<Conversation>>();
   #harness: Harness | undefined;
   #apiKey = "";
+  #providerFailure?: string;
   #queue: Promise<unknown> = Promise.resolve();
+  readonly #providerFetch: typeof fetch = async (input, init) => {
+    try {
+      const response = await proxyFetch(input, init);
+      // Do not expose raw provider response bodies, which may echo credentials.
+      this.#providerFailure = response.ok
+        ? undefined
+        : providerHttpFailure(response.status);
+      return response;
+    } catch (error) {
+      this.#providerFailure =
+        error instanceof Error && error.name === "AbortError"
+          ? "The AI request was interrupted. Try again."
+          : "Could not connect to the AI provider proxy. Check that the API server is running.";
+      throw error;
+    }
+  };
 
   constructor(
     readonly storage: IndexedDbStorage,
@@ -134,11 +170,14 @@ class Runtime {
         models: [modelFor(settings, baseUrl)],
         api: {
           stream: (model, transcript, options) =>
-            api.stream(model, transcript, { ...options, fetch: proxyFetch }),
+            api.stream(model, transcript, {
+              ...options,
+              fetch: this.#providerFetch,
+            }),
           streamSimple: (model, transcript, options) =>
             api.streamSimple(model, transcript, {
               ...options,
-              fetch: proxyFetch,
+              fetch: this.#providerFetch,
             }),
         },
       }),
@@ -153,6 +192,7 @@ class Runtime {
   run(request: Request, apiKey: string): Promise<string> {
     const result = this.#queue.then(() => {
       this.#apiKey = apiKey;
+      this.#providerFailure = undefined;
       return this.complete(request);
     });
     this.#queue = result.catch(() => {});
@@ -176,7 +216,9 @@ class Runtime {
     );
     const settled = await submission.wait(context);
     if (settled.status !== "done") {
-      throw new Error("The provider did not complete the request.");
+      throw new Error(
+        this.#providerFailure ?? "The provider did not complete the request.",
+      );
     }
 
     const page = await conversation.entries(

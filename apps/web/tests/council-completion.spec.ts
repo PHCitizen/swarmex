@@ -31,6 +31,93 @@ async function configureProvider(page: Page) {
   await page.getByRole("button", { name: "Close settings" }).click();
 }
 
+for (const failure of [
+  { status: 401, expected: "The AI provider rejected the API key (HTTP 401)." },
+  { status: 403, expected: "The AI request was forbidden (HTTP 403)." },
+  {
+    status: 404,
+    expected: "The AI endpoint or model was not found (HTTP 404).",
+  },
+  {
+    status: 429,
+    expected: "The AI provider is rate-limited or out of quota (HTTP 429).",
+  },
+  {
+    status: 502,
+    expected: "The AI provider or proxy is unavailable (HTTP 502).",
+  },
+]) {
+  test(`the Council guide reports an actionable provider HTTP ${failure.status} error without exposing provider details`, async ({
+    page,
+  }) => {
+    await page.route(/\/api\/provider-proxy\?/, (route) =>
+      route.fulfill({
+        status: failure.status,
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: { message: "Provider rejected secret test-key" },
+        }),
+      }),
+    );
+    await configureProvider(page);
+    await page
+      .getByRole("button", { name: "Ask the Council", exact: true })
+      .click();
+    await page
+      .getByLabel("Ask about the dialogue or request a swap")
+      .fill("what going on?");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByRole("alert")).toContainText(failure.expected, {
+      timeout: 20_000,
+    });
+    await expect(page.getByRole("alert")).not.toContainText("test-key");
+  });
+}
+
+test("the Council guide can recover after a provider failure without reusing an old error", async ({
+  page,
+}) => {
+  let requests = 0;
+  await page.route(/\/api\/provider-proxy\?/, (route) => {
+    requests++;
+    return requests < 3
+      ? route.fulfill({
+          status: requests === 1 ? 401 : 404,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { message: "Provider rejected the request" },
+          }),
+        })
+      : route.fulfill({
+          status: 200,
+          contentType: "text/event-stream",
+          body: `${chunk("The provider connection is working again.")}${chunk("", "stop")}data: [DONE]\n\n`,
+        });
+  });
+  await configureProvider(page);
+  await page
+    .getByRole("button", { name: "Ask the Council", exact: true })
+    .click();
+  for (const status of [401, 404]) {
+    await page
+      .getByLabel("Ask about the dialogue or request a swap")
+      .fill("what going on?");
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByRole("alert")).toContainText(`HTTP ${status}`, {
+      timeout: 20_000,
+    });
+  }
+  await page
+    .getByLabel("Ask about the dialogue or request a swap")
+    .fill("Try again");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByRole("log", { name: "Chat messages" })).toContainText(
+    "The provider connection is working again.",
+    { timeout: 20_000 },
+  );
+  await expect(page.getByRole("alert")).toHaveCount(0);
+});
+
 test("the selected Character speaks the intercepted provider answer", async ({
   page,
 }) => {

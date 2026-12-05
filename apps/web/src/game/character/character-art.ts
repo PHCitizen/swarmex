@@ -1,9 +1,8 @@
 import type Phaser from "phaser";
 import type { Area, Position } from "../building/building";
-import type { CharacterName } from "./character";
 
 // Original pixel stencils drafted in Antigravity, with one palette per Character.
-const portraits = {
+const councilPortraits = {
   Mira: {
     rows: [
       "....HHHH....",
@@ -60,12 +59,25 @@ const portraits = {
   },
 } as const;
 
+const portraits = {
+  ...councilPortraits,
+  Guard: {
+    ...councilPortraits.Sable,
+    colors: { H: 0x443b48, S: 0xad7654, C: 0x476b94, D: 0x18212e, A: 0xffce65 },
+  },
+  Courier: {
+    ...councilPortraits.Mira,
+    colors: { H: 0x5a3825, S: 0xf2c29b, C: 0xd88c45, D: 0x1f242d, A: 0x74ead8 },
+  },
+} as const;
+type PortraitName = keyof typeof portraits;
+
 const pixelSize = 2;
 
 // Positions are ground anchors; the sprite extends above them.
 export function characterSpriteBounds(
   position: Position,
-  name: CharacterName,
+  name: PortraitName,
 ): Area {
   const { rows } = portraits[name];
   const width = rows[0].length * pixelSize;
@@ -80,7 +92,7 @@ export function characterSpriteBounds(
 export function drawCharacter(
   graphics: Phaser.GameObjects.Graphics,
   position: Position,
-  name: CharacterName,
+  name: PortraitName,
   stride: -1 | 0 | 1,
 ) {
   const { rows, colors } = portraits[name];
