@@ -5,6 +5,7 @@ import {
   fillerRoadCurb,
   type PlacedFillerArea,
 } from "../filler-layout";
+import { drawCourierLot } from "./courier-lot";
 import { fillerColors } from "./primitives";
 import { drawUtilityYard } from "./utility-yard";
 
@@ -15,6 +16,7 @@ type FillerDrawer = (
 
 const fillerDrawers: Record<FillerKind, FillerDrawer> = {
   "utility-yard": drawUtilityYard,
+  "courier-lot": drawCourierLot,
 };
 
 /** Draws placed temporary/filler city amenities above the road layer. */
@@ -39,29 +41,28 @@ export function drawFillerRoads(
   for (const segment of roads) {
     const { x, y, width, height } = segment.area;
     if (segment.orientation === "horizontal") {
+      const isWestDriveway = segment.junction === "west-driveway";
+      const isEastDriveway = segment.junction === "east-driveway";
+      const curbX = isWestDriveway ? x : x - fillerRoadCurb;
+      const endCapX = isWestDriveway ? x + width : x - fillerRoadCurb;
+
       graphics
         .fillStyle(curb)
         .fillRect(
-          x - fillerRoadCurb,
+          curbX,
           y - fillerRoadCurb,
           width + fillerRoadCurb,
           fillerRoadCurb,
         );
       graphics
         .fillStyle(curb)
-        .fillRect(
-          x - fillerRoadCurb,
-          y + height,
-          width + fillerRoadCurb,
-          fillerRoadCurb,
-        );
-      graphics
-        .fillStyle(curb)
-        .fillRect(x - fillerRoadCurb, y, fillerRoadCurb, height);
+        .fillRect(curbX, y + height, width + fillerRoadCurb, fillerRoadCurb);
+      graphics.fillStyle(curb).fillRect(endCapX, y, fillerRoadCurb, height);
 
+      const junctionX = isWestDriveway ? x - fillerRoadCurb : x;
       const junctionWidth =
-        segment.junction === "east-driveway" ? width + fillerRoadCurb : width;
-      graphics.fillStyle(asphalt).fillRect(x, y, junctionWidth, height);
+        isEastDriveway || isWestDriveway ? width + fillerRoadCurb : width;
+      graphics.fillStyle(asphalt).fillRect(junctionX, y, junctionWidth, height);
 
       graphics.fillStyle(dash, 0.55);
       const centerY = y + Math.floor(height / 2);

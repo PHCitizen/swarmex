@@ -3,7 +3,7 @@ import { outletArea } from "../news/news-city";
 import { outletAppearance } from "../news/outlet-appearance";
 import { type Area, buildingBounds, swapStation, worldSize } from "./building";
 
-export type FillerKind = "utility-yard";
+export type FillerKind = "utility-yard" | "courier-lot";
 
 export type FillerSpec = Readonly<{
   id: string;
@@ -16,7 +16,7 @@ export type FillerSpec = Readonly<{
 export type FillerRoadSegment = Readonly<{
   area: Area;
   orientation: "horizontal" | "vertical";
-  junction?: "east-driveway" | "south-spur";
+  junction?: "east-driveway" | "west-driveway" | "south-spur";
 }>;
 
 export type PlacedFillerArea = Readonly<{
@@ -48,6 +48,13 @@ export const defaultFillerSpecs: readonly FillerSpec[] = [
     width: 144,
     height: 112,
   },
+  {
+    id: "courier-lot",
+    kind: "courier-lot",
+    label: "TRANSIT LOT",
+    width: 172,
+    height: 112,
+  },
 ];
 
 function padArea(area: Area, marginX: number, marginY = marginX): Area {
@@ -68,11 +75,20 @@ export function areasOverlap(a: Area, b: Area): boolean {
   );
 }
 
+// Delivery vehicles from lower-south news plots (slots 4 & 5) travel along y = 304.
+export const lowerSouthDeliveryCorridor: Area = {
+  x: 372,
+  y: 294,
+  width: 190,
+  height: 20,
+};
+
 /**
- * Reserved footprints for all primary ("needed") buildings, plots, roads,
- * and active delivery lanes in the city. Filler areas are placed after these.
+ * Reserved footprints for all primary ("needed") buildings, plots, and main roads
+ * in the city. Connecting roads may cross active delivery lanes, while filler
+ * buildings avoid both reserved buildings and delivery corridors.
  */
-export function reservedCityAreas(): readonly Area[] {
+export function reservedBuildingAreas(): readonly Area[] {
   const maxNewsPlots = outletSlots.map((slot) =>
     padArea(
       outletArea(
@@ -83,17 +99,9 @@ export function reservedCityAreas(): readonly Area[] {
         },
         slot,
       ),
-      6,
+      5,
     ),
   );
-
-  // Delivery vehicles from lower-south news plots (slots 4 & 5) travel along y = 304.
-  const lowerSouthDeliveryCorridor: Area = {
-    x: 372,
-    y: 294,
-    width: 190,
-    height: 20,
-  };
 
   return [
     padArea(buildingBounds, 6),
@@ -111,8 +119,15 @@ export function reservedCityAreas(): readonly Area[] {
       height: swapStation.height + 30,
     },
     ...maxNewsPlots,
-    lowerSouthDeliveryCorridor,
   ];
+}
+
+/**
+ * All reserved footprints including primary buildings, plots, main roads,
+ * and active delivery corridors where filler buildings must not be placed.
+ */
+export function reservedCityAreas(): readonly Area[] {
+  return [...reservedBuildingAreas(), lowerSouthDeliveryCorridor];
 }
 
 function isAreaClear(candidate: Area, blockers: readonly Area[]): boolean {
@@ -135,6 +150,8 @@ function buildNorthConnectingRoads(
     width: fillerSpurWidth,
     height: spurHeight,
   };
+  const spurClearance = padArea(spurArea, fillerRoadCurb + 2, 0);
+  if (!isAreaClear(spurClearance, blockers)) return null;
 
   // West of the driveway: branch east to the driveway's west edge.
   if (area.x + area.width <= drivewayRoad.x) {
@@ -146,18 +163,46 @@ function buildNorthConnectingRoads(
     };
     const laneClearance: Area = {
       x: laneArea.x - (fillerRoadCurb + 2),
-      y: laneArea.y - (fillerRoadCurb + 4),
+      y: laneArea.y - (fillerRoadCurb + 1),
       width: laneArea.width + (fillerRoadCurb + 2),
-      height: laneArea.height + (fillerRoadCurb + 4) * 2,
+      height: laneArea.height + (fillerRoadCurb + 1) * 2,
     };
-    const spurClearance = padArea(spurArea, fillerRoadCurb + 2, 0);
     if (!isAreaClear(laneClearance, blockers)) return null;
-    if (!isAreaClear(spurClearance, blockers)) return null;
     return [
       {
         area: laneArea,
         orientation: "horizontal",
         junction: "east-driveway",
+      },
+      {
+        area: spurArea,
+        orientation: "vertical",
+        junction: "south-spur",
+      },
+    ];
+  }
+
+  // East of the driveway: branch west to the driveway's east edge.
+  const drivewayEast = drivewayRoad.x + drivewayRoad.width;
+  if (area.x >= drivewayEast) {
+    const laneArea: Area = {
+      x: drivewayEast,
+      y: laneY,
+      width: spurX + fillerSpurWidth - drivewayEast,
+      height: fillerRoadWidth,
+    };
+    const laneClearance: Area = {
+      x: laneArea.x,
+      y: laneArea.y - (fillerRoadCurb + 1),
+      width: laneArea.width + (fillerRoadCurb + 2),
+      height: laneArea.height + (fillerRoadCurb + 1) * 2,
+    };
+    if (!isAreaClear(laneClearance, blockers)) return null;
+    return [
+      {
+        area: laneArea,
+        orientation: "horizontal",
+        junction: "west-driveway",
       },
       {
         area: spurArea,
@@ -177,12 +222,14 @@ function buildNorthConnectingRoads(
  */
 export function placeFillerAreas(
   specs: readonly FillerSpec[],
-  reserved: readonly Area[] = reservedCityAreas(),
+  reservedBuildings: readonly Area[] = reservedBuildingAreas(),
   bounds: Area = { x: 0, y: 0, ...worldSize },
+  buildingOnlyBlockers: readonly Area[] = [lowerSouthDeliveryCorridor],
 ): FillerLayout {
   const areas: PlacedFillerArea[] = [];
   const roads: FillerRoadSegment[] = [];
-  const occupied = [...reserved];
+  const buildingOccupied = [...reservedBuildings, ...buildingOnlyBlockers];
+  const roadOccupied = [...reservedBuildings];
   const edgeMargin = 16;
   const step = 4;
 
@@ -203,13 +250,13 @@ export function placeFillerAreas(
           width: spec.width,
           height: spec.height,
         };
-        if (!isAreaClear(padArea(candidate, 8), occupied)) continue;
+        if (!isAreaClear(padArea(candidate, 8), buildingOccupied)) continue;
 
         const gateX = x + Math.floor(spec.width / 2);
         const candidateRoads = buildNorthConnectingRoads(
           candidate,
           gateX,
-          occupied,
+          roadOccupied,
         );
         if (!candidateRoads) continue;
 
@@ -221,7 +268,12 @@ export function placeFillerAreas(
     if (!placed) continue;
     areas.push(placed);
     roads.push(...connectedRoads);
-    occupied.push(padArea(placed.area, 8));
+    const paddedPlaced = padArea(placed.area, 8);
+    buildingOccupied.push(
+      paddedPlaced,
+      ...connectedRoads.map((road) => padArea(road.area, fillerRoadCurb)),
+    );
+    roadOccupied.push(paddedPlaced);
   }
 
   return { areas, roads };
