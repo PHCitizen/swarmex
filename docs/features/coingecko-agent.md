@@ -22,7 +22,7 @@ Look for `[CoinGecko]` in the API terminal. Startup reports whether a key was lo
 
 ## Review your testnet wallet
 
-Configure a completion provider and select a Hedera testnet account in Settings. A signing key is not needed. In [Council chat](council-chat.md), ask “Review my wallet with CoinGecko” or “Give me a CoinGecko review of my selected Hedera testnet wallet.” Ask directly in a standalone turn: dialogue, quoted requests, and follow-ups such as “do it” do not authorize a review or a swap.
+Configure a completion provider and select a Hedera testnet account in Settings. A signing key is not needed. In [Council chat](council-chat.md), ask “Review my wallet with CoinGecko” or “Give me a CoinGecko review of my selected Hedera testnet wallet.” A follow-up can also request a review when your earlier questions make the action clear. Character dialogue and previous review results are not used to choose actions.
 
 The browser reads balances from the public Hedera testnet lookup and matches supported token IDs, not symbols. HBAR and WHBAR are separate balances that share HBAR signals. SAUCE is reviewed separately, BTC is only the benchmark, and testnet USDC is shown as a token, not fiat buying power. Unsupported holdings and missing market coverage are shown as exclusions or unavailable evidence.
 
@@ -30,7 +30,7 @@ The server shares a wallet-independent CoinGecko snapshot at `/api/coingecko/sna
 
 The API saves the last successful snapshot to `apps/api/coingecko-cache.json` (ignored by Git). Set `COINGECKO_CACHE_PATH` to use a different file, for example on a persistent volume in production. The file contains only public market observations, not wallet data or the API key. If the file is missing or unreadable, the API fetches a fresh snapshot.
 
-The report shows completed-day evidence (SMA50/SMA200, Wilder RSI, 30-day return relative to BTC, and mean absolute daily move) where available. Prices are public-market references, not testnet quotes. BUY requires a qualifying rule-based candidate and an explicit, valid approval from the separate reviewer. A held asset can get a deterministic SELL only below SMA200 and with negative relative return. All other cases show `NO_SIGNAL` with a reason. The review omits entry-price and open-order checks and supplies no trade sizes or stops. Any swap requires a new explicit request and the existing manual quote confirmation.
+The report shows completed-day evidence (SMA50/SMA200, Wilder RSI, 30-day return relative to BTC, and mean absolute daily move) where available. Prices are public-market references, not testnet quotes. BUY requires a qualifying rule-based candidate and an explicit, valid approval from the separate reviewer. A held asset can get a deterministic SELL only below SMA200 and with negative relative return. All other cases show `NO_SIGNAL` with a reason. The review omits entry-price and open-order checks and supplies no trade sizes or stops. A review never starts a swap. Request a separate quote with the desired assets and amount, then review and confirm it manually.
 
 ## What is shared or stored
 

@@ -150,6 +150,7 @@ test("the Council guide offers the swap tool and sends its real validation failu
   await expect.poll(() => requests.length, { timeout: 20_000 }).toBe(2);
   expect(requests[0].tools?.map((tool) => tool.function.name)).toEqual([
     "swap",
+    "run_coingecko_review",
   ]);
   const result = requests[1].messages.find(
     (message) => message.role === "tool",

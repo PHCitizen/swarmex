@@ -20,7 +20,10 @@ import {
   type CoinGeckoReviewToolHandler,
   createAgentTools,
 } from "../agent-tools";
-import type { CoinGeckoReview } from "../agents/coingecko/review";
+import type {
+  CoinGeckoReview,
+  CoinGeckoReviewRun,
+} from "../agents/coingecko/review";
 import { createCoinGeckoReviewer } from "../agents/coingecko/reviewer";
 import type { AppEvent } from "../app-event";
 import {
@@ -29,10 +32,7 @@ import {
   isCompleteSettings,
 } from "../completion-settings/settings";
 import type { SwapSession } from "../swap/swap-session";
-import {
-  completeCoinGeckoReviewTurn,
-  type PendingReviewTurn,
-} from "./coingecko-review-turn";
+import { createChatReviewTurn } from "./coingecko-review-turn";
 import { createChatSwapHandler } from "./swap/swap-tools";
 
 type Request = Extract<Events, { type: "chat:completion-request" }>;
@@ -119,26 +119,26 @@ function answerText(entry: EntryRecord | undefined): string {
     .trim();
 }
 
-function actionFrom(request: Request) {
-  return request.sessionId.startsWith("council-guide:")
-    ? request.intent
-    : undefined;
-}
+const toolInstructions =
+  "You are the Swarmex Council guide. Decide whether the latest user question requests a Hedera testnet swap quote or a CoinGecko wallet review. " +
+  "For a follow-up, use only the user's earlier questions to resolve the reference. If the request is ambiguous, hypothetical, quoted, or merely asks about an action, do not call a tool. " +
+  "Do not infer swap details from a wallet review or financial recommendation. For a requested action, call one tool. A swap only prepares a quote for manual confirmation, and USD means testnet USDC, not fiat. " +
+  "If no tool is called, reply NO_ACTION; a separate assistant will answer the question.";
+
+type ToolTurn = {
+  conversationId?: ConversationId;
+  intent?: Request["intent"];
+  review?: CoinGeckoReviewToolHandler;
+  used: boolean;
+};
 
 class Runtime {
   readonly models = createModels();
-  readonly swapTools;
-  readonly reviewTools;
+  readonly guideTools;
   readonly reviewer;
-  #authorized:
-    | {
-        conversationId: ConversationId;
-        action: NonNullable<Request["intent"]>;
-        delegate?: CoinGeckoReviewToolHandler;
-        used: boolean;
-      }
-    | undefined;
+  #authorized: ToolTurn | undefined;
   readonly #conversations = new Map<string, Promise<Conversation>>();
+  readonly #questions = new Map<string, string[]>();
   #harness: Harness | undefined;
   #apiKey = "";
   #queue: Promise<unknown> = Promise.resolve();
@@ -149,22 +149,19 @@ class Runtime {
     readonly baseUrl: string,
     registry: Registry,
     swap?: SwapSession,
+    readonly coingeckoReview?: CoinGeckoReview,
   ) {
     this.reviewer = createCoinGeckoReviewer(registry);
-    this.swapTools = swap
-      ? this.#guardTools(
-          "swap",
-          createAgentTools({ swap: createChatSwapHandler(swap) }),
-        )
-      : undefined;
-    this.reviewTools = this.#guardTools(
-      "coingecko-review",
+    this.guideTools = this.#guardTools(
       createAgentTools({
-        coingeckoReview: (args, api, context) => {
-          const delegate = this.#authorized?.delegate;
-          if (!delegate) throw new Error("No wallet review is authorized.");
-          return delegate(args, api, context);
-        },
+        swap: swap && createChatSwapHandler(swap),
+        coingeckoReview:
+          coingeckoReview &&
+          ((args, api, context) => {
+            const delegate = this.#authorized?.review;
+            if (!delegate) throw new Error("No wallet review is authorized.");
+            return delegate(args, api, context);
+          }),
       }),
     );
     const api = openAICompletionsApi();
@@ -192,10 +189,7 @@ class Runtime {
     );
   }
 
-  #guardTools(
-    action: NonNullable<Request["intent"]>,
-    extension: Extension | undefined,
-  ): Extension | undefined {
+  #guardTools(extension: Extension | undefined): Extension | undefined {
     if (!extension) return undefined;
     return {
       ...extension,
@@ -203,14 +197,15 @@ class Runtime {
         ...tool,
         execute: (args, api, context) => {
           const turn = this.#authorized;
+          const action = tool.name === "swap" ? "swap" : "coingecko-review";
           if (
             !turn ||
-            turn.action !== action ||
             turn.conversationId !== api.conversationId ||
-            turn.used
+            turn.used ||
+            (turn.intent && turn.intent !== action)
           ) {
             throw new Error(
-              "This tool needs a new, explicit request in the current chat turn.",
+              "This tool is not authorized for the current chat turn.",
             );
           }
           turn.used = true;
@@ -225,28 +220,101 @@ class Runtime {
   }
 
   /** Runs one call at a time so a newer key cannot affect a call in progress. */
-  run(
-    request: Request,
-    apiKey: string,
-    review?: PendingReviewTurn,
-  ): Promise<string> {
+  run(request: Request, apiKey: string): Promise<string> {
     const result = this.#queue.then(async () => {
       this.#apiKey = apiKey;
-      return review
-        ? completeCoinGeckoReviewTurn(
-            review,
-            this.reviewer,
-            (delegate, signal) => this.complete(request, { delegate, signal }),
-          )
-        : this.complete(request);
+      return request.sessionId.startsWith("council-guide:") &&
+        request.councilQuestion
+        ? this.#runGuide(request, request.councilQuestion)
+        : this.#complete(request);
     });
     this.#queue = result.catch(() => {});
     return result;
   }
 
-  async complete(
+  async #runGuide(request: Request, question: string): Promise<string> {
+    const { intent } = request;
+    if (intent === "coingecko-review" && !this.coingeckoReview)
+      throw new Error("CoinGecko review is not available.");
+    if (
+      intent === "swap" &&
+      !this.guideTools?.tools?.some(({ name }) => name === "swap")
+    )
+      throw new Error("This chat action is not available.");
+    if (!this.guideTools) return this.#complete(request);
+
+    const previousQuestions = this.#questions.get(request.sessionId) ?? [];
+    this.#questions.set(
+      request.sessionId,
+      [...previousQuestions, question].slice(-6),
+    );
+    const routingRequest = {
+      ...request,
+      messages: [
+        { role: "system", content: toolInstructions },
+        {
+          role: "user",
+          content: intent
+            ? question
+            : JSON.stringify({ previousQuestions, question }),
+        },
+      ] satisfies MessageInput[],
+    };
+    const timeout = AbortSignal.timeout(55_000);
+    const walletChanged = new AbortController();
+    const signal = AbortSignal.any([timeout, walletChanged.signal]);
+    let wallet: CoinGeckoReviewRun | undefined;
+    let review: ReturnType<typeof createChatReviewTurn> | undefined;
+    let openError: unknown;
+    const openReview = () => {
+      if (!this.coingeckoReview)
+        throw new Error("CoinGecko review is not available.");
+      const run = this.coingeckoReview.open();
+      wallet = run;
+      run.signal.addEventListener(
+        "abort",
+        () => walletChanged.abort(run.signal.reason),
+        { once: true },
+      );
+      review = createChatReviewTurn(run, this.reviewer);
+      return review;
+    };
+    const turn: ToolTurn = {
+      intent,
+      used: false,
+      review: (args, api, context) => {
+        try {
+          return (review ?? openReview()).delegate(args, api, context);
+        } catch (error) {
+          openError = error;
+          throw error;
+        }
+      },
+    };
+    try {
+      // For recognized wallet requests, return prerequisites and data errors before calling the model.
+      if (intent === "coingecko-review") await openReview().prepare();
+      let text: string;
+      try {
+        text = await this.#complete(routingRequest, { turn, signal });
+      } catch (error) {
+        if (review) return await review.finish(true);
+        throw openError ?? error;
+      }
+      if (openError) throw openError;
+      if (review) return await review.finish(false);
+      if (turn.used) return text;
+      if (intent === "swap")
+        throw new Error("The Council guide did not prepare a swap quote.");
+      return await this.#complete(request, { signal });
+    } finally {
+      wallet?.close();
+    }
+  }
+
+  async #complete(
     request: Request,
-    review?: { delegate: CoinGeckoReviewToolHandler; signal: AbortSignal },
+    { turn, signal }: { turn?: ToolTurn; signal?: AbortSignal } = {},
   ): Promise<string> {
     const harness = this.#harness;
     if (!harness) throw new Error("Completion runtime is not ready.");
@@ -254,32 +322,21 @@ class Runtime {
       throw new Error("Completion settings are incomplete.");
     }
 
-    const action = actionFrom(request);
-    const tools =
-      action === "coingecko-review"
-        ? this.reviewTools
-        : action === "swap"
-          ? this.swapTools
-          : undefined;
-    if (action && !tools) throw new Error("This chat action is not available.");
-    const conversation = await this.#conversation(harness, request, tools);
-    const input = review
-      ? "Review my selected wallet with CoinGecko."
-      : inputFrom(request.messages);
+    const conversation = await this.#conversation(
+      harness,
+      request,
+      turn && this.guideTools,
+    );
+    const input = inputFrom(request.messages);
     if (!input) throw new Error("A completion request needs a message.");
 
-    if (action)
-      this.#authorized = {
-        conversationId: conversation.id,
-        action,
-        delegate: review?.delegate,
-        used: false,
-      };
-    const turnContext = review
-      ? withAbortSignal(review.signal, context)
-      : context;
+    if (turn) {
+      turn.conversationId = conversation.id;
+      this.#authorized = turn;
+    }
+    const turnContext = signal ? withAbortSignal(signal, context) : context;
     try {
-      review?.signal.throwIfAborted();
+      signal?.throwIfAborted();
       const submission = await conversation.submit(
         { type: "input", content: input, whenBusy: "followUp" },
         turnContext,
@@ -296,13 +353,14 @@ class Runtime {
         context,
       );
       const text = answerText(page.items[0]);
-      if (!text) throw new Error("The provider returned an empty answer.");
+      if (!text && (!turn || turn.used))
+        throw new Error("The provider returned an empty answer.");
       return text;
     } finally {
       this.#authorized = undefined;
       // Cancelling the wait is not enough; stop parent work and its owned child
       // before another queued completion can change the provider key.
-      if (review?.signal.aborted) await conversation.abort(context);
+      if (signal?.aborted) await conversation.abort(context);
     }
   }
 
@@ -346,6 +404,7 @@ async function openRuntime(
   baseUrl: string,
   fingerprint: string,
   swap?: SwapSession,
+  coingeckoReview?: CoinGeckoReview,
 ): Promise<Runtime> {
   if (!navigator.locks) {
     throw new Error("Open this page on localhost or HTTPS to use storage.");
@@ -379,9 +438,9 @@ async function openRuntime(
             baseUrl,
             registry,
             swap,
+            coingeckoReview,
           );
-          if (runtime.swapTools) registry.install(runtime.swapTools);
-          if (runtime.reviewTools) registry.install(runtime.reviewTools);
+          if (runtime.guideTools) registry.install(runtime.guideTools);
           const harness = await Harness.open(
             storage,
             { models: runtime.models, registry },
@@ -423,12 +482,16 @@ export function startBrowserCompletionRuntime({
     const existing = runtimes.get(key);
     if (existing) return existing;
 
-    const runtime = openRuntime(snapshot, baseUrl, key, swap).catch(
-      (error: unknown) => {
-        runtimes.delete(key);
-        throw error;
-      },
-    );
+    const runtime = openRuntime(
+      snapshot,
+      baseUrl,
+      key,
+      swap,
+      coingeckoReview,
+    ).catch((error: unknown) => {
+      runtimes.delete(key);
+      throw error;
+    });
     runtimes.set(key, runtime);
     return runtime;
   }
@@ -458,23 +521,11 @@ export function startBrowserCompletionRuntime({
       return;
     }
 
-    let review: PendingReviewTurn | undefined;
     try {
-      if (actionFrom(request) === "coingecko-review") {
-        if (!coingeckoReview)
-          throw new Error("CoinGecko review is not available.");
-        const wallet = coingeckoReview.open();
-        // Settle before the default outer chat timeout, retaining local SELLs.
-        review = {
-          wallet,
-          signal: AbortSignal.any([wallet.signal, AbortSignal.timeout(55_000)]),
-        };
-      }
       const runtime = await getRuntime(snapshot, baseUrl);
       if (disposed) return;
-      const text = await runtime.run(request, snapshot.apiKey, review);
+      const text = await runtime.run(request, snapshot.apiKey);
       if (disposed) return;
-      review?.wallet.assertPublishable();
       events.dispatchEvent({
         type: "chat:completion-succeeded",
         requestId: request.requestId,
@@ -485,8 +536,6 @@ export function startBrowserCompletionRuntime({
       const message =
         error instanceof Error ? error.message : "Completion request failed.";
       fail(request, redact(message, snapshot.apiKey));
-    } finally {
-      review?.wallet.close();
     }
   }
 

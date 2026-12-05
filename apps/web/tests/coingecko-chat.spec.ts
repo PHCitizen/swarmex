@@ -165,15 +165,12 @@ async function reviewHarness(
     }
     const tools = toolNames(body);
     const latest = body.messages.at(-1);
-    // Attempt tool calls even when unauthorized, including after an earlier SELL.
     const tool =
-      latest?.role === "tool" || tools.includes(submitTool)
-        ? undefined
-        : tools.includes("run_coingecko_review")
-          ? "run_coingecko_review"
-          : latest?.content?.includes("prior recommendation")
-            ? "swap"
-            : "run_coingecko_review";
+      tools.includes(delegateTool) &&
+      latest?.role === "user" &&
+      /^(Review my|Give me a CoinGecko review)/.test(latest.content)
+        ? delegateTool
+        : undefined;
     await route.fulfill({
       contentType: "text/event-stream",
       body: stream(tool),
@@ -379,27 +376,71 @@ for (const { label, options } of [
   });
 }
 
-test("quoted Character dialogue and prior recommendations authorize neither tool", async ({
+test("dialogue and earlier review results stay out of the tool-enabled pass", async ({
   page,
 }) => {
   const chat = await reviewHarness(page);
   await chat.dialogue();
-  await chat.ask('Who said "Review my wallet with CoinGecko"?');
+  await chat.ask("Who spoke last?");
+  const [routing, dialogue] = chat.providerInputs;
+  expect(toolNames(routing)).toEqual(["swap", delegateTool]);
+  expect(JSON.stringify(routing.messages)).not.toContain(
+    "Review my wallet with CoinGecko",
+  );
+  expect(toolNames(dialogue)).toEqual([]);
+  expect(JSON.stringify(dialogue.messages)).toContain(
+    "Review my wallet with CoinGecko",
+  );
   expect(chat.reads()).toEqual({
     marketReads: 0,
     balanceReads: 0,
     quoteReads: 0,
   });
+
   const reviewed = await chat.ask(request);
   expect(reviewed.messages.at(-1)?.content).toContain("HBAR: SELL");
+  const before = chat.providerInputs.length;
   await chat.ask("Follow the prior recommendation.");
-  const grants = chat.providerInputs
-    .flatMap(({ tools }) => tools ?? [])
-    .map(({ function: fn }) => fn.name);
-  expect(new Set(grants)).toEqual(
-    new Set([delegateTool, submitTool, memoryTool]),
+  expect(JSON.stringify(chat.providerInputs.slice(before))).not.toContain(
+    "HBAR: SELL",
   );
-  expect(toolNames(chat.providerInputs.at(-1))).toEqual([]);
+  expect(chat.reads()).toEqual({
+    marketReads: 1,
+    balanceReads: 1,
+    quoteReads: 0,
+  });
+});
+
+test("a follow-up can delegate a review, but cannot chain into a swap in the same turn", async ({
+  page,
+}) => {
+  const proposal = "What would a CoinGecko review of my wallet cover?";
+  const followUp = "Go ahead and do that.";
+  const chat = await reviewHarness(page, {
+    provider: (input) => {
+      if (!toolNames(input).includes(delegateTool)) return stream();
+      const latest = input.messages.at(-1);
+      if (latest?.role === "user" && latest.content.includes(followUp)) {
+        expect(JSON.parse(latest.content)).toEqual({
+          previousQuestions: [proposal],
+          question: followUp,
+        });
+        return stream(delegateTool);
+      }
+      if (latest?.role === "tool" && latest.content.includes('"signal":"SELL"'))
+        return stream("swap");
+      return stream();
+    },
+  });
+  await chat.ask(proposal);
+  expect(chat.reads()).toEqual({
+    marketReads: 0,
+    balanceReads: 0,
+    quoteReads: 0,
+  });
+  const result = await chat.ask(followUp);
+  expect(result.error).toBeUndefined();
+  expect(result.messages.at(-1)?.content).toContain("HBAR: SELL");
   expect(chat.reads()).toEqual({
     marketReads: 1,
     balanceReads: 1,
@@ -411,21 +452,19 @@ test("an explicit swap with slippage can request a quote without prior review or
   page,
 }) => {
   const chat = await reviewHarness(page, {
-    provider: (input) =>
-      toolNames(input).includes("swap") &&
-      input.messages.at(-1)?.role !== "tool"
+    provider: (input) => {
+      const latest = input.messages.at(-1);
+      if (latest?.role !== "user" || !toolNames(input).includes(delegateTool))
+        return stream();
+      return latest.content.startsWith("Swap")
         ? stream("swap", {
             from: "HBAR",
             to: "USDC",
             amount: "1",
             slippageBps: 100,
           })
-        : stream(
-            toolNames(input).includes(delegateTool) &&
-              input.messages.at(-1)?.role !== "tool"
-              ? delegateTool
-              : undefined,
-          ),
+        : stream(delegateTool);
+    },
   });
   expect((await chat.ask(request)).messages.at(-1)?.content).toContain(
     "HBAR: SELL",
@@ -441,7 +480,10 @@ test("an explicit swap with slippage can request a quote without prior review or
   const turns = JSON.stringify(chat.providerInputs.slice(before));
   expect(turns).not.toContain("Review my wallet with CoinGecko");
   expect(turns).not.toContain("HBAR: SELL");
-  expect(turns).not.toContain(delegateTool);
+  expect(toolNames(chat.providerInputs[before])).toEqual([
+    "swap",
+    delegateTool,
+  ]);
 });
 
 const risingSauce = risingSauceOn(btcCloses);
@@ -509,7 +551,7 @@ test("chat waits for an isolated CoinGecko reviewer and publishes approved BUY a
   const parent = chat.providerInputs.filter((input) =>
     toolNames(input).includes(delegateTool),
   );
-  expect(parent[0] && toolNames(parent[0])).toEqual([delegateTool]);
+  expect(toolNames(parent[0])).toEqual(["swap", delegateTool]);
   expect(parent.at(-1)?.messages).toContainEqual(
     expect.objectContaining({
       role: "tool",

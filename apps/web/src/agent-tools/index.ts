@@ -37,26 +37,19 @@ export {
   swapToolParameters,
 } from "./swap";
 
-export type AgentToolHandlers = Readonly<
-  | { swap?: SwapToolHandler; coingeckoReview?: never }
-  | { swap?: never; coingeckoReview: CoinGeckoReviewToolHandler }
->;
+export type AgentToolHandlers = Readonly<{
+  swap?: SwapToolHandler;
+  coingeckoReview?: CoinGeckoReviewToolHandler;
+}>;
 
-/** A Council action turn gets at most one tool. */
-export function createAgentTools(handlers: AgentToolHandlers) {
-  if (handlers.swap) {
-    return defineExtension({
-      name: "council-swap",
-      tools: [createSwapTool(handlers.swap)],
-    });
-  }
-  if (handlers.coingeckoReview) {
-    return defineExtension({
-      name: "council-coingecko",
-      tools: [createCoinGeckoReviewTool(handlers.coingeckoReview)],
-    });
-  }
-  return undefined;
+export function createAgentTools({ swap, coingeckoReview }: AgentToolHandlers) {
+  const tools = [
+    ...(swap ? [createSwapTool(swap)] : []),
+    ...(coingeckoReview ? [createCoinGeckoReviewTool(coingeckoReview)] : []),
+  ];
+  return tools.length
+    ? defineExtension({ name: "council-tools", tools })
+    : undefined;
 }
 
 /** Each child has its own already-bound handlers. */

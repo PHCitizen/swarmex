@@ -7,42 +7,41 @@ import {
 } from "../agents/coingecko/review-result";
 import type { createCoinGeckoReviewer } from "../agents/coingecko/reviewer";
 
-export type PendingReviewTurn = {
-  wallet: CoinGeckoReviewRun;
-  signal: AbortSignal;
-};
-
-export async function completeCoinGeckoReviewTurn(
-  { wallet, signal }: PendingReviewTurn,
+export function createChatReviewTurn(
+  wallet: CoinGeckoReviewRun,
   reviewer: Pick<ReturnType<typeof createCoinGeckoReviewer>, "review">,
-  complete: (
-    delegate: CoinGeckoReviewToolHandler,
-    signal: AbortSignal,
-  ) => Promise<string>,
-): Promise<string> {
-  signal.throwIfAborted();
-  // Preserve wallet and market errors before contacting the provider.
-  const report = await wallet.run();
+) {
   let validated: ReviewResult | undefined;
   const delegate: CoinGeckoReviewToolHandler = async (_, api, context) => {
+    const report = await wallet.run();
     wallet.assertPublishable();
     const outcome = await reviewer.review(report, wallet, api, context);
     wallet.assertPublishable();
     validated = outcome;
     return JSON.stringify(outcome);
   };
-  const fallback = await complete(delegate, signal).then(
-    () =>
-      ({
-        status: "incomplete",
-        reason: "The Council guide did not delegate to the reviewer.",
-      }) as const,
-    () =>
-      ({
-        status: "failed",
-        reason: "The Council guide could not complete delegation.",
-      }) as const,
-  );
-  wallet.assertPublishable();
-  return formatReviewResult(validated ?? resolveReview(report, fallback));
+  return {
+    prepare: wallet.run,
+    delegate,
+    async finish(failed: boolean) {
+      // Propagate wallet/market errors even if the harness turned them into tool output.
+      const report = await wallet.run();
+      wallet.assertPublishable();
+      return formatReviewResult(
+        validated ??
+          resolveReview(
+            report,
+            failed
+              ? {
+                  status: "failed",
+                  reason: "The Council guide could not complete delegation.",
+                }
+              : {
+                  status: "incomplete",
+                  reason: "The Council guide did not delegate to the reviewer.",
+                },
+          ),
+      );
+    },
+  };
 }

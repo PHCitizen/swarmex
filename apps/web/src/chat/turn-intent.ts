@@ -1,4 +1,4 @@
-/** Deliberately narrow: only a standalone request can authorize a tool. */
+/** Recognize standalone actions for fast preflight; the guide handles other phrasing. */
 export function chatTurnIntent(
   text: string,
 ): "coingecko-review" | "swap" | undefined {
@@ -11,7 +11,6 @@ export function chatTurnIntent(
   ) {
     return "coingecko-review";
   }
-  // Accept explicit input/output requests, not a freeform follow-up such as "do it".
   if (
     /^swap (?:\d+(?:\.\d+)? +[a-z][a-z0-9]* +(?:to|for|into) +[a-z][a-z0-9]*|[a-z][a-z0-9]* +(?:to|for|into) +\d+(?:\.\d+)? +[a-z][a-z0-9]*)(?: +with +\d+(?:\.\d+)? *% +slippage)?(?:,? +please)?[.!?]?$/i.test(
       request,
