@@ -20,10 +20,14 @@ export type GameOptions = Readonly<{
   isCompletionConfigured?: () => boolean;
 }>;
 
-const assignedDesks = { Orin: "ETH", Sable: "HBAR" } as const;
+const regularCharacters = [
+  { name: "Orin", ticker: "ETH" },
+  { name: "Sable", ticker: "HBAR" },
+] as const;
+type RegularCharacterName = (typeof regularCharacters)[number]["name"];
 
-const roster = (["Orin", "Sable"] as const).map((name) => {
-  const desk = frontdeskTables[assignedDesks[name]];
+const roster = regularCharacters.map(({ name, ticker }) => {
+  const desk = frontdeskTables[ticker];
   const start = { x: desk.x + 24, y: desk.y };
   const chair = councilChairs[name];
   return {
@@ -35,8 +39,10 @@ const roster = (["Orin", "Sable"] as const).map((name) => {
   };
 });
 
-export const characterRoster: readonly { name: string; agentId: string }[] =
-  roster;
+export const characterRoster: readonly {
+  name: RegularCharacterName;
+  agentId: string;
+}[] = roster;
 
 const councilRoster = [
   { agentId: newsReaderAgentId, chair: councilChairs.Mira },
