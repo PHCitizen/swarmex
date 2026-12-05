@@ -85,3 +85,39 @@ test("Settings restores the saved signing key only within the current page", asy
   await open.click();
   await expect(key).toHaveValue("");
 });
+
+test("Settings restores remembered credentials after reload and forgets them on opt-out", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const open = page.getByRole("button", { name: "Open settings" });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  const remember = page.getByRole("checkbox", {
+    name: "Remember credentials on this browser",
+  });
+  const apiKey = page.getByLabel("API key", { exact: true });
+  const account = page.getByLabel("Testnet account ID");
+  const privateKey = page.getByLabel("Testnet private key");
+
+  await open.click();
+  await apiKey.fill("test-api-key");
+  await account.fill("0.0.42");
+  await privateKey.fill("test-signing-key");
+  await remember.check();
+  await save.click();
+
+  await page.reload();
+  await open.click();
+  await expect(remember).toBeChecked();
+  await expect(apiKey).toHaveValue("test-api-key");
+  await expect(account).toHaveValue("0.0.42");
+  await expect(privateKey).toHaveValue("test-signing-key");
+
+  await remember.uncheck();
+  await save.click();
+  await page.reload();
+  await open.click();
+  await expect(apiKey).toHaveValue("");
+  await expect(account).toHaveValue("");
+  await expect(privateKey).toHaveValue("");
+});

@@ -11,8 +11,8 @@ Dialogue remains available without a configured completion provider.
 
 In **Settings → Completion Settings**, paste the provider's **API base URL**
 (for example, `https://api.openai.com/v1`, without `/chat/completions`), then
-enter the model and API key. The base URL and model are saved in the browser;
-the key is not saved.
+enter the model and API key. See [Browser Settings](browser-settings.md) to
+optionally remember the key.
 
 Questions use the browser completion runtime. Each guide session has a unique
 `council-guide:` session ID, separate from Character
@@ -29,8 +29,7 @@ The tool cannot sign or submit transactions. Use **Review testnet swap**, then
 Chat and the Debugger reuse the same quote, review, and execution implementation.
 They share the page-local Signing Session, but keep independent quotes and attempts.
 Changing credentials or replacing a quote invalidates its confirmation. Closing
-chat preserves its swap state; page exit clears the key and stops unsubmitted
-steps where possible. No trade is replayed automatically.
+chat preserves its swap state; page exit stops unsubmitted steps where possible. No trade is replayed automatically.
 Transaction outcomes and HashScan links appear in chat. For fees, prerequisites,
 and unknown outcomes, see [SaucerSwap in the Debugger](saucerswap-debugger.md).
 
