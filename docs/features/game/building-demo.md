@@ -18,7 +18,7 @@ In development, the **Debugger** button at the top-left opens a floating panel o
 ## News District
 
 - The district starts empty: only the main building, its driveway, and an avenue leading east exist.
-- The first News Item from a News Source creates one labeled News Outlet Building on the next free plot. Later items reuse that building; another source adds another building beside it. Up to eight plots are laid out north and south of the avenue, filled alternately so each new provider builds opposite the previous one before the district grows east.
+- The first News Item from a News Source creates one labeled News Outlet Building on the next free plot. Later items reuse that building; another source adds another building beside it. Up to eight plots are laid out north and south of the avenue; the north row is claimed first, so providers stay above the avenue until it is full.
 - Each building has a deterministic width, depth, palette, roof style, and provider sign derived from its display name, so it looks the same for the whole session and different from its neighbors.
 - A new item spawns a Delivery Vehicle at that outlet's bay. It drives along the avenue to the main building's mailbox, pauses with a delivery pulse, then returns along the other lane to the exact bay where it started. Several vehicles can be in flight; departures are staggered so a first-poll batch does not stack them at the bay.
 - The main building shows the latest delivered headline for a few seconds. Buildings persist until the page is refreshed, and refreshing starts an empty district again.

@@ -27,11 +27,11 @@ const slotWidth = 94;
 const slotGap = 6;
 const firstSlotX = 400;
 
-// Discovery order alternates sides so the first providers flank the avenue
-// instead of all landing on one row: north, south, north, south, ...
+// Discoveries fill the north row first so providers stay above the avenue;
+// only once it is full do new buildings spill onto the south row.
 function slotAt(index: number): OutletSlot {
-  const side: OutletSide = index % 2 === 0 ? "north" : "south";
-  const column = Math.floor(index / 2);
+  const side: OutletSide = index < columns ? "north" : "south";
+  const column = index % columns;
   const centerX = firstSlotX + column * (slotWidth + slotGap) + slotWidth / 2;
   return {
     index,
@@ -41,8 +41,8 @@ function slotAt(index: number): OutletSlot {
   };
 }
 
-// Four columns north and four south of the avenue, filled alternately so a new
-// provider lands opposite the previous one before the city grows east.
+// Four plots north and four south of the avenue. The north row is claimed
+// first, so the first providers are all visible on the top side of the road.
 export const outletSlots: readonly OutletSlot[] = Array.from(
   { length: columns * 2 },
   (_, index) => slotAt(index),

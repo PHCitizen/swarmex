@@ -49,8 +49,8 @@ never build or deliver twice.
 - `worldSize` (800×300) drives camera fit and pointer conversion. `floorSize` (400×284)
   still describes the building interior, navigation, and obstacle grid.
 - The News District has four columns north and four south of an avenue that joins the
-  existing driveway. Discoveries fill plots alternately (north, south, north, ...), so
-  early providers flank the avenue instead of crowding one bank. Provider names hash to
+  existing driveway. Discoveries fill the north row first, so the first providers stay
+  above the avenue and only overflow south once that row is full. Provider names hash to
   a stable width, depth, palette, and roof style; plotted buildings never overlap.
 - Each vehicle follows a hand-authored loop: bay → avenue outbound lane → mailbox dwell →
   return lane → same bay. The first-poll batch staggers departures by 450 ms.

@@ -58,6 +58,9 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
             r > 220 && g > 145 && b < 125;
           const steelTrim = (r: number, g: number, b: number) =>
             r > 115 && g > 145 && b > 150;
+          // The driveway shares the News District avenue's steel curbs.
+          const roadCurb = (r: number, g: number, b: number) =>
+            r > 60 && r < 110 && g > 85 && g < 135 && b > 95 && b < 145;
           return {
             councilTable: hasColor(
               sample(76, 68, 22, 20),
@@ -67,7 +70,7 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
             frontdeskCoins: hasColor(sample(84, 187, 21, 9), gold),
             upperConstructionSite: hasColor(sample(220, 50, 24, 21), gold),
             lowerConstructionSite: hasColor(sample(220, 194, 24, 22), gold),
-            driveway: hasColor(sample(365, 28, 12, 14), steelTrim),
+            driveway: hasColor(sample(349, 20, 44, 60), roadCurb),
             entrance: hasColor(sample(333, 109, 12, 14), steelTrim),
             mira: hasColor(
               sample(108, 190, 24, 14),

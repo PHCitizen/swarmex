@@ -6,7 +6,6 @@ import {
   councilChairs,
   councilTable,
   doors,
-  floorSize,
   frontdeskBounds,
   frontdeskTables,
   rooms,
@@ -22,27 +21,48 @@ const mint = 0x74ead8;
 const amber = 0xffbf53;
 
 export function drawFloorApproach(scene: Phaser.Scene) {
-  // Match the centered driveway repeat and the dashed line in the fitted view.
-  const tileHeight = 62;
-  const phase = (floorSize.height - tileHeight) / 2;
-  const driveway = scene.add
-    .tileSprite(349, 0, 44, tileHeight, "driveway")
-    .setOrigin(0)
-    .setDepth(-2);
+  // The main building's driveway uses the same materials as the News District
+  // avenue: dark asphalt, steel curbs, and a dashed center line. It runs
+  // vertically and opens into the avenue at the mailbox.
   const approach = scene.add.graphics().setDepth(-1);
-  let firstDash: number | undefined;
+  const roadX = 349;
+  const roadWidth = 44;
+  const curb = 3;
+  const centerX = roadX + roadWidth / 2 - 1;
+  // The avenue's asphalt band, where the driveway mouth must stay open.
+  const avenueTop = 100;
+  const avenueBottom = 132;
 
   return ({ x, y, height }: Area) => {
-    // Extend the scenery to the camera edges without changing the repeat phase.
-    const top = phase + Math.floor((y - phase) / tileHeight) * tileHeight;
-    const bottom =
-      phase + Math.ceil((y + height - phase) / tileHeight) * tileHeight;
-    driveway.setY(top).setSize(44, bottom - top);
+    // Extend past the visible area so panning never exposes a road end.
+    const top = y - 8;
+    const bottom = y + height + 8;
+    approach.clear();
 
+    approach.fillStyle(0x22323a).fillRect(roadX, top, roadWidth, bottom - top);
+    approach.fillStyle(0x516a72).fillRect(roadX, top, curb, bottom - top);
+    approach.fillRect(roadX + roadWidth - curb, top, curb, bottom - top);
+    // Open the east curb where the avenue meets the driveway.
+    approach
+      .fillStyle(0x22323a)
+      .fillRect(
+        roadX + roadWidth - curb,
+        avenueTop,
+        curb,
+        avenueBottom - avenueTop,
+      );
+
+    // Dashed center line, paused across the junction so the T reads cleanly.
+    approach.fillStyle(0xd9d3a6, 0.55);
+    const first = Math.floor((top - 8) / 18) * 18 + 8;
+    for (let dash = first; dash < bottom; dash += 18) {
+      if (dash >= avenueTop - 8 && dash < avenueBottom) continue;
+      approach.fillRect(centerX, dash, 2, 8);
+    }
+
+    // The dashed line above the building runs from the left edge to the road.
     const start = 342 + Math.floor((x - 342) / 12) * 12;
-    if (start === firstDash) return;
-    firstDash = start;
-    approach.clear().fillStyle(steel);
+    approach.fillStyle(steel);
     for (let dash = start; dash <= 342; dash += 12)
       approach.fillRect(dash, 8, 6, 1);
   };

@@ -50,7 +50,7 @@ test("one outlet per source is created on first contact and reused afterwards", 
   expect(city.outlets).toHaveLength(2);
   expect(city.outlets[1]).toMatchObject({
     sourceUrl: "https://coindesk/rss",
-    slot: { index: 1, side: "south" },
+    slot: { index: 1, side: "north" },
   });
 
   disconnect();
@@ -58,20 +58,20 @@ test("one outlet per source is created on first contact and reused afterwards", 
   expect(city.outlets).toHaveLength(2);
 });
 
-test("outlet plots alternate sides so early providers flank the avenue", () => {
+test("outlet plots fill the north row before spilling south", () => {
   expect(outletSlots.map((slot) => slot.side)).toEqual([
     "north",
-    "south",
+    "north",
+    "north",
     "north",
     "south",
-    "north",
     "south",
-    "north",
+    "south",
     "south",
   ]);
-  // Each column holds one plot per side, so the first provider builds opposite
-  // the second rather than stacking both on the same bank.
-  expect(outletSlots[0].centerX).toBe(outletSlots[1].centerX);
+  // The north and south rows share columns, so the fifth provider sits below
+  // the first rather than beside it.
+  expect(outletSlots[0].centerX).toBe(outletSlots[4].centerX);
   expect(new Set(outletSlots.map((slot) => slot.centerX)).size).toBe(4);
 });
 

@@ -11,7 +11,6 @@ import { drawCityGround, drawNewsCity } from "../news/news-art";
 import { deliveryVisibleMs } from "../news/news-city";
 import { areaContains, type Position, vault, worldSize } from "./building";
 import { blockedFloorAreas } from "./building-navigation";
-import driveway from "./driveway.svg?inline";
 import { drawFloor, drawFloorApproach } from "./floor-art";
 import { type FloorView, fitFloor, floorPointAt } from "./floor-view";
 
@@ -44,6 +43,7 @@ export function mountBuilding(
   let resizeObserver: ResizeObserver | undefined;
   const pointerListeners = new AbortController();
   let mouse: Position | undefined;
+  let disposed = false;
 
   function trackMouse(event: PointerEvent) {
     mouse =
@@ -190,9 +190,6 @@ export function mountBuilding(
     input: { mouse: false, touch: false, keyboard: false },
     fps: { smoothStep: false },
     scene: {
-      preload(this: Phaser.Scene) {
-        this.load.image("driveway", driveway);
-      },
       create(this: Phaser.Scene) {
         const canvas = this.game.canvas;
         const options = { signal: pointerListeners.signal };
@@ -207,6 +204,8 @@ export function mountBuilding(
           options,
         );
         resizeObserver = new ResizeObserver(() => {
+          // A queued callback can arrive after the scene is torn down.
+          if (disposed) return;
           const { width, height } = canvasSize(parent);
           if (canvas.width !== width || canvas.height !== height) {
             this.scale.resize(width, height);
@@ -281,6 +280,7 @@ export function mountBuilding(
   });
 
   return () => {
+    disposed = true;
     resizeObserver?.disconnect();
     pointerListeners.abort();
     // Phaser defers destruction until the next frame. Detach before a remount.
