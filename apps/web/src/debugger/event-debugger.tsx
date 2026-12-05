@@ -8,6 +8,7 @@ import {
   eventControls,
 } from "./event-controls";
 import { type LogEntry, observeEvents, prependEvent } from "./event-log";
+import { FakeNewsPanel } from "./fake-news-panel";
 import { SwapQuotePanel } from "./swap-quote-panel";
 
 type DebuggerProps = Readonly<{
@@ -137,6 +138,7 @@ export function EventDebugger({
           </div>
         </section>
         <SwapQuotePanel signing={signing} />
+        <FakeNewsPanel feed={feed} ready={ready} />
         <section aria-label="Events">
           <h3>Events</h3>
           <div className="debugger-field">

@@ -16,6 +16,8 @@ export function observeEvents(
   const observedTypes = [
     ...eventControls.map(({ type }) => type),
     "council:end",
+    "news:item",
+    "news:delivered",
     "character:move-succeeded",
     "character:move-failed",
   ] satisfies readonly Events["type"][];

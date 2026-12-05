@@ -5,6 +5,7 @@ import {
   observeEvents,
   prependEvent,
 } from "../src/debugger/event-log";
+import { buildFakeNewsEvent } from "../src/debugger/fake-news";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { Game } from "../src/game/game";
 
@@ -129,4 +130,64 @@ test("the log keeps only the latest 50 events", () => {
   expect(log).toHaveLength(50);
   expect(log[0].event).toMatchObject({ text: "51" });
   expect(log[49].event).toMatchObject({ text: "2" });
+});
+
+test("fake news builder validates inputs and creates distinct valid news:item events accepted by the shared feed", () => {
+  expect(
+    buildFakeNewsEvent({ sourceDisplayName: "  ", title: "Headline" }, 1),
+  ).toBeNull();
+  expect(
+    buildFakeNewsEvent({ sourceDisplayName: "Lantern Wire", title: "  " }, 1),
+  ).toBeNull();
+  expect(
+    buildFakeNewsEvent(
+      { sourceDisplayName: "Lantern Wire", title: "Headline" },
+      0,
+    ),
+  ).toBeNull();
+
+  const first = buildFakeNewsEvent(
+    {
+      sourceDisplayName: " Lantern Wire ",
+      title: " Exchange halts withdrawals ",
+    },
+    1,
+  );
+  const second = buildFakeNewsEvent(
+    { sourceDisplayName: "Lantern Wire", title: "Withdrawals resume" },
+    2,
+  );
+  expect(first).toEqual({
+    type: "news:item",
+    sourceUrl: "https://fake-news.invalid/?id=Lantern+Wire",
+    sourceDisplayName: "Lantern Wire",
+    identity: expect.any(String),
+    title: "Exchange halts withdrawals",
+    cursor: 1,
+  });
+  expect(second?.sourceUrl).toBe(first?.sourceUrl);
+  expect(second?.identity).not.toBe(first?.identity);
+
+  const feed = new SyntheticEventFeed();
+  let log: readonly LogEntry[] = [];
+  const stop = observeEvents(feed, (entry) => {
+    log = prependEvent(log, entry);
+  });
+  const game = new Game();
+  const disconnect = game.connect(feed);
+
+  try {
+    feed.start();
+    if (!first || !second) throw new Error("Expected fake news events");
+    expect(feed.dispatchEvent(first)).toBe(true);
+    expect(feed.dispatchEvent(second)).toBe(true);
+
+    expect(game.news.outlets).toHaveLength(1);
+    expect(game.news.vehicles).toHaveLength(2);
+    expect(log.map(({ event }) => event)).toEqual([second, first]);
+  } finally {
+    stop();
+    disconnect();
+    feed.stop();
+  }
 });
