@@ -4,7 +4,7 @@
 
 **Blocked by:** 03: Review candidates with the CoinGecko agent
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The reusable tool binds to a caller-supplied string identifier at setup. The tool schema allows read and write but gives the model no way to choose or change the namespace.
 - [ ] The CoinGecko reviewer gets a browser-local agent-and-account namespace. The orchestrator and game Characters do not receive the CoinGecko memory tool.

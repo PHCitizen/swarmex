@@ -13,6 +13,8 @@
 
 - [02](issues/02-expand-wallet-signal-coverage.md) — Extend the Decision Report to reviewed Hedera testnet assets (`c0d1a0a`).
 
+- [03](issues/03-review-candidates-with-coingecko-agent.md) — Make validated reviewer verdicts authoritative for BUY (`80472c4`).
+
 ## Fog
 
 - None recorded.
