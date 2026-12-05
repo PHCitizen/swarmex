@@ -19,6 +19,7 @@ import {
   vault,
 } from "./building";
 import { pixelLettering } from "./pixel-lettering";
+import { drawTokenLogo } from "./token-logos";
 import { swapStationVisible } from "./world-layout";
 
 const ink = 0x101d2a;
@@ -185,7 +186,7 @@ export function drawFloor(scene: Phaser.Scene) {
       for (const dx of [-4, 3]) {
         disc(x + dx, y - 2, 3, 0x574335);
         disc(x + dx, y - 4, 3, coinColors[ticker]);
-        rect(x + dx - 1, y - 5, 2, 1, 0xf9f4d9);
+        drawTokenLogo(scene, ticker, x + dx, y - 4, 6);
       }
     }
   }
@@ -280,9 +281,9 @@ export function drawFloor(scene: Phaser.Scene) {
     rect(mx + 2, my + 2, machine.width - 4, machine.height - 4, 0x24404a);
     rect(mx + 3, my + 3, machine.width - 6, 9, ink);
     lettering(
-      mx + Math.floor((machine.width - 29) / 2),
+      mx + Math.floor((machine.width - 35) / 2),
       my + 5,
-      "SAUCE",
+      "SAUCER",
       6,
       mint,
     );
@@ -291,11 +292,12 @@ export function drawFloor(scene: Phaser.Scene) {
     const screenHeight = machine.height - 35;
     rect(mx + 6, my + 15, screenWidth, screenHeight, ink);
     rect(mx + 7, my + 16, screenWidth - 2, screenHeight - 2, 0x43898e);
-    lettering(
-      mx + 6 + Math.floor((screenWidth - 19) / 2),
-      my + 15 + Math.floor((screenHeight - 5) / 2),
-      "SWAP",
-      5,
+    drawTokenLogo(
+      scene,
+      "SAUCE",
+      mx + 6 + screenWidth / 2,
+      my + 15 + screenHeight / 2,
+      22,
     );
     disc(mx + machine.width - 7, my + 19, 2, mint);
     disc(mx + machine.width - 7, my + 27, 2, amber);

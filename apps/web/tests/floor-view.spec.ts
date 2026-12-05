@@ -7,19 +7,19 @@ import {
   zoomFloor,
 } from "../src/game/building/floor-view";
 
-test("the primary composition fits centered in wide and tall viewports", () => {
-  expect(fitFloor({ width: 1400, height: 616 })).toEqual({
-    x: 84,
+test("the campus overview fits centered in wide and tall viewports", () => {
+  expect(fitFloor({ width: 2200, height: 888 })).toEqual({
+    x: 120,
     y: 0,
-    width: 1232,
-    height: 616,
+    width: 1960,
+    height: 888,
     scale: 2,
   });
-  expect(fitFloor({ width: 308, height: 600 })).toEqual({
+  expect(fitFloor({ width: 490, height: 800 })).toEqual({
     x: 0,
-    y: 223,
-    width: 308,
-    height: 154,
+    y: 289,
+    width: 490,
+    height: 222,
     scale: 0.5,
   });
 });
@@ -30,9 +30,9 @@ test("zoom keeps the point under the pointer fixed on a panned floor", () => {
   const pointer = { x: 0.25, y: 0.5 };
   const zoomed = zoomFloor(panned, 2, pointer);
   expect(zoomed).toEqual({ x: -0.75, y: 0, zoom: 2 });
-  expect(floorPointAt(panned, pointer)).toEqual({ x: 308, y: 53 });
-  expect(floorPointAt(zoomed, pointer)).toEqual({ x: 308, y: 53 });
-  expect(floorPointAt(zoomed, { x: 0, y: 0 })).toEqual({ x: 231, y: -24 });
+  expect(floorPointAt(panned, pointer)).toEqual({ x: 310, y: 99 });
+  expect(floorPointAt(zoomed, pointer)).toEqual({ x: 310, y: 99 });
+  expect(floorPointAt(zoomed, { x: 0, y: 0 })).toEqual({ x: 187.5, y: -12 });
 });
 
 test("panning reaches overflow news plots but cannot move the center outside the full world", () => {
