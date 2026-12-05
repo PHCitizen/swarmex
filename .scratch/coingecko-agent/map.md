@@ -11,6 +11,8 @@
 
 - [05](issues/05-handle-coingecko-refresh-failures.md) — Preserve labeled stale data until the one-hour cutoff (`baffbd0`).
 
+- [02](issues/02-expand-wallet-signal-coverage.md) — Extend the Decision Report to reviewed Hedera testnet assets (`c0d1a0a`).
+
 ## Fog
 
 - None recorded.

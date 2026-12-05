@@ -4,7 +4,7 @@
 
 **Blocked by:** 02: Expand the review to supported assets and entry signals
 
-**Status:** ready-for-agent
+**Status:** claimed
 
 - [ ] The main chat can invoke the browser reviewer and receive its result while the parent turn waits. Game Characters cannot invoke it. The reviewer has a separate conversation and no swap, signing, or execution tools.
 - [ ] The reviewer receives the Decision Report and wallet token names and quantities, without account ID, signing key, or raw price history.
