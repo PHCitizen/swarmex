@@ -1,3 +1,5 @@
+import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+import type { ToolExecutionApi } from "@earendil-works/pi-durable";
 import { expect, test } from "@playwright/test";
 import {
   createSaucerSwap,
@@ -5,7 +7,11 @@ import {
   type SwapQuote,
   type SwapRequest,
 } from "@swarmex/saucerswap";
-import { prepareChatSwap } from "../src/chat/swap/swap-tools";
+import { createSwapTool } from "../src/agent-tools";
+import {
+  createChatSwapHandler,
+  prepareChatSwap,
+} from "../src/chat/swap/swap-tools";
 import { createSwapSession, type SwapClient } from "../src/swap/swap-session";
 import { SigningSession } from "../src/swap-settings/signing-session";
 
@@ -189,6 +195,34 @@ test("another chat request cannot replace a quote while its confirmed swap is ru
     finish();
     await attempt;
     expect(session.current().attempt?.status).toBe("unknown");
+  } finally {
+    session.dispose();
+  }
+});
+
+test("createChatSwapHandler adapts SwapSession for createSwapTool", async () => {
+  const { session, requests } = setup();
+  try {
+    const tool = createSwapTool(createChatSwapHandler(session));
+    const result = await tool.execute(
+      { from: "HBAR", to: "USD", amount: "0.25" },
+      {} as ToolExecutionApi,
+      BACKGROUND_CONTEXT,
+    );
+    expect(requests).toEqual([{ from: "HBAR", to: "USDC", amount: "0.25" }]);
+    expect("output" in result && result.output?.[0]).toMatchObject({
+      type: "text",
+    });
+    const text =
+      "output" in result &&
+      result.output?.[0]?.type === "text" &&
+      result.output[0].text;
+    expect(typeof text).toBe("string");
+    const parsed = JSON.parse(text as string);
+    expect(parsed.status).toBe("awaiting-human-confirmation");
+    expect(parsed.quote.from).toBe("HBAR");
+    expect(parsed.quote.to).toBe("USDC");
+    expect(parsed.quote.amountIn).toBe("0.25");
   } finally {
     session.dispose();
   }

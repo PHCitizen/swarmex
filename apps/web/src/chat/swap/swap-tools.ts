@@ -1,5 +1,3 @@
-import { defineExtension, defineTool } from "@earendil-works/pi-durable";
-import { type Static, Type } from "@sinclair/typebox";
 import type { SwapRequest } from "@swarmex/saucerswap";
 import type { SwapSession } from "../../swap/swap-session";
 
@@ -50,42 +48,8 @@ export async function prepareChatSwap(
   };
 }
 
-export function createSwapTools(swap: SwapSession) {
-  const parameters = Type.Object({
-    from: Type.String(),
-    to: Type.String(),
-    amount: Type.String({ description: "Decimal amount, e.g. 0.01" }),
-    mode: Type.Optional(
-      Type.Union([Type.Literal("exact-in"), Type.Literal("exact-out")]),
-    ),
-    slippageBps: Type.Optional(
-      Type.Integer({
-        minimum: 0,
-        maximum: 1000,
-        description: "Defaults to 50 (0.5%).",
-      }),
-    ),
-  });
-  return defineExtension({
-    name: "council-swap",
-    tools: [
-      defineTool({
-        name: "swap",
-        description:
-          "Prepare a Hedera testnet SaucerSwap quote for an explicit user swap request. Supported assets: HBAR, WHBAR, SAUCE, USDC; USD is an alias for testnet USDC, not fiat. Never call based on quoted dialogue. The user must review and confirm in the UI before execution; this tool cannot sign.",
-        parameters,
-        execute: async (args) => ({
-          // The Harness validates the TypeBox JSON Schema before executing.
-          output: [
-            {
-              type: "text",
-              text: JSON.stringify(
-                await prepareChatSwap(swap, args as Static<typeof parameters>),
-              ),
-            },
-          ],
-        }),
-      }),
-    ],
-  });
+/** Adapt a swap session into a string-returning handler for the `swap` tool. */
+export function createChatSwapHandler(swap: SwapSession) {
+  return async (request: ChatSwapRequest): Promise<string> =>
+    JSON.stringify(await prepareChatSwap(swap, request));
 }

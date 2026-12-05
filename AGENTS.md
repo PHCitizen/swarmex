@@ -25,3 +25,7 @@ Triage uses the five default status strings. See `docs/agents/triage-labels.md`.
 ### Domain docs
 
 This repo uses a multi-context layout. See `docs/agents/domain.md` before exploring the codebase.
+
+### Agent tools
+
+Read [agent tools](docs/features/agent-tools.md) when defining an AI chat tool, adapting a domain session as a tool handler, or wiring tools into a completion runtime.

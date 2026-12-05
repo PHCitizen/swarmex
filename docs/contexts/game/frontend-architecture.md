@@ -37,6 +37,14 @@ The app owns one page-local `swap-settings/SigningSession`, shared by Settings a
 
 ## Rendering
 
+### Update, then render
+
+Advance the simulation before drawing the frame. Today Phaser supplies the frame delta to `Game.advance(delta)`, then draws the resulting Character state. `Game` and its Characters own that state; Phaser owns scene objects and visual animation. React owns UI state, such as viewport controls, rather than mirroring simulation state on every tick.
+
+Pass a getter across the React–Phaser seam so the scene can stay mounted while state changes. The viewport already uses `() => floorView.current`. For values backed by React `useState`, initialize a ref from the state, publish each committed value to `ref.current` in `useLayoutEffect`, and pass `() => ref.current` when mounting Phaser. Return the scene teardown from the mount effect.
+
+Create scene objects once. Each frame, take a read-only snapshot (`const view = readView()`) and pass slices to drawing functions (`sprite.render(view.character)`). Passing `readView().character` to setup instead captures that object; replacing it later leaves the sprite with the old value. Callbacks that run outside the frame should read through the getter when they run.
+
 Keep floor art and hit testing in logical floor coordinates. Phaser renders into a higher-resolution canvas and rasterizes text at the same scale, so enlarging the page does not just stretch a low-resolution frame. Keep sprite pixels aligned to the logical grid, and convert canvas pointer coordinates back to floor coordinates before hit testing. The development-only obstacle overlay draws blocked cells from the same walkability grid used for routing.
 
 ## Verification

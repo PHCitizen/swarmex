@@ -10,6 +10,7 @@ import {
 } from "@earendil-works/pi-durable";
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 import type { Events } from "@swarmex/events";
+import { createAgentTools } from "../agent-tools";
 import type { AppEvent } from "../app-event";
 import {
   type CompletionSettings,
@@ -17,7 +18,7 @@ import {
   isCompleteSettings,
 } from "../completion-settings/settings";
 import type { SwapSession } from "../swap/swap-session";
-import { createSwapTools } from "./swap/swap-tools";
+import { createChatSwapHandler } from "./swap/swap-tools";
 
 type Request = Extract<Events, { type: "chat:completion-request" }>;
 type MessageInput = Request["messages"][number];
@@ -104,7 +105,7 @@ function answerText(entry: EntryRecord | undefined): string {
 
 class Runtime {
   readonly models = createModels();
-  readonly swapTools;
+  readonly guideTools;
   readonly #conversations = new Map<string, Promise<Conversation>>();
   #harness: Harness | undefined;
   #apiKey = "";
@@ -116,7 +117,9 @@ class Runtime {
     readonly baseUrl: string,
     swap?: SwapSession,
   ) {
-    this.swapTools = swap ? createSwapTools(swap) : undefined;
+    this.guideTools = swap
+      ? createAgentTools({ swap: createChatSwapHandler(swap) })
+      : undefined;
     const api = openAICompletionsApi();
     this.models.setProvider(
       createProvider<"openai-completions">({
@@ -206,8 +209,8 @@ class Runtime {
           agent: {
             model: { provider: providerId, modelId: this.settings.model },
             extensions:
-              this.swapTools && request.sessionId.startsWith("council-guide:")
-                ? [this.swapTools]
+              this.guideTools && request.sessionId.startsWith("council-guide:")
+                ? [this.guideTools]
                 : [],
             ...(instructions ? { instructions } : {}),
           },
@@ -256,7 +259,7 @@ async function openRuntime(
           storage = await IndexedDbStorage.open(storageName);
           const runtime = new Runtime(storage, settings, baseUrl, swap);
           const registry = createRegistry();
-          if (runtime.swapTools) registry.install(runtime.swapTools);
+          if (runtime.guideTools) registry.install(runtime.guideTools);
           const harness = await Harness.open(
             storage,
             { models: runtime.models, registry },
