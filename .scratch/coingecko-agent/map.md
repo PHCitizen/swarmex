@@ -16,6 +16,8 @@
 
 - [03](issues/03-review-candidates-with-coingecko-agent.md) — Make validated reviewer verdicts authoritative for BUY (`80472c4`).
 
+- [04](issues/04-scope-review-memory-by-agent-and-account.md) — Persist bounded notes in a scoped, reviewer-only browser store (`133800c`).
+
 ## Fog
 
 - None recorded.
