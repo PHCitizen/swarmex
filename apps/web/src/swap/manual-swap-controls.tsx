@@ -33,7 +33,8 @@ export function ManualSwapControls({
     window.addEventListener("pagehide", leavePage);
     return () => {
       window.removeEventListener("pagehide", leavePage);
-      leavePage();
+      // Unmounting controls is not a page exit (including StrictMode's
+      // delayed debugger mount). The shared signing key belongs to the page.
     };
   }, [session, manageLifecycle]);
 

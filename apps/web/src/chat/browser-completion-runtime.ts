@@ -226,19 +226,13 @@ class Runtime {
 async function openRuntime(
   settings: CompletionSettings,
   baseUrl: string,
+  fingerprint: string,
   swap?: ChatSwapSession,
 ): Promise<Runtime> {
   if (!navigator.locks) {
     throw new Error("Open this page on localhost or HTTPS to use storage.");
   }
 
-  const fingerprint = JSON.stringify([
-    settings.protocol,
-    settings.host,
-    settings.port,
-    settings.basePath,
-    settings.model,
-  ]);
   const lockName = `swarmex-council-completion:${fingerprint}`;
   const storageName = `swarmex-council-completion:${fingerprint}`;
 
@@ -295,25 +289,15 @@ export function startBrowserCompletionRuntime({
   let disposed = false;
   const runtimes = new Map<string, Promise<Runtime>>();
 
-  function runtimeKey(snapshot: CompletionSettings): string {
-    return JSON.stringify([
-      snapshot.protocol,
-      snapshot.host,
-      snapshot.port,
-      snapshot.basePath,
-      snapshot.model,
-    ]);
-  }
-
   function getRuntime(
     snapshot: CompletionSettings,
     baseUrl: string,
   ): Promise<Runtime> {
-    const key = runtimeKey(snapshot);
+    const key = JSON.stringify([baseUrl, snapshot.model]);
     const existing = runtimes.get(key);
     if (existing) return existing;
 
-    const runtime = openRuntime(snapshot, baseUrl, swap).catch(
+    const runtime = openRuntime(snapshot, baseUrl, key, swap).catch(
       (error: unknown) => {
         runtimes.delete(key);
         throw error;

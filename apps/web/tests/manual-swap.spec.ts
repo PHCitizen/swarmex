@@ -143,7 +143,7 @@ test("changing quote mode requires a fresh quote and confirmation of the maximum
   expect(executed[0]).toBe(exactOutput);
 });
 
-test("a confirmed attempt keeps its credentials even after Clear key and an account edit", async () => {
+test("a confirmed attempt keeps its credentials even after clearing the key and editing the account", async () => {
   let release!: () => void;
   const paused = new Promise<void>((resolve) => {
     release = resolve;

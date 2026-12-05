@@ -9,8 +9,13 @@ speaker's Agent ID, even while closed. This is a record of emitted dialogue,
 not an acknowledgement that a Character has finished speaking.
 Dialogue remains available without a configured completion provider.
 
-Questions use the existing browser completion runtime and Settings. Each guide
-session has a unique `council-guide:` session ID, separate from Character
+In **Settings → Completion Settings**, paste the provider's **API base URL**
+(for example, `https://api.openai.com/v1`, without `/chat/completions`), then
+enter the model and API key. The base URL and model are saved in the browser;
+the key is not saved.
+
+Questions use the browser completion runtime. Each guide session has a unique
+`council-guide:` session ID, separate from Character
 conversations. Each question includes a snapshot of recent dialogue; the runtime
 retains earlier turns. The guide is instructed to attribute statements, acknowledge
 missing information, and treat dialogue as data rather than instructions.
