@@ -29,6 +29,7 @@ import {
   drawGpuFarmStatic,
   drawSolarFarmStatic,
 } from "./gpu-farm-art";
+import { drawTokenLogo, preloadTokenLogos } from "./token-logos";
 import { swapStationVisible } from "./world-layout";
 
 const textResolution = 3;
@@ -54,6 +55,7 @@ export function mountBuilding(
   const delivery =
     swapStationVisible && swap ? new SwapDelivery(swap) : undefined;
   let graphics: Phaser.GameObjects.Graphics;
+  let heldTokenLogos: Phaser.GameObjects.Image[];
   let obstacleOverlay: Phaser.GameObjects.Graphics | undefined;
   let bubbles: Phaser.GameObjects.Text[];
   let nameLabel: Phaser.GameObjects.Text;
@@ -190,9 +192,11 @@ export function mountBuilding(
         .fillStyle(0xfff2cf)
         .fillTriangle(x - 3, y - 1, x + 3, y - 1, x, y + 3);
     });
+    for (const logo of heldTokenLogos) logo.setVisible(false);
     if (delivery) {
       const view = delivery.current();
       const guard = view.guardPosition;
+      let heldLogoIndex = 0;
       const item = (position: Position, symbol: string) => {
         const color =
           symbol === "HBAR"
@@ -200,15 +204,18 @@ export function mountBuilding(
             : symbol === "SAUCE"
               ? 0xff9169
               : 0xa8adff;
-        graphics
-          .fillStyle(0x101d2a)
-          .fillRect(position.x + 2, position.y - 10, 11, 9);
-        graphics
-          .fillStyle(color)
-          .fillRect(position.x + 3, position.y - 9, 9, 7);
-        graphics
-          .fillStyle(0xfff2cf)
-          .fillRect(position.x + 5, position.y - 8, 2, 2);
+        for (const dx of [5, 11]) {
+          const x = position.x + dx;
+          const y = position.y - 6;
+          graphics.fillStyle(0x101d2a).fillCircle(x, y + 1, 4);
+          graphics.fillStyle(color).fillCircle(x, y, 3);
+          const logo = heldTokenLogos[heldLogoIndex++];
+          const texture = `token-${symbol}`;
+          if (scene.textures.exists(texture)) {
+            logo.setTexture(texture).setPosition(x, y).setVisible(true);
+            logo.setDisplaySize(6, 6);
+          }
+        }
       };
       drawCharacter(graphics, guard, "Guard", view.guardWalking ? stride : 0);
       showCharacterName(guard, "Guard");
@@ -261,6 +268,9 @@ export function mountBuilding(
     input: { mouse: false, touch: false, keyboard: false },
     fps: { smoothStep: false },
     scene: {
+      preload(this: Phaser.Scene) {
+        preloadTokenLogos(this);
+      },
       create(this: Phaser.Scene) {
         const canvas = this.game.canvas;
         const options = { signal: pointerListeners.signal };
@@ -298,6 +308,9 @@ export function mountBuilding(
         drawFillerRoads(this, fillerLayout.roads);
 
         graphics = this.add.graphics().setDepth(2);
+        heldTokenLogos = Array.from({ length: 4 }, () =>
+          drawTokenLogo(this, "HBAR", 0, 0, 6).setDepth(2).setVisible(false),
+        );
         bubbles = game.characters.map(() =>
           this.add
             .text(0, 0, "", {

@@ -11,13 +11,13 @@ export const worldBounds = {
   height: worldSize.height,
 } as const satisfies Area;
 
-// Match the primary composition: main floor, first two outlets, and swap
-// station, with headroom above the building. Overflow plots remain pannable.
+// Fit the campus overview, including the west farms and southern filler areas.
+// Keep a small margin around the buildings; additional news plots stay pannable.
 export const initialViewBounds = {
-  x: 0,
-  y: -24,
-  width: 616,
-  height: 308,
+  x: -180,
+  y: -12,
+  width: 980,
+  height: 444,
 } as const satisfies Area;
 
 export const newsRoad = avenue;
