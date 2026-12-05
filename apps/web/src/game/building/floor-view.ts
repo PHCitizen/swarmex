@@ -1,4 +1,5 @@
-import { type Area, type Position, worldSize } from "./building";
+import type { Area, Position } from "./building";
+import { initialViewBounds, worldBounds } from "./world-layout";
 
 // Offsets and anchors are fractions of the fitted canvas, independent of screen size.
 export type FloorView = Readonly<Position & { zoom: number }>;
@@ -6,11 +7,11 @@ export const fittedFloorView: FloorView = { x: 0, y: 0, zoom: 1 };
 
 export function fitFloor(viewport: Pick<Area, "width" | "height">) {
   const scale = Math.min(
-    viewport.width / worldSize.width,
-    viewport.height / worldSize.height,
+    viewport.width / initialViewBounds.width,
+    viewport.height / initialViewBounds.height,
   );
-  const width = worldSize.width * scale;
-  const height = worldSize.height * scale;
+  const width = initialViewBounds.width * scale;
+  const height = initialViewBounds.height * scale;
   return {
     scale,
     width,
@@ -25,19 +26,41 @@ function clamp(value: number, min: number, max: number) {
 }
 
 function bounded(view: FloorView): FloorView {
-  // Keep the center of the fitted viewport over the floor.
+  // Fit the primary composition, but allow panning across the full world.
   return {
     zoom: view.zoom,
-    x: clamp(view.x, 0.5 - view.zoom, 0.5),
-    y: clamp(view.y, 0.5 - view.zoom, 0.5),
+    x: clamp(
+      view.x,
+      0.5 -
+        (view.zoom *
+          (worldBounds.x + worldBounds.width - initialViewBounds.x)) /
+          initialViewBounds.width,
+      0.5 -
+        (view.zoom * (worldBounds.x - initialViewBounds.x)) /
+          initialViewBounds.width,
+    ),
+    y: clamp(
+      view.y,
+      0.5 -
+        (view.zoom *
+          (worldBounds.y + worldBounds.height - initialViewBounds.y)) /
+          initialViewBounds.height,
+      0.5 -
+        (view.zoom * (worldBounds.y - initialViewBounds.y)) /
+          initialViewBounds.height,
+    ),
   };
 }
 
-// Convert a point within the fixed canvas (as fractions of its size) to world units.
+// Convert a point within the fixed canvas (as fractions of its size) to floor units.
 export function floorPointAt(view: FloorView, point: Position): Position {
   return {
-    x: ((point.x - view.x) / view.zoom) * worldSize.width,
-    y: ((point.y - view.y) / view.zoom) * worldSize.height,
+    x:
+      initialViewBounds.x +
+      ((point.x - view.x) / view.zoom) * initialViewBounds.width,
+    y:
+      initialViewBounds.y +
+      ((point.y - view.y) / view.zoom) * initialViewBounds.height,
   };
 }
 

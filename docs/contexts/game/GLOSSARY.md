@@ -24,6 +24,18 @@ The character desks outside the **Vault** but inside the **Treasury**.
 **Council Room**:
 The room where **Characters** gather for council discussions, with a round table and a chair for each character.
 
+**Guard**:
+The Treasury inhabitant who holds an offered token pending the user's approval and receives tokens returned by a **Courier**.
+
+**Courier**:
+A temporary inhabitant who carries an approved swap's token from the **Guard** to the **Swap Station**, waits for confirmation, and carries the received token back.
+
+**Swap Station**:
+The open-air area east of the Treasury's building, across the driveway, with a **Swap Machine** and confirmation seats.
+
+**Swap Machine**:
+The SAUCE token-exchange kiosk at the **Swap Station** where a **Courier** deposits an approved swap's input token.
+
 **News District**:
 The avenue and building plots east of the main building where **News Outlet Buildings** appear during a browser session.
 

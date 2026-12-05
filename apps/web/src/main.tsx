@@ -94,6 +94,7 @@ function App() {
           () => floorView.current,
           import.meta.env.DEV ? () => showObstacles.current : undefined,
           treasury.current,
+          swap,
         ),
       (run) => {
         if (disposed) return;

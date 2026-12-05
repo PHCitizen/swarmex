@@ -43,3 +43,10 @@ and unknown outcomes, see [SaucerSwap in the Debugger](saucerswap-debugger.md).
 
 Only one question can be pending at a time. Failed questions remain visible with
 an error and may be sent again. The panel does not restore its transcript on reload.
+
+Provider HTTP failures report a safe status-specific explanation instead of a
+generic incomplete-request message: 401 points to the API key, 403 to proxy
+allowlisting or provider permissions, 404 to the endpoint/model, 429 to
+quota/rate limits, and 5xx to availability. Raw provider response bodies are not
+shown because they may echo credentials. These messages diagnose the AI request,
+not a swap outcome; transaction authorization still requires the chat swap review.

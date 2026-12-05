@@ -2,7 +2,7 @@
 
 The first release is a top-down pixel game. Without a backend it uses synthetic events for Characters; when the API is running it also receives live News Items over a Server-Sent Events stream.
 
-The canvas fills the viewport. The camera starts with the whole world centered and fitted without stretching it: the main building on the left and the News District on the right, leaving any extra space inside the canvas. The driveway continues to the top and bottom edges, and the dashed line above the building runs from the left edge to the driveway.
+The canvas fills the viewport. The camera starts with the [primary composition](world-layout.md) centered and fitted without stretching it: a large main building on the left, the first two news outlets on the upper-right, and the Swap Station beneath the avenue. It leaves headroom for the controls instead of zooming out to include empty overflow plots. Pan and zoom still reach the full world. The driveway continues to the top and bottom edges, and the dashed line above the building runs from the left edge to the driveway.
 
 Pan and zoom move only the scene inside the canvas; the canvas frame, page background, and controls stay put. Scroll over the floor to zoom around the pointer. Drag the floor with a mouse or one finger to pan. With the floor focused, use the arrow keys to pan, **+** and **−** to zoom around the center, or **0** to restore the fitted view without resetting the demo.
 
@@ -17,8 +17,11 @@ In development, the **Debugger** button at the top-left opens a floating panel o
 
 ## News District
 
+The [Swap Station](swap-delivery.md) is visible directly below the horizontal avenue. The first two future south-row news outlets sit below the station; existing north-row buildings retain their positions. The fitted world includes the main building, News District, and station.
+
 - The district starts empty: only the main building, its driveway, and an avenue leading east exist.
 - The first News Item from a News Source creates one labeled News Outlet Building on the next free plot. Later items reuse that building; another source adds another building beside it. Up to eight plots are laid out north and south of the avenue; the north row is claimed first, so providers stay above the avenue until it is full.
+- Moonberry Post and Lantern Wire claim a pair of available plots when either first appears: Moonberry comes before Lantern regardless of event arrival order. The other plot stays reserved for its partner, so later events do not relocate buildings or vehicles. If fewer than two plots remain, ordinary free-plot allocation applies.
 - Each building has a deterministic width, depth, palette, roof style, and provider sign derived from its display name, so it looks the same for the whole session and different from its neighbors.
 - A new item spawns a Delivery Vehicle at that outlet's bay. It drives along the avenue to the main building's mailbox, pauses with a delivery pulse, then returns along the other lane to the exact bay where it started. Several vehicles can be in flight; departures are staggered so a first-poll batch does not stack them at the bay.
 - The main building shows the latest delivered headline for a few seconds. Buildings persist until the page is refreshed, and refreshing starts an empty district again.
