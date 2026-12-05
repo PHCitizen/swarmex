@@ -2,7 +2,13 @@
 
 ## Enable market data
 
-Set `COINGECKO_API_KEY` to a CoinGecko **Demo API key** in the API server's environment before starting it. For local development in Bash:
+Set `COINGECKO_API_KEY` to a CoinGecko **Demo API key**. For local development, create `apps/api/.env` (ignored by Git), then restart the API:
+
+```dotenv
+COINGECKO_API_KEY=your-demo-api-key
+```
+
+The API's `dev` and `start` commands load this optional file using Node's built-in environment-file support. An exported value takes precedence over the file. To run without an `.env` file in Bash:
 
 ```sh
 read -rsp 'CoinGecko Demo API key: ' COINGECKO_API_KEY; printf '\n'
@@ -11,6 +17,8 @@ pnpm dev
 ```
 
 Use your deployment's server secret mechanism in production. Do not put this key in `VITE_*`, browser settings, or source control. Without the key the market snapshot endpoint is unavailable; Council chat, swaps, and other API features do not require it.
+
+Look for `[CoinGecko]` in the API terminal. Startup reports whether a key was loaded; the first snapshot request triggers a refresh. The logs show refresh results, upstream HTTP errors, and whether cached data was served after a failure. They never print the key.
 
 ## Review your testnet wallet
 

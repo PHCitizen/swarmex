@@ -18,11 +18,15 @@ export type CoinGeckoOptions = Readonly<{
   apiKey?: string;
   now?: () => number;
   fetch?: typeof fetch;
+  logger?: Pick<Console, "log" | "warn">;
 }>;
+
+// Only messages we construct ourselves are safe to include in logs.
+class CoinGeckoRefreshError extends Error {}
 
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("Invalid CoinGecko response.");
+    throw new CoinGeckoRefreshError("Invalid market response.");
   }
   return value as Record<string, unknown>;
 }
@@ -35,7 +39,7 @@ function metric(value: unknown, positive = false): number | null {
     value < 0 ||
     (positive && value === 0)
   ) {
-    throw new Error("Invalid CoinGecko market value.");
+    throw new CoinGeckoRefreshError("Invalid market value.");
   }
   return value;
 }
@@ -43,19 +47,19 @@ function metric(value: unknown, positive = false): number | null {
 function dailyCloses(chart: unknown, observedAt: number): DailyClose[] {
   const { prices } = record(chart);
   if (!Array.isArray(prices))
-    throw new Error("Invalid CoinGecko price history.");
+    throw new CoinGeckoRefreshError("Invalid price history.");
   const closes = new Map<number, DailyClose>();
   for (const point of prices) {
     if (!Array.isArray(point) || point.length !== 2)
-      throw new Error("Invalid CoinGecko price point.");
+      throw new CoinGeckoRefreshError("Invalid price point.");
     const [at, price] = point;
     if (!Number.isSafeInteger(at) || at < 0 || at > observedAt)
-      throw new Error("Invalid CoinGecko price timestamp.");
+      throw new CoinGeckoRefreshError("Invalid price timestamp.");
     // Daily series points are UTC midnight; ignore today's and intraday/live observations.
     if (at >= utcDay(observedAt) || at !== utcDay(at)) continue;
     const priceUsd = metric(price, true);
     if (priceUsd === null || closes.has(at))
-      throw new Error("Invalid CoinGecko daily close.");
+      throw new CoinGeckoRefreshError("Invalid daily close.");
     closes.set(at, { at, priceUsd });
   }
   return [...closes.values()].sort((a, b) => a.at - b.at);
@@ -65,8 +69,18 @@ export function createCoinGeckoMarket({
   apiKey,
   now = Date.now,
   fetch: request = fetch,
+  logger = console,
 }: CoinGeckoOptions = {}) {
   const key = apiKey?.trim();
+  if (key) {
+    logger.log(
+      "[CoinGecko] Demo API key loaded; waiting for a snapshot request.",
+    );
+  } else {
+    logger.warn(
+      "[CoinGecko] COINGECKO_API_KEY is missing; market data disabled.",
+    );
+  }
   let cached: { at: number; snapshot: MarketSnapshot } | undefined;
   let refreshing: Promise<MarketSnapshot> | undefined;
 
@@ -85,16 +99,23 @@ export function createCoinGeckoMarket({
       },
     );
     if (allowMissing && response.status === 404) return undefined;
-    if (!response.ok) throw new Error(unavailable);
+    if (!response.ok) {
+      throw new CoinGeckoRefreshError(
+        `Upstream returned HTTP ${response.status}.`,
+      );
+    }
     return response.json();
   }
 
   async function refresh(): Promise<MarketSnapshot> {
+    logger.log("[CoinGecko] Refreshing market snapshot.");
     const at = now();
     const markets = await fetchCoinGeckoJson("/coins/markets", {
       ids: coinIds.join(","),
     });
-    if (!Array.isArray(markets)) throw new Error("Invalid CoinGecko markets.");
+    if (!Array.isArray(markets)) {
+      throw new CoinGeckoRefreshError("Invalid markets response.");
+    }
     const byId = new Map(markets.map(record).map((row) => [row.id, row]));
     const results = await Promise.allSettled(
       coinIds.map(async (id) => {
@@ -118,17 +139,22 @@ export function createCoinGeckoMarket({
       }),
     );
     if (utcDay(at) !== utcDay(now()))
-      throw new Error("Market refresh crossed a UTC day boundary.");
+      throw new CoinGeckoRefreshError("Refresh crossed a UTC day boundary.");
     const observations = results.flatMap((result) => {
       if (result.status === "rejected") throw result.reason;
       return result.value ? [result.value] : [];
     });
-    if (!observations.length) throw new Error(unavailable);
+    if (!observations.length) {
+      throw new CoinGeckoRefreshError("No supported markets returned.");
+    }
     const snapshot: MarketSnapshot = {
       observedAt: new Date(at).toISOString(),
       assets: Object.fromEntries(observations),
     };
     cached = { at, snapshot };
+    logger.log(
+      `[CoinGecko] Snapshot refreshed (${observations.length} assets).`,
+    );
     return snapshot;
   }
 
@@ -136,10 +162,20 @@ export function createCoinGeckoMarket({
     if (cached && now() - cached.at < freshForMs) return cached.snapshot;
     refreshing ??= refresh()
       .catch((error) => {
+        const reason =
+          error instanceof CoinGeckoRefreshError
+            ? error.message
+            : "Request failed or response could not be read.";
         // The last success can expire while callers wait for this refresh.
         if (cached && now() - cached.at <= marketSnapshotMaxAgeMs) {
+          logger.warn(
+            `[CoinGecko] Refresh failed: ${reason} Serving stale snapshot.`,
+          );
           return { ...cached.snapshot, stale: true as const };
         }
+        logger.warn(
+          `[CoinGecko] Refresh failed: ${reason} No usable snapshot.`,
+        );
         throw error;
       })
       .finally(() => {
@@ -153,6 +189,7 @@ export function createCoinGeckoMarket({
     async ({ request }) => {
       if (new URL(request.url).search)
         return failure(400, "The market snapshot takes no inputs.");
+      if (!key) return failure(503, unavailable);
       try {
         return Response.json(await snapshot(), { headers: securityHeaders });
       } catch {

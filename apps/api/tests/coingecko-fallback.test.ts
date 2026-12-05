@@ -12,12 +12,17 @@ async function marketHost(t: TestContext) {
   let markets = 0;
   let emptyMarkets = false;
   let chartFailure: (() => Promise<Response>) | undefined;
+  const warnings: string[] = [];
   const host = await startApiHost({
     config: { allowedHosts: [] },
     port: 0,
     hostname: "127.0.0.1",
     coingecko: {
       apiKey: "fake",
+      logger: {
+        log: () => {},
+        warn: (message: string) => warnings.push(message),
+      },
       now: () => now,
       fetch: async (url) => {
         if (String(url).includes("/markets?")) {
@@ -37,6 +42,7 @@ async function marketHost(t: TestContext) {
   const read = () => fetch(`${host.url}/api/coingecko/snapshot`);
   return {
     read,
+    warnings,
     async snapshot() {
       const response = await read();
       assert.equal(response.status, 200);
@@ -82,10 +88,16 @@ test("a failed refresh can reuse the last success at exactly one hour, then expi
   const market = await marketHost(t);
   const snapshot = await market.snapshot();
   market.advance(60 * minute);
-  market.failCharts();
+  market.failCharts(
+    async () => new Response("private upstream body", { status: 429 }),
+  );
   assert.deepEqual(await market.snapshot(), { ...snapshot, stale: true });
   market.advance(1);
   await assertUnavailable(await market.read());
+  assert.deepEqual(market.warnings, [
+    "[CoinGecko] Refresh failed: Upstream returned HTTP 429. Serving stale snapshot.",
+    "[CoinGecko] Refresh failed: Upstream returned HTTP 429. No usable snapshot.",
+  ]);
 });
 
 test("fallback age is checked when refresh fails, not when it starts", async (t) => {

@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { reviewDisclosure } from "../agents/coingecko/review";
 import {
   type CompletionSettingsStore,
   isCompleteSettings,
@@ -139,7 +138,7 @@ export function CouncilChat({
             </label>
             <p id="council-review-disclosure">
               Try “Review my wallet with CoinGecko” for a read-only Hedera
-              testnet wallet review. {reviewDisclosure}
+              testnet wallet review. 
             </p>
             <textarea
               aria-describedby="council-review-disclosure"
