@@ -9,7 +9,7 @@ function startGame() {
   feed.start();
   const speak = (agentId: string, text: string) =>
     feed.dispatchEvent({ type: "character:speak", agentId, text });
-  const speech = () => game.characters.map(({ state }) => state.speech);
+  const speech = () => game.inhabitants.map(({ state }) => state.speech);
   return { feed, game, speak, speech };
 }
 
@@ -27,10 +27,10 @@ test("queued speech waits for the walk and the previous bubble to clear", () => 
   speak("mira", "Second.");
 
   game.advance(500);
-  expect(game.characters[0].state.activity).toBe("walking");
+  expect(game.newsReader.state.activity).toBe("walking");
   expect(speech()[0]).toBeNull();
   game.advance(6_000);
-  expect(game.characters[0].state.activity).toBe("seated");
+  expect(game.newsReader.state.activity).toBe("seated");
 
   game.advance(16);
   expect(speech()[0]).toBe("First.");

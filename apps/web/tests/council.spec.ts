@@ -27,11 +27,12 @@ function mountSession(
     },
     onReady,
     schedule,
+    { isCompletionConfigured: () => true },
   );
   return { game, sceneReady, dispose, isDestroyed: () => destroyed };
 }
 
-test("all three Characters receive the first council cue sent when the scene becomes ready", () => {
+test("all three inhabitants receive the first council cue sent when the scene becomes ready", () => {
   const feed = new SyntheticEventFeed();
   const session = mountSession(feed, () => {
     expect(feed.dispatchEvent(cue)).toBe(true);
@@ -40,13 +41,13 @@ test("all three Characters receive the first council cue sent when the scene bec
   expect(feed.dispatchEvent(cue)).toBe(false);
   session.sceneReady();
   session.game.advance(100);
-  expect(session.game.characters.map(({ state }) => state.activity)).toEqual([
+  expect(session.game.inhabitants.map(({ state }) => state.activity)).toEqual([
     "walking",
     "walking",
     "walking",
   ]);
   session.game.advance(6_000);
-  expect(session.game.characters.map(({ state }) => state)).toEqual([
+  expect(session.game.inhabitants.map(({ state }) => state)).toEqual([
     {
       name: "Mira",
       position: { x: 49, y: 79 },
@@ -72,13 +73,13 @@ test("all three Characters receive the first council cue sent when the scene bec
 test("readiness does not send a cue; teardown stops delivery and destroys the scene", () => {
   const feed = new SyntheticEventFeed();
   const session = mountSession(feed);
-  const before = session.game.characters.map(({ state }) => state);
+  const before = session.game.inhabitants.map(({ state }) => state);
   const received: Events[] = [];
   feed.addEventListener("council:start", (event) => received.push(event));
   session.sceneReady();
   session.game.advance(6_000);
   expect(received).toEqual([]);
-  expect(session.game.characters.map(({ state }) => state)).toEqual(before);
+  expect(session.game.inhabitants.map(({ state }) => state)).toEqual(before);
 
   session.dispose();
   expect(session.isDestroyed()).toBe(true);
@@ -99,7 +100,7 @@ test("readiness does not send a cue; teardown stops delivery and destroys the sc
     y: 79,
   });
   session.game.advance(6_000);
-  expect(session.game.characters.map(({ state }) => state)).toEqual(before);
+  expect(session.game.inhabitants.map(({ state }) => state)).toEqual(before);
 });
 
 test("a scene becoming ready after teardown cannot restart the feed", () => {
@@ -115,7 +116,10 @@ test("a scene becoming ready after teardown cannot restart the feed", () => {
 test("a second move waits for that Character to arrive at council", () => {
   const feed = new SyntheticEventFeed();
   const session = mountSession(feed);
-  const [mira, orin, sable] = session.game.characters;
+  const {
+    newsReader: mira,
+    characters: [orin, sable],
+  } = session.game;
   session.sceneReady();
   feed.dispatchEvent(cue);
   session.game.advance(100);
@@ -155,7 +159,8 @@ test("Run Demo sends one conversation and leaves the Characters seated with no b
   const received: Events[] = [];
   feed.addEventListener("council:start", (event) => received.push(event));
   feed.addEventListener("character:speak", (event) => received.push(event));
-  const speech = () => session.game.characters.map(({ state }) => state.speech);
+  const speech = () =>
+    session.game.inhabitants.map(({ state }) => state.speech);
 
   try {
     session.sceneReady();
@@ -193,11 +198,9 @@ test("Run Demo sends one conversation and leaves the Characters seated with no b
     session.game.advance(6_000);
     expect(received).toEqual(finishedTranscript);
     expect(speech()).toEqual([null, null, null]);
-    expect(session.game.characters.map(({ state }) => state.activity)).toEqual([
-      "seated",
-      "seated",
-      "seated",
-    ]);
+    expect(session.game.inhabitants.map(({ state }) => state.activity)).toEqual(
+      ["seated", "seated", "seated"],
+    );
   } finally {
     session.dispose();
   }

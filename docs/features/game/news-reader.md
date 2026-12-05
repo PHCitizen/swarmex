@@ -1,8 +1,10 @@
 # Mira, the News Reader
 
-Status: agreed design, not implemented.
+Status: the independent News Reader and her office are implemented; delivery, review, and Council briefing below describe the remaining design.
 
 Mira is an independent inhabitant, not part of the regular Character roster. Her behavior and state belong under `apps/web/src/game/character/news-reader/`. Her office replaces the upper-right construction room and contains a desk and a bed. See the [Game glossary](../../contexts/game/GLOSSARY.md).
+
+Mira sleeps at the bed when Completion Settings are incomplete, even if the game has a completion adapter. Saving complete settings wakes her on the next game update. While the scripted Council still exists, explicitly queued moves and speech can take her away from the bed; when the queue empties without a configured provider, she returns to sleep.
 
 ## Delivery and review
 

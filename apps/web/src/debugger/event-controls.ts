@@ -63,14 +63,14 @@ const controls = {
         kind: "number",
         name: "x",
         label: "Destination X",
-        initial: String(councilChairs[0].x),
+        initial: String(councilChairs.Orin.x),
         max: floorSize.width - 1,
       },
       {
         kind: "number",
         name: "y",
         label: "Destination Y",
-        initial: String(councilChairs[0].y),
+        initial: String(councilChairs.Orin.y),
         max: floorSize.height - 1,
       },
       {

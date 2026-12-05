@@ -4,12 +4,13 @@ import {
   type Area,
   buildingBounds,
   buildingEntrance,
-  constructionSites,
+  constructionSite,
   councilChairs,
   councilTable,
   doors,
   frontdeskBounds,
   frontdeskTables,
+  newsReaderOffice,
   rooms,
   swapMachine,
   swapSeats,
@@ -127,6 +128,7 @@ export function drawFloor(scene: Phaser.Scene) {
   drawBay(buildingBounds, 0x435a66);
   drawBay(rooms.council, 0x354b60);
   drawBay(rooms.treasury, 0x314f55);
+  drawBay(rooms.newsReader, 0x3c4d61);
   for (const door of Object.values(doors))
     portal(door.x, door.top, door.bottom);
   rect(337, 105, 26, 24, ink);
@@ -146,7 +148,7 @@ export function drawFloor(scene: Phaser.Scene) {
     rect(25, 26, 128, 14, ink);
     lettering(29, 28, "01  /  COUNCIL", 8);
     vent(126, 29, 21);
-    for (const { x, y } of councilChairs) {
+    for (const { x, y } of Object.values(councilChairs)) {
       rect(x - 7, y - 6, 14, 14, ink);
       rect(x - 5, y - 5, 10, 9, steel);
       rect(x - 5, y + 4, 10, 2, mint);
@@ -234,9 +236,21 @@ export function drawFloor(scene: Phaser.Scene) {
     lettering(px + 31, py + 21, `SITE ${id} / NO ENTRY`, 6);
     vent(x + width - 32, y + height - 13, 24);
   }
-  constructionSites.forEach((area, i) => {
-    worksBay(area, `0${i + 1}`);
-  });
+  worksBay(constructionSite, "02");
+
+  rect(206, 26, 125, 14, ink);
+  lettering(211, 29, "03 / NEWS READER", 8);
+  const { desk, bed } = newsReaderOffice;
+  rect(desk.x, desk.y, desk.width, desk.height, ink);
+  rect(desk.x + 1, desk.y + 1, desk.width - 2, desk.height - 3, steel);
+  rect(desk.x + 13, desk.y - 4, 10, 9, ink);
+  rect(desk.x + 14, desk.y - 3, 8, 6, mint);
+  rect(desk.x + 9, desk.y + 6, 11, 2, lip);
+  rect(bed.x, bed.y, bed.width, bed.height, ink);
+  rect(bed.x + 2, bed.y + 2, bed.width - 4, bed.height - 4, lip);
+  rect(bed.x + 3, bed.y + 3, 9, bed.height - 6, 0xdfebeb);
+  rect(bed.x + 13, bed.y + 2, bed.width - 15, bed.height - 4, 0x5985ad);
+  rect(bed.x + 13, bed.y + 2, 3, bed.height - 4, mint);
 
   // Restore the staged materials in the lower construction room.
   for (const x of [214, 232]) {

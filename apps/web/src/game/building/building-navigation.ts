@@ -4,13 +4,14 @@ import {
   areaContains,
   buildingBounds,
   buildingEntrance,
-  constructionSites,
+  constructionSite,
   councilTable,
   doors,
   entranceApproach,
   exteriorWalkway,
   frontdeskBounds,
   frontdeskTables,
+  newsReaderOffice,
   type Position,
   rooms,
   stationApproach,
@@ -47,25 +48,29 @@ const walkableFloor = [
   stationApproach,
   pad(swapStation, -clearance.x, -clearance.y),
 ];
-const roomLayouts = (["treasury", "council"] as const).map((name) => {
-  const room = rooms[name];
-  const door = doors[name];
-  return {
-    outer: pad(room, clearance.x, clearance.y),
-    interior: pad(room, -insetX, -insetY),
-    doorway: {
-      x:
-        door.x < room.x + room.width / 2
-          ? room.x - clearance.x
-          : room.x + room.width - insetX,
-      y: door.top + insetY,
-      width: insetX + clearance.x,
-      height: door.bottom - door.top - 2 * insetY,
-    },
-  };
-});
+const roomLayouts = (Object.keys(rooms) as (keyof typeof rooms)[]).map(
+  (name) => {
+    const room = rooms[name];
+    const door = doors[name];
+    return {
+      outer: pad(room, clearance.x, clearance.y),
+      interior: pad(room, -insetX, -insetY),
+      doorway: {
+        x:
+          door.x < room.x + room.width / 2
+            ? room.x - clearance.x
+            : room.x + room.width - insetX,
+        y: door.top + insetY,
+        width: insetX + clearance.x,
+        height: door.bottom - door.top - 2 * insetY,
+      },
+    };
+  },
+);
 const obstacles = [
-  ...constructionSites,
+  constructionSite,
+  newsReaderOffice.desk,
+  newsReaderOffice.bed,
   vault,
   swapMachine,
   ...Object.values(frontdeskTables).map(frontdeskBounds),

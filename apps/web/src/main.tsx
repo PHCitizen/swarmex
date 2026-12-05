@@ -4,6 +4,7 @@ import { createCoinGeckoReview } from "./agents/coingecko/review";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
 import { CouncilChat } from "./chat/council-chat";
 import { CouncilChatSession } from "./chat/council-chat-session";
+import { isCompleteSettings } from "./completion-settings/settings";
 import { mountDemo } from "./demo-session";
 import { BuildingViewport } from "./game/building/building-viewport";
 import { fittedFloorView } from "./game/building/floor-view";
@@ -103,7 +104,11 @@ function App() {
         if (import.meta.env.DEV) setRunDemo(() => run);
       },
       undefined,
-      completion,
+      {
+        completion,
+        isCompletionConfigured: () =>
+          isCompleteSettings(completionSettings.current()),
+      },
     );
 
     return () => {

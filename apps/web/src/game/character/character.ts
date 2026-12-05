@@ -7,6 +7,7 @@ type CharacterAction = Extract<
   { type: "character:move" | "character:speak" }
 >;
 type Move = Extract<Events, { type: "character:move" }>;
+type QueuedMove = Omit<Move, "agentId" | "moveId"> & { moveId?: string };
 type FindPath = (
   start: Position,
   destination: Position,
@@ -14,8 +15,7 @@ type FindPath = (
 const walkingSpeed = 95;
 const speechDurationMs = 2_400;
 
-export const characterNames = ["Mira", "Orin", "Sable"] as const;
-export type CharacterName = (typeof characterNames)[number];
+export type CharacterName = "Mira" | "Orin" | "Sable";
 
 type CharacterState = Readonly<{
   name: CharacterName;
@@ -26,7 +26,10 @@ type CharacterState = Readonly<{
 
 export class Character {
   #state: CharacterState;
-  readonly #queue: CharacterAction[] = [];
+  readonly #queue: (
+    | QueuedMove
+    | Extract<CharacterAction, { type: "character:speak" }>
+  )[] = [];
   #walk: { route: readonly Position[]; waypoint: number } | null = null;
   #speechRemainingMs = 0;
   #emit: ((event: Events) => void) | undefined;
@@ -63,6 +66,12 @@ export class Character {
     };
   }
 
+  walkWhenIdle(destination: Position): void {
+    if (this.#queue.length === 0) {
+      this.#queue.push({ ...destination, type: "character:move" });
+    }
+  }
+
   advance(elapsedMs: number): void {
     const action = this.#queue[0];
     if (!action) return;
@@ -70,17 +79,19 @@ export class Character {
       this.#advanceSpeech(action.text, elapsedMs);
       return;
     }
-    const move: Move = action;
+    const move = action;
     let { position } = this.#state;
     if (!this.#walk) {
       const route = this.findPath(position, move);
       if (!route) {
         this.#queue.shift();
-        this.#emit?.({
-          type: "character:move-failed",
-          moveId: move.moveId,
-          agentId: move.agentId,
-        });
+        if (move.moveId !== undefined) {
+          this.#emit?.({
+            type: "character:move-failed",
+            moveId: move.moveId,
+            agentId: this.agentId,
+          });
+        }
         return;
       }
       this.#walk = { route, waypoint: 0 };
@@ -114,14 +125,16 @@ export class Character {
     if (arrived) {
       this.#walk = null;
       this.#queue.shift();
-      this.#emit?.({
-        type: "character:move-succeeded",
-        moveId: move.moveId,
-        agentId: move.agentId,
-        x: position.x,
-        y: position.y,
-        sat: this.#state.activity === "seated",
-      });
+      if (move.moveId !== undefined) {
+        this.#emit?.({
+          type: "character:move-succeeded",
+          moveId: move.moveId,
+          agentId: this.agentId,
+          x: position.x,
+          y: position.y,
+          sat: this.#state.activity === "seated",
+        });
+      }
     }
   }
 

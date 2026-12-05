@@ -27,26 +27,31 @@ export const frontdeskBounds = ({ x, y }: Position): Area => ({
   height: 21,
 });
 
-export const councilChairs = [
-  { x: 49, y: 79 },
-  { x: 125, y: 79 },
-  { x: 87, y: 112 },
-] as const;
+export const councilChairs = {
+  Mira: { x: 49, y: 79 },
+  Orin: { x: 125, y: 79 },
+  Sable: { x: 87, y: 112 },
+} as const;
 
 export const rooms = {
   treasury: { x: 20, y: 158, width: 140, height: 102 },
   council: { x: 20, y: 20, width: 140, height: 114 },
+  newsReader: { x: 201, y: 20, width: 135, height: 78 },
 } as const;
 
 export const doors = {
   treasury: { x: 156, top: 182, bottom: 210 },
   council: { x: 156, top: 105, bottom: 133 },
+  newsReader: { x: 201, top: 60, bottom: 90 },
 } as const;
 
-export const constructionSites = [
-  { x: 201, y: 20, width: 135, height: 78 },
-  { x: 201, y: 147, width: 135, height: 113 },
-] as const;
+export const newsReaderOffice = {
+  desk: { x: 234, y: 47, width: 25, height: 11 },
+  bed: { x: 285, y: 49, width: 32, height: 17 },
+  bedPosition: { x: 301, y: 70 },
+} as const;
+
+export const constructionSite = { x: 201, y: 147, width: 135, height: 113 };
 
 // The only connection out of the main building is its existing east entrance.
 export const entranceApproach = { x: 325, y: 112, width: 38, height: 9 };

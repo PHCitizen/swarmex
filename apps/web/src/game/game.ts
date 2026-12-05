@@ -1,11 +1,11 @@
 import type { AppEvent } from "../app-event";
 import { councilChairs, frontdeskTables } from "./building/building";
 import { planFloorTrip } from "./building/building-navigation";
+import { Character } from "./character/character";
 import {
-  Character,
-  type CharacterName,
-  characterNames,
-} from "./character/character";
+  NewsReader,
+  newsReaderAgentId,
+} from "./character/news-reader/news-reader";
 import type { ChatCompletion } from "./completion/chat-completion";
 import {
   type CouncilJokeMember,
@@ -17,18 +17,15 @@ import { NewsCity } from "./news/news-city";
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;
   random?: () => number;
+  isCompletionConfigured?: () => boolean;
 }>;
 
-const assignedDesks = {
-  Mira: "BTC",
-  Orin: "ETH",
-  Sable: "HBAR",
-} satisfies Record<CharacterName, keyof typeof frontdeskTables>;
+const assignedDesks = { Orin: "ETH", Sable: "HBAR" } as const;
 
-const roster = characterNames.map((name, index) => {
+const roster = (["Orin", "Sable"] as const).map((name) => {
   const desk = frontdeskTables[assignedDesks[name]];
   const start = { x: desk.x + 24, y: desk.y };
-  const chair = councilChairs[index];
+  const chair = councilChairs[name];
   return {
     name,
     agentId: name.toLowerCase(),
@@ -38,10 +35,13 @@ const roster = characterNames.map((name, index) => {
   };
 });
 
-export const characterRoster: readonly {
-  name: CharacterName;
-  agentId: string;
-}[] = roster;
+export const characterRoster: readonly { name: string; agentId: string }[] =
+  roster;
+
+const councilRoster = [
+  { agentId: newsReaderAgentId, chair: councilChairs.Mira },
+  ...roster,
+];
 
 export class Game {
   readonly characters: readonly Character[] = roster.map(
@@ -50,31 +50,36 @@ export class Game {
   );
 
   readonly news = new NewsCity();
+  readonly newsReader: NewsReader;
+  readonly inhabitants: readonly (NewsReader | Character)[];
+  readonly #councilMembers: readonly CouncilJokeMember[];
 
-  readonly #councilMembers: readonly CouncilJokeMember[] = roster.map(
-    ({ agentId, chair }, index) => ({
+  constructor(private readonly options: GameOptions = {}) {
+    this.newsReader = new NewsReader(
+      options.isCompletionConfigured ?? (() => false),
+    );
+    this.inhabitants = [this.newsReader, ...this.characters];
+    this.#councilMembers = councilRoster.map(({ agentId, chair }, index) => ({
       agentId,
       chair,
       isSeated: () => {
-        const { position, activity } = this.characters[index].state;
+        const { position, activity } = this.inhabitants[index].state;
         return (
           activity === "seated" &&
           position.x === chair.x &&
           position.y === chair.y
         );
       },
-    }),
-  );
-
-  constructor(private readonly options: GameOptions = {}) {}
+    }));
+  }
 
   connect(
     events: Pick<AppEvent, "addEventListener" | "dispatchEvent">,
   ): () => void {
-    const disconnectCharacters = this.characters.map((character) =>
-      character.connect(events),
+    const disconnectInhabitants = this.inhabitants.map((inhabitant) =>
+      inhabitant.connect(events),
     );
-    const disconnectCouncil = registerCouncilSeating(events, roster);
+    const disconnectCouncil = registerCouncilSeating(events, councilRoster);
     const disconnectNews = this.news.connect(events);
     const disconnectJoke = this.options.completion
       ? registerCouncilJoke({
@@ -88,12 +93,12 @@ export class Game {
       disconnectJoke?.();
       disconnectNews();
       disconnectCouncil();
-      for (const disconnect of disconnectCharacters) disconnect();
+      for (const disconnect of disconnectInhabitants) disconnect();
     };
   }
 
   advance(elapsedMs: number): void {
-    for (const character of this.characters) character.advance(elapsedMs);
+    for (const inhabitant of this.inhabitants) inhabitant.advance(elapsedMs);
     this.news.advance(elapsedMs);
   }
 }
