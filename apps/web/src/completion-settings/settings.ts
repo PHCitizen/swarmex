@@ -137,9 +137,9 @@ export class CompletionSettingsStore {
     this.#settings = initial;
   }
 
-  current(): CompletionSettings {
+  current = (): CompletionSettings => {
     return this.#settings;
-  }
+  };
 
   update(settings: CompletionSettings): void {
     this.#settings = { ...settings };
@@ -147,8 +147,8 @@ export class CompletionSettingsStore {
     for (const listener of this.#listeners) listener();
   }
 
-  subscribe(listener: () => void): () => void {
+  subscribe = (listener: () => void): (() => void) => {
     this.#listeners.add(listener);
     return () => this.#listeners.delete(listener);
-  }
+  };
 }

@@ -26,6 +26,18 @@ main {
   font-size: 0.875rem;
 }
 
+.app-controls .completion-settings-toggle,
+.app-controls .completion-settings button,
+.app-controls .event-debugger button {
+  font: inherit;
+  color: inherit;
+  border: 1px solid #5c7484;
+  border-radius: 0.4rem;
+  background: #172530;
+  padding: 0.5rem 0.75rem;
+  cursor: pointer;
+}
+
 .floor {
   position: absolute;
   inset: 0;
