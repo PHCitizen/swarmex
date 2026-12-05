@@ -58,6 +58,30 @@ test("one outlet per source is created on first contact and reused afterwards", 
   expect(city.outlets).toHaveLength(2);
 });
 
+test("Moonberry Post stays before Lantern Wire even when Lantern news arrives first", () => {
+  const events = new AppEvent();
+  const city = new NewsCity();
+  const disconnect = city.connect(events);
+  events.dispatchEvent(item("https://lantern/rss", "Lantern Wire", "a"));
+  const lantern = city.outlets[0];
+  events.dispatchEvent(item("https://bbc/rss", "BBC News", "a"));
+  events.dispatchEvent(item("https://moonberry/rss", "Moonberry Post", "a"));
+  expect(city.outlets.map(({ displayName }) => displayName)).toEqual([
+    "Moonberry Post",
+    "Lantern Wire",
+    "BBC News",
+  ]);
+  expect(city.outlets[0].slot.centerX).toBeLessThan(
+    city.outlets[1].slot.centerX,
+  );
+  expect(city.outlets[1]).toBe(lantern);
+  expect(
+    city.vehicles.find(({ sourceUrl }) => sourceUrl === lantern.sourceUrl)
+      ?.position,
+  ).toEqual(lantern.slot.bay);
+  disconnect();
+});
+
 test("outlet plots fill the north row before spilling south", () => {
   expect(outletSlots.map((slot) => slot.side)).toEqual([
     "north",

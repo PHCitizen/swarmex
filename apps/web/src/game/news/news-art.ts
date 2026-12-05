@@ -1,6 +1,7 @@
 import type Phaser from "phaser";
-import { worldSize } from "../building/building";
+import { type Area, worldSize } from "../building/building";
 import { pixelLettering } from "../building/pixel-lettering";
+import { newsRoadInView } from "../building/world-layout";
 import {
   avenue,
   deliveryPoint,
@@ -238,19 +239,28 @@ export function drawCityGround(scene: Phaser.Scene) {
     .fillStyle(0x1b2f36)
     .fillRect(avenue.x, 0, worldSize.width - avenue.x, worldSize.height);
 
-  ground.fillStyle(0x516a72).fillRect(avenue.x, avenue.y - 3, avenue.width, 3);
-  ground.fillRect(avenue.x, avenue.y + avenue.height, avenue.width, 3);
-  ground
-    .fillStyle(0x22323a)
-    .fillRect(avenue.x, avenue.y, avenue.width, avenue.height);
-
-  ground.fillStyle(0xd9d3a6, 0.55);
-  for (let x = avenue.x + 8; x < avenue.x + avenue.width - 4; x += 18) {
-    ground.fillRect(x, (outboundLaneY + returnLaneY) / 2, 9, 1);
-  }
-  ground.fillStyle(0x8fb3b8, 0.25);
-  ground.fillRect(avenue.x, outboundLaneY - 6, avenue.width, 1);
-  ground.fillRect(avenue.x, returnLaneY + 5, avenue.width, 1);
+  const road = scene.add.graphics().setDepth(0);
+  let roadWidth: number | undefined;
+  const extendRoad = (view: Pick<Area, "x" | "width">) => {
+    const extent = newsRoadInView(view);
+    if (extent.width === roadWidth) return;
+    roadWidth = extent.width;
+    road
+      .clear()
+      .fillStyle(0x516a72)
+      .fillRect(avenue.x, avenue.y - 3, extent.width, 3);
+    road.fillRect(avenue.x, avenue.y + avenue.height, extent.width, 3);
+    road
+      .fillStyle(0x22323a)
+      .fillRect(avenue.x, avenue.y, extent.width, avenue.height);
+    road.fillStyle(0xd9d3a6, 0.55);
+    for (let x = avenue.x + 8; x < avenue.x + extent.width - 4; x += 18) {
+      road.fillRect(x, (outboundLaneY + returnLaneY) / 2, 9, 1);
+    }
+    road.fillStyle(0x8fb3b8, 0.25);
+    road.fillRect(avenue.x, outboundLaneY - 6, extent.width, 1);
+    road.fillRect(avenue.x, returnLaneY + 5, extent.width, 1);
+  };
 
   for (let x = avenue.x + 22; x < worldSize.width - 10; x += 72) {
     ground.fillStyle(0x2b4a45).fillRect(x, avenue.y - 9, 1, 6);
@@ -264,6 +274,8 @@ export function drawCityGround(scene: Phaser.Scene) {
   }
 
   drawMailbox(ground);
+  extendRoad({ x: 0, width: worldSize.width });
+  return extendRoad;
 }
 
 function drawMailbox(graphics: Phaser.GameObjects.Graphics) {

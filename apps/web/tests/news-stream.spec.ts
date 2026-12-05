@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
+import { Game } from "../src/game/game";
 import { startNewsStream } from "../src/game/news/news-stream";
 
 class FakeEventSource {
@@ -67,4 +68,33 @@ test("the live stream forwards valid news:item frames and ignores the rest", () 
 
   stop();
   expect(source.closed).toBe(true);
+});
+
+test("a streamed item reaches the composed game and starts its news delivery", () => {
+  const feed = new SyntheticEventFeed();
+  const game = new Game();
+  const disconnect = game.connect(feed);
+  feed.start();
+  const stop = startNewsStream(feed, { EventSource: FakeEventSource });
+  FakeEventSource.last.emit(
+    JSON.stringify({
+      type: "news:item",
+      sourceUrl: "https://bbc/rss",
+      sourceDisplayName: "BBC News",
+      identity: "integration-1",
+      title: "Merged news reaches the game",
+      cursor: 1,
+    }),
+  );
+  expect(game.news.snapshot.outlets).toHaveLength(1);
+  expect(game.news.snapshot.outlets[0].displayName).toBe("BBC News");
+  expect(game.news.snapshot.vehicles).toHaveLength(1);
+  for (let i = 0; i < 100 && !game.news.delivered; i++) game.advance(100);
+  expect(game.news.delivered).toMatchObject({
+    displayName: "BBC News",
+    title: "Merged news reaches the game",
+  });
+  stop();
+  disconnect();
+  feed.stop();
 });

@@ -7,20 +7,20 @@ import {
   zoomFloor,
 } from "../src/game/building/floor-view";
 
-test("the entire world fits centered in wide and tall viewports", () => {
-  expect(fitFloor({ width: 1000, height: 568 })).toEqual({
-    x: 0,
-    y: 96.5,
-    width: 1000,
-    height: 375,
-    scale: 1.25,
+test("the primary composition fits centered in wide and tall viewports", () => {
+  expect(fitFloor({ width: 1400, height: 616 })).toEqual({
+    x: 84,
+    y: 0,
+    width: 1232,
+    height: 616,
+    scale: 2,
   });
-  expect(fitFloor({ width: 300, height: 600 })).toEqual({
+  expect(fitFloor({ width: 308, height: 600 })).toEqual({
     x: 0,
-    y: 243.75,
-    width: 300,
-    height: 112.5,
-    scale: 0.375,
+    y: 223,
+    width: 308,
+    height: 154,
+    scale: 0.5,
   });
 });
 
@@ -30,17 +30,24 @@ test("zoom keeps the point under the pointer fixed on a panned floor", () => {
   const pointer = { x: 0.25, y: 0.5 };
   const zoomed = zoomFloor(panned, 2, pointer);
   expect(zoomed).toEqual({ x: -0.75, y: 0, zoom: 2 });
-  expect(floorPointAt(panned, pointer)).toEqual({ x: 400, y: 75 });
-  expect(floorPointAt(zoomed, pointer)).toEqual({ x: 400, y: 75 });
-  expect(floorPointAt(zoomed, { x: 0, y: 0 })).toEqual({ x: 300, y: 0 });
+  expect(floorPointAt(panned, pointer)).toEqual({ x: 308, y: 53 });
+  expect(floorPointAt(zoomed, pointer)).toEqual({ x: 308, y: 53 });
+  expect(floorPointAt(zoomed, { x: 0, y: 0 })).toEqual({ x: 231, y: -24 });
 });
 
-test("panning cannot move the entire floor out of view", () => {
-  expect(panFloor(zoomFloor(fittedFloorView, 2), { x: 10, y: -10 })).toEqual({
-    x: 0.5,
-    y: -1.5,
-    zoom: 2,
-  });
+test("panning reaches overflow news plots but cannot move the center outside the full world", () => {
+  const bottomLeft = floorPointAt(
+    panFloor(zoomFloor(fittedFloorView, 2), { x: 10, y: -10 }),
+    { x: 0.5, y: 0.5 },
+  );
+  expect(bottomLeft.x).toBeCloseTo(0);
+  expect(bottomLeft.y).toBeCloseTo(460);
+  const topRight = floorPointAt(
+    panFloor(zoomFloor(fittedFloorView, 2), { x: -10, y: 10 }),
+    { x: 0.5, y: 0.5 },
+  );
+  expect(topRight.x).toBeCloseTo(800);
+  expect(topRight.y).toBeCloseTo(0);
 });
 
 test("zoom is bounded between half size and three times the fitted size", () => {

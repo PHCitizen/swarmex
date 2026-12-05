@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import type { SwapSession } from "../../swap/swap-session";
 import type { PortfolioView } from "../../treasury/portfolio-session";
 import { vaultTooltip } from "../../treasury/vault-tooltip";
 import {
@@ -9,10 +10,18 @@ import type { Game } from "../game";
 import { mailbox } from "../news/city-layout";
 import { drawCityGround, drawNewsCity } from "../news/news-art";
 import { deliveryVisibleMs } from "../news/news-city";
-import { areaContains, type Position, vault, worldSize } from "./building";
+import { SwapDelivery } from "../swap-delivery";
+import {
+  areaContains,
+  type Position,
+  swapStation,
+  vault,
+  worldSize,
+} from "./building";
 import { blockedFloorAreas } from "./building-navigation";
 import { drawFloor, drawFloorApproach } from "./floor-art";
 import { type FloorView, fitFloor, floorPointAt } from "./floor-view";
+import { swapStationVisible } from "./world-layout";
 
 const textResolution = 3;
 
@@ -31,15 +40,20 @@ export function mountBuilding(
   readView: () => FloorView,
   showObstacles?: () => boolean,
   treasury?: () => PortfolioView,
+  swap?: Pick<SwapSession, "current" | "subscribe">,
 ): () => void {
+  const delivery =
+    swapStationVisible && swap ? new SwapDelivery(swap) : undefined;
   let graphics: Phaser.GameObjects.Graphics;
   let obstacleOverlay: Phaser.GameObjects.Graphics | undefined;
   let bubbles: Phaser.GameObjects.Text[];
   let nameLabel: Phaser.GameObjects.Text;
   let vaultLabel: Phaser.GameObjects.Text;
+  let swapLabel: Phaser.GameObjects.Text;
   let deliveryLabel: Phaser.GameObjects.Text;
   let elapsedMs = 0;
   let extendApproach: ReturnType<typeof drawFloorApproach>;
+  let extendCityGround: ReturnType<typeof drawCityGround>;
   let resizeObserver: ResizeObserver | undefined;
   const pointerListeners = new AbortController();
   let mouse: Position | undefined;
@@ -64,6 +78,7 @@ export function mountBuilding(
     const worldHeight = camera.height / zoom;
     camera.setZoom(zoom).setScroll(x, y);
     extendApproach({ x, y, width: worldWidth, height: worldHeight });
+    extendCityGround({ x, width: worldWidth });
 
     const showOverlay = showObstacles?.() ?? false;
     if (showOverlay && !obstacleOverlay) {
@@ -89,6 +104,18 @@ export function mountBuilding(
       }
     }
     nameLabel.setVisible(false);
+    const showCharacterName = (
+      position: Position,
+      name: Parameters<typeof characterSpriteBounds>[1],
+    ) => {
+      if (!worldPointer) return;
+      const bounds = characterSpriteBounds(position, name);
+      if (!areaContains(bounds, worldPointer)) return;
+      nameLabel
+        .setText(name)
+        .setPosition(bounds.x + bounds.width + 2, bounds.y + bounds.height / 2)
+        .setVisible(true);
+    };
     const stride = Math.floor(elapsedMs / 110) % 2 === 0 ? 1 : -1;
     graphics.clear();
     const treasuryView = treasury?.();
@@ -131,19 +158,7 @@ export function mountBuilding(
         state.name,
         state.activity === "walking" ? stride : 0,
       );
-      if (worldPointer) {
-        const bounds = characterSpriteBounds(state.position, state.name);
-        if (areaContains(bounds, worldPointer)) {
-          // Place the label beside the sprite so it doesn't cover the next desk's Character.
-          nameLabel
-            .setText(state.name)
-            .setPosition(
-              bounds.x + bounds.width + 2,
-              bounds.y + bounds.height / 2,
-            )
-            .setVisible(true);
-        }
-      }
+      showCharacterName(state.position, state.name);
 
       const bubble = bubbles[index];
       bubble.setVisible(state.speech !== null);
@@ -161,7 +176,49 @@ export function mountBuilding(
         .fillStyle(0xfff2cf)
         .fillTriangle(x - 3, y - 1, x + 3, y - 1, x, y + 3);
     });
-
+    if (delivery) {
+      const view = delivery.current();
+      const guard = view.guardPosition;
+      const item = (position: Position, symbol: string) => {
+        const color =
+          symbol === "HBAR"
+            ? 0x79dec8
+            : symbol === "SAUCE"
+              ? 0xff9169
+              : 0xa8adff;
+        graphics
+          .fillStyle(0x101d2a)
+          .fillRect(position.x + 2, position.y - 10, 11, 9);
+        graphics
+          .fillStyle(color)
+          .fillRect(position.x + 3, position.y - 9, 9, 7);
+        graphics
+          .fillStyle(0xfff2cf)
+          .fillRect(position.x + 5, position.y - 8, 2, 2);
+      };
+      drawCharacter(graphics, guard, "Guard", view.guardWalking ? stride : 0);
+      showCharacterName(guard, "Guard");
+      if (view.guardItem) item(guard, view.guardItem);
+      if (view.returningItem) {
+        // The guard puts the unapproved token back inside the Treasury.
+        item(guard, view.returningItem);
+      }
+      if (view.courier) {
+        const courier = view.courier;
+        const position = courier.seated
+          ? { x: courier.position.x, y: courier.position.y + 3 }
+          : courier.position;
+        drawCharacter(
+          graphics,
+          position,
+          "Courier",
+          courier.walking ? stride : 0,
+        );
+        showCharacterName(position, "Courier");
+        if (courier.item) item(position, courier.item);
+      }
+      swapLabel.setText(view.status).setVisible(view.status !== "");
+    }
     drawNewsCity(graphics, game.news.snapshot, elapsedMs);
     const delivered = game.news.delivered;
     if (delivered) {
@@ -204,7 +261,6 @@ export function mountBuilding(
           options,
         );
         resizeObserver = new ResizeObserver(() => {
-          // A queued callback can arrive after the scene is torn down.
           if (disposed) return;
           const { width, height } = canvasSize(parent);
           if (canvas.width !== width || canvas.height !== height) {
@@ -215,7 +271,7 @@ export function mountBuilding(
         this.cameras.main.setOrigin(0, 0);
         extendApproach = drawFloorApproach(this);
         drawFloor(this);
-        drawCityGround(this);
+        extendCityGround = drawCityGround(this);
 
         graphics = this.add.graphics().setDepth(2);
         bubbles = game.characters.map(() =>
@@ -255,6 +311,23 @@ export function mountBuilding(
           })
           .setOrigin(0, 0.5)
           .setDepth(5);
+        swapLabel = this.add
+          .text(
+            swapStation.x + swapStation.width / 2,
+            swapStation.y + swapStation.height + 7,
+            "",
+            {
+              fontFamily: "monospace",
+              fontSize: "7px",
+              resolution: textResolution,
+              color: "#fff2cf",
+              backgroundColor: "#182b34",
+              padding: { x: 3, y: 2 },
+              wordWrap: { width: 136, useAdvancedWrap: true },
+            },
+          )
+          .setOrigin(0.5, 0)
+          .setDepth(3);
         deliveryLabel = this.add
           .text(mailbox.x - 6, mailbox.y - 2, "", {
             fontFamily: "monospace",
@@ -274,6 +347,7 @@ export function mountBuilding(
       update(this: Phaser.Scene, _time: number, delta: number) {
         elapsedMs += delta;
         game.advance(delta);
+        delivery?.advance(delta);
         render(this);
       },
     },
@@ -281,6 +355,7 @@ export function mountBuilding(
 
   return () => {
     disposed = true;
+    delivery?.close();
     resizeObserver?.disconnect();
     pointerListeners.abort();
     // Phaser defers destruction until the next frame. Detach before a remount.

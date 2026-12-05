@@ -14,11 +14,14 @@ export type OutletSide = "north" | "south";
 // loading bay stays visible from the road.
 export const northFrontEdge = 88;
 export const southFrontEdge = 146;
+// The first two south plots leave the roadside station's marked area clear.
+export const lowerSouthFrontEdge = 310;
 
 export type OutletSlot = Readonly<{
   index: number;
   side: OutletSide;
   centerX: number;
+  frontEdge: number;
   bay: Position;
 }>;
 
@@ -33,11 +36,18 @@ function slotAt(index: number): OutletSlot {
   const side: OutletSide = index < columns ? "north" : "south";
   const column = index % columns;
   const centerX = firstSlotX + column * (slotWidth + slotGap) + slotWidth / 2;
+  const frontEdge =
+    side === "north"
+      ? northFrontEdge
+      : column < 2
+        ? lowerSouthFrontEdge
+        : southFrontEdge;
   return {
     index,
     side,
     centerX,
-    bay: { x: centerX, y: side === "north" ? 94 : 140 },
+    frontEdge,
+    bay: { x: centerX, y: side === "north" ? frontEdge + 6 : frontEdge - 6 },
   };
 }
 
@@ -55,6 +65,21 @@ export type DeliveryRoute = Readonly<{
 
 /** A loop from the outlet bay to the mailbox and back to the same bay. */
 export function deliveryRoute({ bay }: OutletSlot): DeliveryRoute {
+  if (bay.y === lowerSouthFrontEdge - 6) {
+    // Approach the lower overflow plots via the driveway, not through the
+    // station now occupying their old roadside footprints.
+    return {
+      waypoints: [
+        bay,
+        { x: deliveryPoint.x, y: bay.y },
+        { x: deliveryPoint.x, y: outboundLaneY },
+        { x: deliveryPoint.x, y: returnLaneY },
+        { x: deliveryPoint.x, y: bay.y },
+        bay,
+      ],
+      dwellIndex: 2,
+    };
+  }
   return {
     waypoints: [
       bay,

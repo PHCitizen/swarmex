@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { worldSize } from "../src/game/building/building";
+import { initialViewBounds } from "../src/game/building/world-layout";
 
-// Match the world aspect ratio so canvas-relative samples map to world units.
-test.use({ viewport: { width: 800, height: 300 } });
+// Match the initial composition so canvas samples map directly to world units.
+test.use({ viewport: { width: 1232, height: 616 } });
 
 test("opens the floor with all three Characters at the Frontdesk without a backend", async ({
   page,
@@ -28,7 +28,10 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
   await expect
     .poll(() =>
       canvas.evaluate(
-        (floor: HTMLCanvasElement, size: { width: number; height: number }) => {
+        (
+          floor: HTMLCanvasElement,
+          size: { x: number; y: number; width: number; height: number },
+        ) => {
           const context = floor.getContext("2d");
           if (!context) return null;
           const sample = (
@@ -38,8 +41,8 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
             height: number,
           ) =>
             context.getImageData(
-              Math.floor((floor.width * x) / size.width),
-              Math.floor((floor.height * y) / size.height),
+              Math.floor((floor.width * (x - size.x)) / size.width),
+              Math.floor((floor.height * (y - size.y)) / size.height),
               Math.ceil((floor.width * width) / size.width),
               Math.ceil((floor.height * height) / size.height),
             ).data;
@@ -86,7 +89,7 @@ test("opens the floor with all three Characters at the Frontdesk without a backe
             ),
           };
         },
-        worldSize,
+        initialViewBounds,
       ),
     )
     .toEqual({
