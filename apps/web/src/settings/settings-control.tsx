@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   type CompletionSettings,
   type CompletionSettingsStore,
@@ -25,8 +19,7 @@ export function SettingsControl({
   const [draft, setDraft] = useState<CompletionSettings>(() => store.current());
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
-  const signingView = useSyncExternalStore(signing.subscribe, signing.current);
-  const [accountId, setAccountId] = useState(signingView.accountId);
+  const [accountId, setAccountId] = useState(() => signing.current().accountId);
   const keyInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -49,6 +42,19 @@ export function SettingsControl({
     setSaved(false);
   }
 
+  function saveSettings() {
+    try {
+      store.update(draft);
+      const input = keyInput.current;
+      signing.update(accountId, input?.value);
+      if (input) input.value = signing.credentials().privateKey;
+      setError("");
+      setSaved(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save.");
+    }
+  }
+
   return (
     <>
       <button
@@ -57,8 +63,9 @@ export function SettingsControl({
         aria-haspopup="dialog"
         onClick={() => {
           setDraft(store.current());
-          setAccountId(signing.current().accountId);
-          if (keyInput.current) keyInput.current.value = "";
+          const { accountId, privateKey } = signing.credentials();
+          setAccountId(accountId);
+          if (keyInput.current) keyInput.current.value = privateKey;
           setError("");
           setSaved(false);
           dialog.current?.showModal();
@@ -71,7 +78,19 @@ export function SettingsControl({
         aria-labelledby={title}
         className="completion-settings"
         onClose={() => {
-          if (keyInput.current) keyInput.current.value = "";
+          if (!dialog.current?.open && keyInput.current) {
+            keyInput.current.value = "";
+          }
+        }}
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            !event.nativeEvent.isComposing &&
+            event.target instanceof HTMLInputElement
+          ) {
+            event.preventDefault();
+            saveSettings();
+          }
         }}
       >
         <header>
@@ -80,22 +99,8 @@ export function SettingsControl({
             Close settings
           </button>
         </header>
-        <form
-          onSubmit={(submit) => {
-            submit.preventDefault();
-            try {
-              store.update(draft);
-              signing.update(accountId, keyInput.current?.value || undefined);
-              if (keyInput.current) keyInput.current.value = "";
-              setError("");
-              setSaved(true);
-            } catch (reason) {
-              setError(
-                reason instanceof Error ? reason.message : "Could not save.",
-              );
-            }
-          }}
-        >
+        {/* Save locally without submitting a password form to the browser. */}
+        <div className="completion-settings-fields">
           <fieldset>
             <legend>Completion Settings</legend>
             <div className="completion-settings-field">
@@ -108,10 +113,6 @@ export function SettingsControl({
                 aria-describedby={`${title}-url-help`}
                 onChange={(change) => field("baseUrl", change.target.value)}
               />
-              <small id={`${title}-url-help`}>
-                Paste the provider URL up to its API base path, without
-                /chat/completions.
-              </small>
             </div>
             <div className="completion-settings-field">
               <label htmlFor={`${title}-model`}>Model</label>
@@ -127,11 +128,10 @@ export function SettingsControl({
               <input
                 id={`${title}-key`}
                 type="password"
-                autoComplete="off"
+                autoComplete="new-password"
                 value={draft.apiKey}
                 onChange={(change) => field("apiKey", change.target.value)}
               />
-              <small>The key stays in this tab and is never saved.</small>
             </div>
             {isRemoteHttp(draft) && (
               <p role="alert" className="completion-warning">
@@ -142,10 +142,6 @@ export function SettingsControl({
           </fieldset>
           <fieldset>
             <legend>Swap Settings</legend>
-            <p>
-              Use a dedicated Hedera testnet account. The key stays on this
-              page.
-            </p>
             <div className="completion-settings-field">
               <label htmlFor={`${title}-account`}>Testnet account ID</label>
               <input
@@ -166,32 +162,18 @@ export function SettingsControl({
                 id={`${title}-private-key`}
                 ref={keyInput}
                 type="password"
-                autoComplete="off"
+                autoComplete="new-password"
                 spellCheck={false}
-                placeholder={signingView.hasKey ? "Key set for this page" : ""}
                 onChange={() => setSaved(false)}
               />
-              <small>
-                Leave blank to keep the current key. The key is never saved to
-                storage.
-              </small>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (keyInput.current) keyInput.current.value = "";
-                signing.clearKey();
-                setSaved(false);
-              }}
-            >
-              Clear key
-            </button>
-            <small>Clearing the key does not cancel a confirmed attempt.</small>
           </fieldset>
           {error && <p role="alert">{error}</p>}
           {saved && <output>Settings saved for new requests and swaps.</output>}
-          <button type="submit">Save</button>
-        </form>
+          <button type="button" onClick={saveSettings}>
+            Save
+          </button>
+        </div>
       </dialog>
     </>
   );

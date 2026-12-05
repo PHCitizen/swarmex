@@ -33,3 +33,34 @@ test("clearing a key notifies consumers without exposing it in snapshots", () =>
   session.update("0.0.43", "another-secret");
   expect(snapshots).toHaveLength(2);
 });
+
+test("Settings restores the saved signing key only within the current page", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const open = page.getByRole("button", { name: "Open settings" });
+  const key = page.getByLabel("Testnet private key");
+  await open.click();
+  await page.getByLabel("Testnet account ID").fill("0.0.42");
+  await key.fill("test-signing-key");
+  const save = page.getByRole("button", { name: "Save", exact: true });
+  await key.press("Enter");
+  await expect(key).toHaveValue("test-signing-key");
+
+  await page.getByRole("button", { name: "Close settings" }).click();
+  await open.click();
+  await expect(key).toHaveValue("test-signing-key");
+  await expect(key).toHaveAttribute("type", "password");
+
+  await key.fill("");
+  await save.click();
+  await page.getByRole("button", { name: "Close settings" }).click();
+  await open.click();
+  await expect(key).toHaveValue("");
+
+  await key.fill("another-test-key");
+  await save.click();
+  await page.reload();
+  await open.click();
+  await expect(key).toHaveValue("");
+});
