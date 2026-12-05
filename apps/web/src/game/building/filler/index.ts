@@ -5,6 +5,7 @@ import {
   fillerRoadCurb,
   type PlacedFillerArea,
 } from "../filler-layout";
+import { drawCivicPlaza } from "./civic-plaza";
 import { fillerColors } from "./primitives";
 import { drawUtilityYard } from "./utility-yard";
 
@@ -15,6 +16,7 @@ type FillerDrawer = (
 
 const fillerDrawers: Record<FillerKind, FillerDrawer> = {
   "utility-yard": drawUtilityYard,
+  "civic-plaza": drawCivicPlaza,
 };
 
 /** Draws placed temporary/filler city amenities above the road layer. */
@@ -36,7 +38,13 @@ export function drawFillerRoads(
   const graphics = scene.add.graphics().setDepth(0);
   const { asphalt, curb, dash } = fillerColors;
 
-  for (const segment of roads) {
+  // Draw horizontal lanes first so south-spur junctions open bottom curbs cleanly.
+  const orderedRoads = [
+    ...roads.filter((segment) => segment.orientation === "horizontal"),
+    ...roads.filter((segment) => segment.orientation === "vertical"),
+  ];
+
+  for (const segment of orderedRoads) {
     const { x, y, width, height } = segment.area;
     if (segment.orientation === "horizontal") {
       graphics

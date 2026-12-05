@@ -4,67 +4,120 @@ import {
   areasOverlap,
   defaultFillerSpecs,
   drivewayRoad,
+  mergeFillerRoads,
   placeFillerAreas,
   reservedCityAreas,
 } from "../src/game/building/filler-layout";
 
-test("places filler building 1 in open space outside all reserved city areas", () => {
+test("places filler areas in open space outside all reserved city areas and each other", () => {
   const reserved = reservedCityAreas();
   const layout = placeFillerAreas(defaultFillerSpecs, reserved);
 
-  expect(layout.areas).toHaveLength(1);
-  const utilityYard = layout.areas[0];
-  expect(utilityYard.spec.id).toBe("utility-yard");
-  expect(utilityYard.area.x).toBeGreaterThanOrEqual(0);
-  expect(utilityYard.area.y).toBeGreaterThanOrEqual(0);
-  expect(utilityYard.area.x + utilityYard.area.width).toBeLessThanOrEqual(
-    worldSize.width,
-  );
-  expect(utilityYard.area.y + utilityYard.area.height).toBeLessThanOrEqual(
-    worldSize.height,
-  );
+  expect(layout.areas).toHaveLength(2);
+  expect(layout.areas.map((placed) => placed.spec.id)).toEqual([
+    "utility-yard",
+    "civic-plaza",
+  ]);
 
-  for (const area of reserved) {
-    expect(areasOverlap(utilityYard.area, area)).toBe(false);
+  for (const placed of layout.areas) {
+    expect(placed.area.x).toBeGreaterThanOrEqual(0);
+    expect(placed.area.y).toBeGreaterThanOrEqual(0);
+    expect(placed.area.x + placed.area.width).toBeLessThanOrEqual(
+      worldSize.width,
+    );
+    expect(placed.area.y + placed.area.height).toBeLessThanOrEqual(
+      worldSize.height,
+    );
+
+    for (const area of reserved) {
+      expect(areasOverlap(placed.area, area)).toBe(false);
+    }
+  }
+
+  for (let i = 0; i < layout.areas.length; i++) {
+    for (let j = i + 1; j < layout.areas.length; j++) {
+      expect(areasOverlap(layout.areas[i].area, layout.areas[j].area)).toBe(
+        false,
+      );
+    }
   }
 });
 
-test("connects filler building 1 to the driveway without overlapping reserved areas or the building", () => {
+test("merges shared horizontal lane to the driveway and connects each filler via a vertical spur", () => {
   const reserved = reservedCityAreas();
   const layout = placeFillerAreas(defaultFillerSpecs, reserved);
-  const utilityYard = layout.areas[0];
 
-  const horizontalLane = layout.roads.find(
+  const horizontalLanes = layout.roads.filter(
     (road) => road.orientation === "horizontal",
   );
-  const verticalSpur = layout.roads.find(
+  const verticalSpurs = layout.roads.filter(
     (road) => road.orientation === "vertical",
   );
 
-  expect(horizontalLane).toBeDefined();
-  expect(verticalSpur).toBeDefined();
-  if (!horizontalLane || !verticalSpur) return;
+  // Overlapping collinear horizontal lanes merge into a single shared lane.
+  expect(horizontalLanes).toHaveLength(1);
+  expect(verticalSpurs).toHaveLength(layout.areas.length);
 
-  // Horizontal lane joins the west edge of the driveway.
-  expect(horizontalLane.area.x + horizontalLane.area.width).toBe(
-    drivewayRoad.x,
+  const sharedLane = horizontalLanes[0];
+  expect(sharedLane.junction).toBe("east-driveway");
+  expect(sharedLane.area.x + sharedLane.area.width).toBe(drivewayRoad.x);
+  expect(sharedLane.area.x).toBe(
+    Math.min(...verticalSpurs.map((spur) => spur.area.x)),
   );
-  // Vertical spur connects the horizontal lane directly to the filler building's top edge.
-  expect(verticalSpur.area.y).toBe(
-    horizontalLane.area.y + horizontalLane.area.height,
-  );
-  expect(verticalSpur.area.y + verticalSpur.area.height).toBe(
-    utilityYard.area.y,
-  );
-  expect(verticalSpur.area.x).toBeLessThan(utilityYard.gateX);
-  expect(verticalSpur.area.x + verticalSpur.area.width).toBeGreaterThan(
-    utilityYard.gateX,
-  );
+
+  for (const placed of layout.areas) {
+    const spur = verticalSpurs.find(
+      (candidate) =>
+        candidate.area.x < placed.gateX &&
+        candidate.area.x + candidate.area.width > placed.gateX,
+    );
+    expect(spur).toBeDefined();
+    if (!spur) continue;
+
+    expect(spur.junction).toBe("south-spur");
+    expect(spur.area.y).toBe(sharedLane.area.y + sharedLane.area.height);
+    expect(spur.area.y + spur.area.height).toBe(placed.area.y);
+  }
 
   for (const segment of layout.roads) {
-    expect(areasOverlap(segment.area, utilityYard.area)).toBe(false);
+    for (const placed of layout.areas) {
+      expect(areasOverlap(segment.area, placed.area)).toBe(false);
+    }
     for (const area of reserved) {
       expect(areasOverlap(segment.area, area)).toBe(false);
     }
   }
+});
+
+test("mergeFillerRoads combines overlapping horizontal segments and keeps horizontals before verticals", () => {
+  const merged = mergeFillerRoads([
+    {
+      area: { x: 246, y: 280, width: 103, height: 24 },
+      orientation: "horizontal",
+      junction: "east-driveway",
+    },
+    {
+      area: { x: 86, y: 304, width: 20, height: 12 },
+      orientation: "vertical",
+      junction: "south-spur",
+    },
+    {
+      area: { x: 86, y: 280, width: 263, height: 24 },
+      orientation: "horizontal",
+      junction: "east-driveway",
+    },
+  ]);
+
+  expect(merged).toEqual([
+    {
+      area: { x: 86, y: 280, width: 263, height: 24 },
+      orientation: "horizontal",
+      junction: "east-driveway",
+    },
+    {
+      area: { x: 86, y: 304, width: 20, height: 12 },
+      orientation: "vertical",
+      junction: "south-spur",
+    },
+  ]);
 });

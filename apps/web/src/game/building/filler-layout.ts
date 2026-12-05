@@ -3,7 +3,7 @@ import { outletArea } from "../news/news-city";
 import { outletAppearance } from "../news/outlet-appearance";
 import { type Area, buildingBounds, swapStation, worldSize } from "./building";
 
-export type FillerKind = "utility-yard";
+export type FillerKind = "utility-yard" | "civic-plaza";
 
 export type FillerSpec = Readonly<{
   id: string;
@@ -45,6 +45,13 @@ export const defaultFillerSpecs: readonly FillerSpec[] = [
     id: "utility-yard",
     kind: "utility-yard",
     label: "SOLAR YARD",
+    width: 144,
+    height: 112,
+  },
+  {
+    id: "civic-plaza",
+    kind: "civic-plaza",
+    label: "BREAK PLAZA",
     width: 144,
     height: 112,
   },
@@ -170,6 +177,86 @@ function buildNorthConnectingRoads(
   return null;
 }
 
+function mergeCollinearSegments(
+  segments: readonly FillerRoadSegment[],
+  orientation: "horizontal" | "vertical",
+): FillerRoadSegment[] {
+  const isHorizontal = orientation === "horizontal";
+  const sorted = segments
+    .filter((segment) => segment.orientation === orientation)
+    .sort((a, b) =>
+      isHorizontal
+        ? a.area.y - b.area.y ||
+          a.area.height - b.area.height ||
+          a.area.x - b.area.x
+        : a.area.x - b.area.x ||
+          a.area.width - b.area.width ||
+          a.area.y - b.area.y,
+    );
+
+  const merged: FillerRoadSegment[] = [];
+  for (const segment of sorted) {
+    const prev = merged.at(-1);
+    const sameTrack =
+      prev !== undefined &&
+      (isHorizontal
+        ? prev.area.y === segment.area.y &&
+          prev.area.height === segment.area.height &&
+          segment.area.x <= prev.area.x + prev.area.width
+        : prev.area.x === segment.area.x &&
+          prev.area.width === segment.area.width &&
+          segment.area.y <= prev.area.y + prev.area.height);
+
+    if (!sameTrack || !prev) {
+      merged.push(segment);
+      continue;
+    }
+
+    const area: Area = isHorizontal
+      ? {
+          x: prev.area.x,
+          y: prev.area.y,
+          width:
+            Math.max(
+              prev.area.x + prev.area.width,
+              segment.area.x + segment.area.width,
+            ) - prev.area.x,
+          height: prev.area.height,
+        }
+      : {
+          x: prev.area.x,
+          y: prev.area.y,
+          width: prev.area.width,
+          height:
+            Math.max(
+              prev.area.y + prev.area.height,
+              segment.area.y + segment.area.height,
+            ) - prev.area.y,
+        };
+
+    merged[merged.length - 1] = {
+      area,
+      orientation,
+      junction: prev.junction ?? segment.junction,
+    };
+  }
+  return merged;
+}
+
+/**
+ * Merges overlapping or contiguous collinear road segments so shared lanes
+ * render without internal end-caps, and orders horizontals before verticals
+ * so spur junctions open horizontal curbs cleanly.
+ */
+export function mergeFillerRoads(
+  roads: readonly FillerRoadSegment[],
+): FillerRoadSegment[] {
+  return [
+    ...mergeCollinearSegments(roads, "horizontal"),
+    ...mergeCollinearSegments(roads, "vertical"),
+  ];
+}
+
 /**
  * Finds open space in `world` after all `reserved` areas and already-placed
  * fillers, placing each temporary/filler spec only where both its footprint
@@ -224,5 +311,5 @@ export function placeFillerAreas(
     occupied.push(padArea(placed.area, 8));
   }
 
-  return { areas, roads };
+  return { areas, roads: mergeFillerRoads(roads) };
 }
