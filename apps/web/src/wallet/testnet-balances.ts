@@ -3,7 +3,7 @@ const entityId = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
 export type TestnetBalances = Readonly<{
   tinybars: bigint;
-  tokens: readonly { token_id: string; balance: bigint; decimals?: number }[];
+  tokens: readonly { token_id: string; balance: bigint }[];
 }>;
 
 export function balanceUnits(value: unknown): bigint {
@@ -69,10 +69,6 @@ export async function readTestnetBalances(
       tokens.push({
         token_id: token.token_id,
         balance: balanceUnits(token.balance),
-        decimals:
-          Number.isInteger(token.decimals) && token.decimals >= 0
-            ? token.decimals
-            : undefined,
       });
     }
     next = page.links?.next ?? null;

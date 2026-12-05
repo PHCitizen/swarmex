@@ -10,6 +10,7 @@ async function marketHost(t: TestContext) {
   let now = observedAt;
   let price = 0.12;
   let markets = 0;
+  let emptyMarkets = false;
   let chartFailure: (() => Promise<Response>) | undefined;
   const host = await startApiHost({
     config: { allowedHosts: [] },
@@ -21,6 +22,7 @@ async function marketHost(t: TestContext) {
       fetch: async (url) => {
         if (String(url).includes("/markets?")) {
           markets++;
+          if (emptyMarkets) return Response.json([]);
           return Response.json([
             { id: "hedera-hashgraph", current_price: price },
           ]);
@@ -50,6 +52,9 @@ async function marketHost(t: TestContext) {
       price = newPrice;
       chartFailure = undefined;
     },
+    returnEmptyMarkets() {
+      emptyMarkets = true;
+    },
     marketReads: () => markets,
   };
 }
@@ -58,6 +63,20 @@ async function assertUnavailable(response: Response) {
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: { message: unavailable } });
 }
+
+test("empty markets are unavailable without a usable cached snapshot", async (t) => {
+  const market = await marketHost(t);
+  market.returnEmptyMarkets();
+  await assertUnavailable(await market.read());
+});
+
+test("empty markets cannot replace a usable cached snapshot", async (t) => {
+  const market = await marketHost(t);
+  const snapshot = await market.snapshot();
+  market.advance(15 * minute);
+  market.returnEmptyMarkets();
+  assert.deepEqual(await market.snapshot(), { ...snapshot, stale: true });
+});
 
 test("a failed refresh can reuse the last success at exactly one hour, then expires", async (t) => {
   const market = await marketHost(t);

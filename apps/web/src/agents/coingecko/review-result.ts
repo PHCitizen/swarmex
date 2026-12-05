@@ -12,7 +12,7 @@ type Outcome =
   | { status: "failed" | "incomplete"; reason: string };
 
 export function collectVerdicts(report: WalletEvidence) {
-  const candidates = new Set(
+  const candidates = new Set<string>(
     report.decisions.filter(({ candidate }) => candidate).map(({ id }) => id),
   );
   let accepted: ReadonlyMap<string, Verdict> | undefined;

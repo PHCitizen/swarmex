@@ -1,0 +1,29 @@
+# CoinGecko wallet review in Council chat
+
+## Enable market data
+
+Set `COINGECKO_API_KEY` to a CoinGecko **Demo API key** in the API server's environment before starting it. For local development in Bash:
+
+```sh
+read -rsp 'CoinGecko Demo API key: ' COINGECKO_API_KEY; printf '\n'
+export COINGECKO_API_KEY
+pnpm dev
+```
+
+Use your deployment's server secret mechanism in production. Do not put this key in `VITE_*`, browser settings, or source control. Without the key the market snapshot endpoint is unavailable; Council chat, swaps, and other API features do not require it.
+
+## Review your testnet wallet
+
+Configure a completion provider and select a Hedera testnet account in Settings. A signing key is not needed. In [Council chat](council-chat.md), ask “Review my wallet with CoinGecko” or “Give me a CoinGecko review of my selected Hedera testnet wallet.” Ask directly in a standalone turn: dialogue, quoted requests, and follow-ups such as “do it” do not authorize a review or a swap.
+
+The browser reads balances from the public Hedera testnet lookup and matches supported token IDs, not symbols. HBAR and WHBAR are separate balances that share HBAR signals. SAUCE is reviewed separately, BTC is only the benchmark, and testnet USDC is shown as a token, not fiat buying power. Unsupported holdings and missing market coverage are shown as exclusions or unavailable evidence.
+
+The server shares a wallet-independent CoinGecko snapshot at `/api/coingecko/snapshot`, reusing it for 15 minutes. If refresh fails, it serves the last successful observation with a stale notice through one hour from its original timestamp. Without usable data, or if the observation expires before the review finishes, chat reports market data unavailable. A review is also discarded if the selected account changes, including switching away and back.
+
+The report shows completed-day evidence (SMA50/SMA200, Wilder RSI, 30-day return relative to BTC, and mean absolute daily move) where available. Prices are public-market references, not testnet quotes. BUY requires a qualifying rule-based candidate and an explicit, valid approval from the separate reviewer. A held asset can get a deterministic SELL only below SMA200 and with negative relative return. All other cases show `NO_SIGNAL` with a reason. The review omits entry-price and open-order checks and supplies no trade sizes or stops. Any swap requires a new explicit request and the existing manual quote confirmation.
+
+## What is shared or stored
+
+Your configured model provider may receive token names or IDs, quantities, calculated decisions, market references, and notes read by the reviewer. The review does not send the locally selected account ID, signing key, note namespace, or raw price series to that provider. The CoinGecko endpoint takes no wallet input.
+
+Requesting a review allows the reviewer to read and replace a short plain-text note in this browser. Notes are untrusted context, not trade instructions or evidence that can change the rules. They persist across reloads separately from **Remember credentials** and are isolated by a hash of the reviewer and account. This hash avoids storing the raw account ID in the key; it is not encryption or anonymization. Clear the site's browser data to remove notes.

@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test";
 import { createReviewMemoryTool } from "../src/agent-tools";
 import { createCoinGeckoReview } from "../src/agents/coingecko/review";
 import {
+  bindReviewMemoryHandler,
   openReviewMemory,
   type ReviewMemory,
 } from "../src/agents/coingecko/review-memory";
@@ -19,8 +20,10 @@ function fakeStorage() {
   });
 }
 
-function memoryTool({ scope, handle }: ReviewMemory) {
-  const tool = createReviewMemoryTool(scope, handle);
+function memoryTool(memory: ReviewMemory) {
+  const tool = createReviewMemoryTool(memory.scope, (scope) =>
+    bindReviewMemoryHandler(memory, scope),
+  );
   const execute = async (args: object) =>
     (await tool.execute(args, {} as ToolExecutionApi, BACKGROUND_CONTEXT))
       .output;
@@ -33,6 +36,22 @@ function memoryTool({ scope, handle }: ReviewMemory) {
 const account = "0.0.42";
 const otherAccount = "0.0.7";
 const noNote = [{ type: "text", text: '{"untrustedNote":null}' }];
+
+test("saved review notes do not persist the selected account ID in browser storage", async () => {
+  const writes: [string, string][] = [];
+  const memory = openReviewMemory(
+    "coingecko",
+    account,
+    () => {},
+    () => ({
+      getItem: () => null,
+      setItem: (key, note) => writes.push([key, note]),
+    }),
+  );
+  await memoryTool(memory).write("Watch relative strength.");
+  expect(writes).toHaveLength(1);
+  expect(JSON.stringify(writes)).not.toContain(account);
+});
 
 test("agents can remember different notes for the same account", async () => {
   const storage = fakeStorage();

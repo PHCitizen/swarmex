@@ -141,9 +141,7 @@ test("the candidate submission tool returns the scoped handler's response and pr
   expect(
     await run(
       createSubmitCoinGeckoReviewTool(
-        () =>
-          async ({ verdicts }) =>
-            verdicts[0].reason,
+        async ({ verdicts }) => verdicts[0].reason,
       ),
     ),
   ).toEqual({
@@ -151,7 +149,7 @@ test("the candidate submission tool returns the scoped handler's response and pr
   });
   await expect(
     run(
-      createSubmitCoinGeckoReviewTool(() => async () => {
+      createSubmitCoinGeckoReviewTool(async () => {
         throw new Error("A CoinGecko review was already submitted.");
       }),
     ),
@@ -172,14 +170,13 @@ test("review memory accepts only bounded read and write arguments, not a scope",
   ]) {
     expect(Check(reviewMemoryToolParameters, invalid)).toBe(false);
   }
-  const tool = createReviewMemoryTool(
-    "configured-review-scope",
-    async (scope, args) => {
-      expect(scope).toBe("configured-review-scope");
+  const tool = createReviewMemoryTool("configured-review-scope", (scope) => {
+    expect(scope).toBe("configured-review-scope");
+    return async (args) => {
       if (args.operation === "read") throw new Error("Storage unavailable");
       return args.note;
-    },
-  );
+    };
+  });
   const run = (args: object) =>
     tool.execute(args, {} as ToolExecutionApi, BACKGROUND_CONTEXT);
   expect(await run(write)).toEqual({

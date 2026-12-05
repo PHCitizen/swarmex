@@ -6,6 +6,11 @@ import {
   type CoinGeckoReviewToolHandler,
   createCoinGeckoReviewTool,
 } from "./coingecko-review";
+import { createReviewMemoryTool } from "./review-memory";
+import {
+  createSubmitCoinGeckoReviewTool,
+  type SubmitCoinGeckoReviewToolHandler,
+} from "./submit-coingecko-review";
 import { createSwapTool, type SwapToolHandler } from "./swap";
 
 export {
@@ -32,30 +37,41 @@ export {
   swapToolParameters,
 } from "./swap";
 
-export type AgentToolHandlers = Readonly<{
-  swap?: SwapToolHandler;
-  coingeckoReview?: CoinGeckoReviewToolHandler;
-}>;
+export type AgentToolHandlers = Readonly<
+  | { swap?: SwapToolHandler; coingeckoReview?: never }
+  | { swap?: never; coingeckoReview: CoinGeckoReviewToolHandler }
+>;
 
-/** Build the pi-durable extension for configured AI chat tools. */
-export function createAgentTools(
-  handlers: AgentToolHandlers,
-  authorize?: (conversationId: ConversationId) => void,
+/** A Council action turn gets at most one tool. */
+export function createAgentTools(handlers: AgentToolHandlers) {
+  if (handlers.swap) {
+    return defineExtension({
+      name: "council-swap",
+      tools: [createSwapTool(handlers.swap)],
+    });
+  }
+  if (handlers.coingeckoReview) {
+    return defineExtension({
+      name: "council-coingecko",
+      tools: [createCoinGeckoReviewTool(handlers.coingeckoReview)],
+    });
+  }
+  return undefined;
+}
+
+/** Each child has its own already-bound handlers. */
+export function createCoinGeckoReviewerTools(
+  runId: ConversationId,
+  handlers: {
+    submit: SubmitCoinGeckoReviewToolHandler;
+    memory: Parameters<typeof createReviewMemoryTool>;
+  },
 ) {
-  const tools = [
-    ...(handlers.swap ? [createSwapTool(handlers.swap, authorize)] : []),
-    ...(handlers.coingeckoReview
-      ? [createCoinGeckoReviewTool(handlers.coingeckoReview, authorize)]
-      : []),
-  ];
-  if (tools.length === 0) return undefined;
   return defineExtension({
-    name:
-      tools.length === 2
-        ? "council-actions"
-        : handlers.swap
-          ? "council-swap"
-          : "council-coingecko",
-    tools,
+    name: `coingecko-reviewer:${runId}`,
+    tools: [
+      createSubmitCoinGeckoReviewTool(handlers.submit),
+      createReviewMemoryTool(...handlers.memory),
+    ],
   });
 }

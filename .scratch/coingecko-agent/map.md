@@ -3,6 +3,7 @@
 ## Notes
 
 - [Spec](spec.md)
+- [Post-review findings and decisions](review-fixes.md)
 - Integration branch: `integrate/coingecko-agent`
 
 ## Decisions-so-far

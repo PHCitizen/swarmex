@@ -144,7 +144,7 @@ test("the Council guide offers the swap tool and sends its real validation failu
     .getByRole("button", { name: "Ask the Council", exact: true })
     .click();
   await page
-    .getByLabel("Ask about the dialogue or request a swap")
+    .getByRole("textbox", { name: /Ask about the dialogue/ })
     .fill("Swap 0.01 HBAR to DOGE");
   await page.getByRole("button", { name: "Send question" }).click();
   await expect.poll(() => requests.length, { timeout: 20_000 }).toBe(2);

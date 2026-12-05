@@ -1,4 +1,6 @@
 export const marketSnapshotPath = "/api/coingecko/snapshot";
+export const benchmarkMarketId = "bitcoin";
+export const walletMarketIds = ["hedera-hashgraph", "saucerswap"] as const;
 export const marketSnapshotMaxAgeMs = 60 * 60_000;
 export const dayMs = 86_400_000;
 export const utcDay = (time: number) => Math.floor(time / dayMs) * dayMs;

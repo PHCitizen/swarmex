@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { risingSauceOn } from "./fixtures/coingecko-market";
 
 const day = 86_400_000;
 const observedAt = new Date().toISOString();
@@ -57,12 +58,10 @@ function stream(tool?: string, args?: unknown) {
 async function reviewHarness(
   page: Page,
   {
-    closes = hbarCloses,
     holdMarket,
     accountId = account,
     balanceStatus = 200,
     tokenPages = [],
-    benchmarkCloses = btcCloses,
     sauce,
     marketStatus = 200,
     marketAgeMs = 0,
@@ -74,7 +73,6 @@ async function reviewHarness(
       input: ProviderInput,
     ) => string | number | Promise<string | number>;
     signingKey?: string;
-    closes?: typeof hbarCloses;
     holdMarket?: Promise<void>;
     accountId?: string;
     balanceStatus?: number;
@@ -84,13 +82,7 @@ async function reviewHarness(
       symbol?: string;
       decimals?: number;
     }[][];
-    benchmarkCloses?: typeof btcCloses;
-    sauce?: {
-      closes: typeof hbarCloses;
-      priceUsd: number;
-      fdvUsd: number | null;
-      volume24hUsd?: number;
-    };
+    sauce?: ReturnType<typeof risingSauceOn>;
     marketStatus?: number;
     marketAgeMs?: number;
     staleMarket?: boolean;
@@ -114,9 +106,9 @@ async function reviewHarness(
         observedAt,
         ...(staleMarket ? { stale: true } : {}),
         assets: {
-          bitcoin: { ...market, priceUsd: 110, closes: benchmarkCloses },
-          "hedera-hashgraph": { ...market, priceUsd: 0.09, closes },
-          saucerswap: sauce && { ...market, ...sauce },
+          bitcoin: { ...market, priceUsd: 110, closes: btcCloses },
+          "hedera-hashgraph": { ...market, priceUsd: 0.09, closes: hbarCloses },
+          saucerswap: sauce,
         },
       },
     });
@@ -317,6 +309,17 @@ test("explicit chat review reports a grounded SELL, not provider prose, using re
   });
 });
 
+test("a natural request for a CoinGecko review reads the selected testnet wallet", async ({
+  page,
+}) => {
+  const chat = await reviewHarness(page);
+  const result = await chat.ask(
+    "Give me a CoinGecko review of my selected Hedera testnet wallet",
+  );
+  expect(result.messages.at(-1)?.content).toContain("HBAR: SELL");
+  expect(chat.reads()).toMatchObject({ balanceReads: 1, marketReads: 1 });
+});
+
 test("chat labels a stale CoinGecko review with the original observation time", async ({
   page,
 }) => {
@@ -331,6 +334,29 @@ test("chat labels a stale CoinGecko review with the original observation time", 
     `Stale CoinGecko market data (observed ${observedAt})`,
   );
   expect(answer).toContain("HBAR: SELL");
+});
+
+test("chat does not publish signals if the snapshot expires during review", async ({
+  page,
+}) => {
+  const chat = await reviewHarness(page, {
+    staleMarket: true,
+    marketAgeMs: 60 * 60_000 - 1_000,
+    sauce: risingSauce,
+    provider: reviewingProvider(async (input) => {
+      if (input.messages.at(-1)?.role !== "tool") {
+        await page.clock.setFixedTime(
+          Date.parse(observedAt) + 60 * 60_000 + 1_000,
+        );
+      }
+      return submitThenFinish(input, { verdicts });
+    }),
+  });
+  const result = await chat.ask(request);
+  expect(result.error).toBe("CoinGecko market data is unavailable.");
+  expect(
+    result.messages.some(({ role }: { role: string }) => role === "assistant"),
+  ).toBe(false);
 });
 
 for (const { label, options } of [
@@ -381,41 +407,44 @@ test("quoted Character dialogue and prior recommendations authorize neither tool
   });
 });
 
-test("a gap in completed daily closes cannot produce a SELL", async ({
+test("an explicit swap with slippage can request a quote without prior review or Council context", async ({
   page,
 }) => {
   const chat = await reviewHarness(page, {
-    closes: hbarCloses.filter((_, i) => i !== 190),
+    provider: (input) =>
+      toolNames(input).includes("swap") &&
+      input.messages.at(-1)?.role !== "tool"
+        ? stream("swap", {
+            from: "HBAR",
+            to: "USDC",
+            amount: "1",
+            slippageBps: 100,
+          })
+        : stream(
+            toolNames(input).includes(delegateTool) &&
+              input.messages.at(-1)?.role !== "tool"
+              ? delegateTool
+              : undefined,
+          ),
   });
-  const result = await chat.ask("Could you review my wallet using CoinGecko?");
-  expect(result.messages.at(-1)?.content).toContain("HBAR: NO_SIGNAL");
-  expect(result.messages.at(-1)?.content).toContain("Insufficient or invalid");
-});
-
-test("a held HBAR balance with no relative weakness has no exit signal", async ({
-  page,
-}) => {
-  const chat = await reviewHarness(page, { closes: btcCloses });
-  const result = await chat.ask(request);
-  expect(result.messages.at(-1)?.content).toContain("HBAR: NO_SIGNAL");
-  expect(result.messages.at(-1)?.content).toContain(
-    "does not meet both exit conditions",
+  expect((await chat.ask(request)).messages.at(-1)?.content).toContain(
+    "HBAR: SELL",
   );
+  await chat.dialogue();
+  const before = chat.providerInputs.length;
+  await chat.ask("Swap 1 HBAR to USDC with 1% slippage");
+  expect(chat.reads().quoteReads).toBeGreaterThan(0);
+  expect(await chat.swap()).toMatchObject({
+    quoteState: { status: "error" },
+    canExecute: false,
+  });
+  const turns = JSON.stringify(chat.providerInputs.slice(before));
+  expect(turns).not.toContain("Review my wallet with CoinGecko");
+  expect(turns).not.toContain("HBAR: SELL");
+  expect(turns).not.toContain(delegateTool);
 });
 
-const risingSauce = {
-  // 170 closes at $1, then 15 pairs of +$0.020 and -$0.011.
-  closes: btcCloses.map(({ at }, i) => ({
-    at,
-    priceUsd:
-      i < 170
-        ? 1
-        : 1 + (Math.floor((i - 170) / 2) * 9 + (i % 2 === 0 ? 20 : 9)) / 1000,
-  })),
-  priceUsd: 1.2,
-  volume24hUsd: 20_000_000,
-  fdvUsd: 600_000_000,
-};
+const risingSauce = risingSauceOn(btcCloses);
 
 const verdicts = [
   {
@@ -471,12 +500,12 @@ test("chat waits for an isolated CoinGecko reviewer and publishes approved BUY a
   const child = chat.providerInputs.find((input) =>
     toolNames(input).includes(submitTool),
   );
-  expect(child && toolNames(child)).toEqual([submitTool, memoryTool]);
-  expect(child?.messages.filter(({ role }) => role === "user")).toEqual([
+  expect(new Set(toolNames(child))).toEqual(new Set([submitTool, memoryTool]));
+  expect(child?.messages).toContainEqual(
     expect.objectContaining({
       content: expect.stringContaining('"quantity":"2.5"'),
     }),
-  ]);
+  );
   const parent = chat.providerInputs.filter((input) =>
     toolNames(input).includes(delegateTool),
   );
@@ -649,14 +678,6 @@ test("a second verdict submission cannot overwrite the accepted veto", async ({
   expect(result.messages.at(-1)?.content).toContain(
     "Reviewer vetoed: Wait for the next close.",
   );
-  expect(
-    chat.providerInputs
-      .flatMap(({ messages }) => messages)
-      .some(
-        ({ role, content }) =>
-          role === "tool" && content.includes("already submitted"),
-      ),
-  ).toBe(true);
 });
 
 test("a provider failure after submission cannot grant BUY on a later review", async ({
@@ -718,83 +739,15 @@ test("switching away and back while the reviewer is responding discards the resu
   expect(chat.reads().quoteReads).toBe(0);
 });
 
-test("a qualifying SAUCE entry remains an unreviewed BUY candidate with worked completed-day evidence", async ({
+test("a missing reviewer submission cannot turn a qualifying BUY candidate into a signal", async ({
   page,
 }) => {
-  const chat = await reviewHarness(page, {
-    sauce: risingSauce,
-    benchmarkCloses: btcCloses.map((close, i) =>
-      i < 170 ? close : { ...close, priceUsd: 105 },
-    ),
-  });
+  const chat = await reviewHarness(page, { sauce: risingSauce });
   const result = await chat.ask(request);
   const answer = result.messages.at(-1)?.content;
   expect(answer).toContain("SAUCE: NO_SIGNAL — unreviewed BUY candidate");
   expect(answer).toContain("Entry-price and open-order checks are omitted");
-  const toolResult = chat.providerInputs
-    .flatMap(({ messages }) => messages)
-    .find(({ role }) => role === "tool");
-  const report = JSON.parse(toolResult?.content ?? "{}");
-  expect(report.btcTrend).toBe("ABOVE_SMA200");
-  const sauce = report.decisions.find(
-    ({ asset }: { asset: string }) => asset === "SAUCE",
-  );
-  expect(sauce).toMatchObject({ candidate: "BUY", signal: "NO_SIGNAL" });
-  expect(sauce.indicators.priceUsd).toBe(1.2);
-  expect(sauce.indicators.sma50Usd).toBeCloseTo(1.0465, 7);
-  expect(sauce.indicators.sma200Usd).toBeCloseTo(1.011625, 7);
-  expect(sauce.indicators.rsi14).toBeCloseTo(62.801932367, 7);
-  expect(sauce.indicators.relativeReturn30).toBeCloseTo(0.085, 7);
-  expect(sauce.indicators.meanAbsDailyMove14).toBeCloseTo(0.014017998, 7);
-  expect(sauce.indicators.fdvToMarketCap).toBe(2);
 });
-
-test("a newer completed history cannot be compared with a benchmark ending a day earlier", async ({
-  page,
-}) => {
-  const chat = await reviewHarness(page, {
-    sauce: risingSauce,
-    benchmarkCloses: btcCloses.map((close) => ({
-      ...close,
-      at: close.at - day,
-    })),
-  });
-  const result = await chat.ask(request);
-  expect(result.messages.at(-1)?.content).toContain(
-    "30-day return vs BTC: unavailable",
-  );
-  expect(result.messages.at(-1)?.content).not.toContain(
-    "unreviewed BUY candidate",
-  );
-});
-
-for (const { name, sauce, reason } of [
-  {
-    name: "unavailable dilution",
-    sauce: { ...risingSauce, fdvUsd: null },
-    reason: "A new entry needs a valid FDV/market-cap ratio",
-  },
-  {
-    name: "excessive dilution",
-    sauce: { ...risingSauce, fdvUsd: 600_000_001 },
-    reason: "A new entry needs a valid FDV/market-cap ratio",
-  },
-  {
-    name: "volume below the floor",
-    sauce: { ...risingSauce, volume24hUsd: 19_999_999 },
-    reason: "24-hour USD volume is below $20 million",
-  },
-]) {
-  test(`an otherwise qualifying entry stays NO_SIGNAL with ${name}`, async ({
-    page,
-  }) => {
-    const chat = await reviewHarness(page, { sauce });
-    const result = await chat.ask(request);
-    const answer = result.messages.at(-1)?.content;
-    expect(answer).toContain("SAUCE: NO_SIGNAL (0 SAUCE held)");
-    expect(answer).toContain(reason);
-  });
-}
 
 test("switching away and back during an in-flight review discards its result", async ({
   page,

@@ -58,7 +58,6 @@ export class CouncilChatSession {
     const content = question.trim();
     if (!content || this.#view.pending || this.#closed) return false;
     const intent = chatTurnIntent(content);
-    const dialogue = JSON.stringify(this.#view.dialogue);
     this.#publish({
       ...this.#view,
       messages: [...this.#view.messages, { role: "user", content }],
@@ -66,8 +65,8 @@ export class CouncilChatSession {
       error: undefined,
     });
     try {
-      // The browser runtime retains prior turns by session ID. Send only the
-      // new turn, with fresh dialogue rather than first-turn-only instructions.
+      // Dialogue questions retain prior dialogue turns. Action turns send only
+      // the current request; quoted dialogue must not steer its tool arguments.
       const answer = await this.completion.createChatCompletion(
         [
           { role: "system", content: instructions },
@@ -75,7 +74,7 @@ export class CouncilChatSession {
             role: "user",
             content: intent
               ? content
-              : `Recent dialogue (JSON):\n${dialogue}\n\nQuestion:\n${content}`,
+              : `Recent dialogue (JSON):\n${JSON.stringify(this.#view.dialogue)}\n\nQuestion:\n${content}`,
           },
         ],
         { sessionId: this.#sessionId, ...(intent ? { intent } : {}) },

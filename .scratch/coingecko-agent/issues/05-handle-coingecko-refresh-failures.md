@@ -2,7 +2,8 @@
 
 **What to build:** Continue to offer a clearly dated chat review when CoinGecko refresh fails and a recent snapshot exists. Stop giving current signals when that data is too old.
 
-**Blocked by:** 01: Review HBAR in chat
+Type: task
+Blocked by: 01
 
 **Status:** resolved
 

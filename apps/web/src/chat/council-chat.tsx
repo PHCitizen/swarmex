@@ -135,11 +135,11 @@ export function CouncilChat({
               </p>
             )}
             <label htmlFor="council-question">
-              Ask about the dialogue or request a swap
+              Ask about the dialogue, request a wallet review, or request a swap
             </label>
             <p id="council-review-disclosure">
-              Try “Review my wallet with CoinGecko” for a read-only HBAR review.{" "}
-              {reviewDisclosure}
+              Try “Review my wallet with CoinGecko” for a read-only Hedera
+              testnet wallet review. {reviewDisclosure}
             </p>
             <textarea
               aria-describedby="council-review-disclosure"

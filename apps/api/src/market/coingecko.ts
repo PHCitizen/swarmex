@@ -1,14 +1,16 @@
 import {
+  benchmarkMarketId,
   type DailyClose,
   type MarketSnapshot,
   marketSnapshotMaxAgeMs,
   marketSnapshotPath,
   utcDay,
+  walletMarketIds,
 } from "@swarmex/market-data";
 import { Elysia } from "elysia";
 import { failure, securityHeaders } from "../http-response";
 
-const coinIds = ["bitcoin", "hedera-hashgraph", "saucerswap"] as const;
+const coinIds = [benchmarkMarketId, ...walletMarketIds];
 const freshForMs = 15 * 60_000;
 const unavailable = "CoinGecko market data is unavailable.";
 
@@ -68,7 +70,7 @@ export function createCoinGeckoMarket({
   let cached: { at: number; snapshot: MarketSnapshot } | undefined;
   let refreshing: Promise<MarketSnapshot> | undefined;
 
-  async function get(
+  async function fetchCoinGeckoJson(
     path: string,
     params: Record<string, string>,
     { allowMissing = false } = {},
@@ -89,14 +91,16 @@ export function createCoinGeckoMarket({
 
   async function refresh(): Promise<MarketSnapshot> {
     const at = now();
-    const markets = await get("/coins/markets", { ids: coinIds.join(",") });
+    const markets = await fetchCoinGeckoJson("/coins/markets", {
+      ids: coinIds.join(","),
+    });
     if (!Array.isArray(markets)) throw new Error("Invalid CoinGecko markets.");
     const byId = new Map(markets.map(record).map((row) => [row.id, row]));
     const results = await Promise.allSettled(
       coinIds.map(async (id) => {
         const market = byId.get(id);
         if (!market) return undefined;
-        const chart = await get(
+        const chart = await fetchCoinGeckoJson(
           `/coins/${id}/market_chart`,
           { days: "365", interval: "daily" },
           { allowMissing: true },
@@ -115,14 +119,14 @@ export function createCoinGeckoMarket({
     );
     if (utcDay(at) !== utcDay(now()))
       throw new Error("Market refresh crossed a UTC day boundary.");
+    const observations = results.flatMap((result) => {
+      if (result.status === "rejected") throw result.reason;
+      return result.value ? [result.value] : [];
+    });
+    if (!observations.length) throw new Error(unavailable);
     const snapshot: MarketSnapshot = {
       observedAt: new Date(at).toISOString(),
-      assets: Object.fromEntries(
-        results.flatMap((result) => {
-          if (result.status === "rejected") throw result.reason;
-          return result.value ? [result.value] : [];
-        }),
-      ),
+      assets: Object.fromEntries(observations),
     };
     cached = { at, snapshot };
     return snapshot;

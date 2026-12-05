@@ -2,7 +2,8 @@
 
 **What to build:** Have the main chat delegate an explicit review request to an isolated CoinGecko agent using the existing completion provider. Return validated structured signals and reasons to the same chat.
 
-**Blocked by:** 02: Expand the review to supported assets and entry signals
+Type: task
+Blocked by: 02
 
 **Status:** resolved
 

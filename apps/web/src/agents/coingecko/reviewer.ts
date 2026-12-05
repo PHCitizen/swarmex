@@ -1,18 +1,13 @@
 import type { Context } from "@earendil-works/chord/context";
 import {
-  type ConversationId,
   configure,
-  defineExtension,
   type Extension,
   type Registry,
   type ToolExecutionApi,
 } from "@earendil-works/pi-durable";
-import {
-  createReviewMemoryTool,
-  createSubmitCoinGeckoReviewTool,
-  type SubmitCoinGeckoReviewToolHandler,
-} from "../../agent-tools";
+import { createCoinGeckoReviewerTools } from "../../agent-tools";
 import type { CoinGeckoReviewRun } from "./review";
+import { bindReviewMemoryHandler } from "./review-memory";
 import {
   collectVerdicts,
   resolveReview,
@@ -28,24 +23,7 @@ const instructions =
 export function createCoinGeckoReviewer(
   registry: Pick<Registry, "install" | "uninstall">,
 ) {
-  const active = new Map<
-    ConversationId,
-    { submit: SubmitCoinGeckoReviewToolHandler }
-  >();
-  const extension = defineExtension({
-    name: "coingecko-reviewer",
-    tools: [
-      createSubmitCoinGeckoReviewTool((id) => {
-        const run = active.get(id);
-        if (!run)
-          throw new Error("No active CoinGecko review for this conversation.");
-        return run.submit;
-      }),
-    ],
-  });
-
   return {
-    extension,
     async review(
       report: WalletEvidence,
       {
@@ -56,49 +34,43 @@ export function createCoinGeckoReviewer(
       context: Context,
     ) {
       const run = collectVerdicts(report);
-      let childId: ConversationId | undefined;
-      let memoryExtension: Extension | undefined;
+      let active = false;
+      let extension: Extension | undefined;
+      const assertActive = () => {
+        if (!active) throw new Error("No active CoinGecko review.");
+        assertCurrent();
+        context.abortSignal?.throwIfAborted();
+      };
       try {
         assertCurrent();
         const configured = await api.commit(async (tx) => {
           const child = await tx.createConversation({
             ownership: { kind: "task", taskId: api.taskId },
           });
-          const memoryExtension = defineExtension({
-            name: `coingecko-review-memory:${child.id}`,
-            tools: [
-              createReviewMemoryTool(memory.scope, (scope, args) => {
-                if (!active.has(child.id)) {
-                  throw new Error(
-                    "No active CoinGecko review for this conversation.",
-                  );
-                }
-                context.abortSignal?.throwIfAborted();
-                return memory.handle(scope, args);
-              }),
+          const tools = createCoinGeckoReviewerTools(child.id, {
+            submit: async ({ verdicts }) => {
+              assertActive();
+              run.submit(verdicts);
+              return "Verdicts accepted.";
+            },
+            memory: [
+              memory.scope,
+              (scope) => bindReviewMemoryHandler(memory, scope, assertActive),
             ],
           });
           await configure(tx, child.id, {
-            extensions: [extension, memoryExtension],
+            extensions: [tools],
             tools: null,
             modelTools: null,
             instructions,
             maxTurns: 4,
           });
-          return { id: child.id, memoryExtension };
+          return { id: child.id, tools };
         }, context);
-        childId = configured.id;
-        memoryExtension = configured.memoryExtension;
-        registry.install(memoryExtension);
-        active.set(childId, {
-          submit: async ({ verdicts }) => {
-            assertCurrent();
-            context.abortSignal?.throwIfAborted();
-            run.submit(verdicts);
-            return "Verdicts accepted.";
-          },
-        });
-        const child = await api.conversation(childId, context);
+        extension = configured.tools;
+        registry.install(extension);
+        active = true;
+        const child = await api.conversation(configured.id, context);
         if (!child) throw new Error("Could not open CoinGecko reviewer.");
         const submission = await child.submit(
           { type: "input", content: JSON.stringify(report) },
@@ -127,8 +99,8 @@ export function createCoinGeckoReviewer(
           reason: "The reviewer could not complete the request.",
         });
       } finally {
-        if (childId) active.delete(childId);
-        if (memoryExtension) registry.uninstall(memoryExtension);
+        active = false;
+        if (extension) registry.uninstall(extension);
       }
     },
   };

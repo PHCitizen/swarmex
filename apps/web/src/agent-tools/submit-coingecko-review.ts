@@ -1,4 +1,4 @@
-import { type ConversationId, defineTool } from "@earendil-works/pi-durable";
+import { defineTool } from "@earendil-works/pi-durable";
 import { type Static, Type } from "@sinclair/typebox";
 import { Check } from "@sinclair/typebox/value";
 
@@ -26,20 +26,18 @@ export type SubmitCoinGeckoReviewToolHandler = (
 ) => Promise<string>;
 
 export function createSubmitCoinGeckoReviewTool(
-  handlerFor: (child: ConversationId) => SubmitCoinGeckoReviewToolHandler,
+  handler: SubmitCoinGeckoReviewToolHandler,
 ) {
   return defineTool({
     name: "submit_coingecko_review",
     description:
       "Submit one APPROVE or VETO with a reason for each candidate ID. Do not add candidates or change evidence.",
     parameters: submitCoinGeckoReviewToolParameters,
-    execute: async (args, api) => {
+    execute: async (args) => {
       if (!Check(submitCoinGeckoReviewToolParameters, args))
         throw new Error("Invalid CoinGecko verdict submission.");
       return {
-        output: [
-          { type: "text", text: await handlerFor(api.conversationId)(args) },
-        ],
+        output: [{ type: "text", text: await handler(args) }],
       };
     },
   });

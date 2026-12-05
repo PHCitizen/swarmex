@@ -2,7 +2,8 @@
 
 **What to build:** Let the CoinGecko agent read and write short review notes that survive reloads in the current browser, without mixing notes from different accounts or agents.
 
-**Blocked by:** 03: Review candidates with the CoinGecko agent
+Type: task
+Blocked by: 03
 
 **Status:** claimed
 

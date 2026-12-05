@@ -2,7 +2,7 @@
 
 **What to build:** Let a user ask the main chat to review their selected Hedera testnet wallet with CoinGecko. The chat delegates to a browser review that reports a deterministic HBAR SELL or `NO_SIGNAL` with reasons. It does not run an AI risk review or approve a BUY yet.
 
-**Blocked by:** None (can start immediately)
+Type: task
 
 **Status:** resolved
 

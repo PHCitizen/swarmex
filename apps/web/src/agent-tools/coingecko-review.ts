@@ -1,8 +1,4 @@
-import {
-  type ConversationId,
-  defineTool,
-  type ToolRegistration,
-} from "@earendil-works/pi-durable";
+import { defineTool, type ToolRegistration } from "@earendil-works/pi-durable";
 import { type Static, Type } from "@sinclair/typebox";
 
 export const coinGeckoReviewToolParameters = Type.Object(
@@ -18,25 +14,20 @@ export type CoinGeckoReviewToolHandler = (
   context: Parameters<ToolRegistration["execute"]>[2],
 ) => Promise<string>;
 
-export function createCoinGeckoReviewTool(
-  handler: CoinGeckoReviewToolHandler,
-  authorize?: (conversationId: ConversationId) => void,
-) {
+export function createCoinGeckoReviewTool(handler: CoinGeckoReviewToolHandler) {
   return defineTool({
     name: "run_coingecko_review",
     description:
       "Delegate a read-only review of the selected Hedera testnet wallet to the CoinGecko reviewer. Returns validated signals and evidence; cannot quote, sign, or trade.",
     parameters: coinGeckoReviewToolParameters,
-    execute: async (args, api, context) => {
-      authorize?.(api.conversationId);
-      return {
-        output: [
-          {
-            type: "text",
-            text: await handler(args as CoinGeckoReviewToolArgs, api, context),
-          },
-        ],
-      };
-    },
+    // Delegation needs the running task to own and cancel its child.
+    execute: async (args, api, context) => ({
+      output: [
+        {
+          type: "text",
+          text: await handler(args as CoinGeckoReviewToolArgs, api, context),
+        },
+      ],
+    }),
   });
 }

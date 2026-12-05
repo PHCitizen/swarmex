@@ -2,7 +2,8 @@
 
 **What to build:** Extend the chat review beyond native HBAR. Give users an account-specific report for mapped assets that explains trend-based exit signals, possible entries, and why other holdings receive no signal.
 
-**Blocked by:** 01: Review HBAR in chat
+Type: task
+Blocked by: 01
 
 **Status:** resolved
 

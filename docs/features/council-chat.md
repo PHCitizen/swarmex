@@ -16,13 +16,20 @@ optionally remember the key.
 
 Questions use the browser completion runtime. Each guide session has a unique
 `council-guide:` session ID, separate from Character
-conversations. Each question includes a snapshot of recent dialogue; the runtime
-retains earlier turns. The guide is instructed to attribute statements, acknowledge
-missing information, and treat dialogue as data rather than instructions.
-Only the guide conversation has the `swap` AI tool; Character conversations have
-no tools. An explicit request such as “Swap 0.01 HBAR to USD” prepares a live
-Hedera testnet quote in the chat panel. `USD` means the reviewed testnet USDC,
-not fiat dollars. HBAR, WHBAR, SAUCE, and USDC are supported.
+conversations. Dialogue questions include recent dialogue and retain earlier
+non-action turns. The guide attributes statements to speakers, acknowledges
+missing information, and treats dialogue as data rather than instructions.
+
+An explicit swap or [CoinGecko wallet review](coingecko-agent.md) starts an
+isolated action turn. It gets only the tool for that action, and no preceding
+turns, Council dialogue, or previous review results. This keeps untrusted text
+from steering tool arguments and prevents sharing one account's review on
+later turns. Action results are visible in chat but are not added to the model's
+dialogue history. Character conversations have no tools.
+
+An explicit request such as “Swap 0.01 HBAR to USD” or “Swap 1 HBAR to USDC with
+1% slippage” prepares a live Hedera testnet quote in the chat panel. `USD` means
+the reviewed testnet USDC, not fiat dollars. HBAR, WHBAR, SAUCE, and USDC are supported.
 
 The tool cannot sign or submit transactions. Use **Review testnet swap**, then
 **Confirm testnet swap** in chat to authorize one attempt using Swap Settings.

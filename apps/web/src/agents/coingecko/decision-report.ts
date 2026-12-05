@@ -1,8 +1,10 @@
 import {
+  benchmarkMarketId,
   dayMs,
   type MarketObservation,
   type MarketSnapshot,
   utcDay,
+  walletMarketIds,
 } from "@swarmex/market-data";
 import { createSaucerSwap } from "@swarmex/saucerswap";
 import type { TestnetBalances } from "../../wallet/testnet-balances";
@@ -10,22 +12,30 @@ import type { TestnetBalances } from "../../wallet/testnet-balances";
 const { supportedAssets } = createSaucerSwap({ network: "testnet" });
 
 // Native HBAR uses WHBAR's ID only for swap routing, not for balance lookup.
-const reviewedMarkets = [
+const walletMarkets: Record<
+  (typeof walletMarketIds)[number],
   {
-    id: "hedera-hashgraph",
+    asset: string;
+    holdings: typeof supportedAssets;
+  }
+> = {
+  "hedera-hashgraph": {
     asset: "HBAR",
     holdings: supportedAssets.filter(
       ({ native, id }) => native || id === "0.0.15058",
     ),
   },
-  {
-    id: "saucerswap",
+  saucerswap: {
     asset: "SAUCE",
     holdings: supportedAssets.filter(
       ({ native, id }) => !native && id === "0.0.1183558",
     ),
   },
-];
+};
+const reviewedMarkets = walletMarketIds.map((id) => ({
+  id,
+  ...walletMarkets[id],
+}));
 const testnetUsdc = supportedAssets.find(
   ({ native, id }) => !native && id === "0.0.5449",
 );
@@ -76,7 +86,11 @@ const finite = (value: number) => (Number.isFinite(value) ? value : null);
 
 function sma(closes: number[] | undefined) {
   if (!closes?.length) return null;
-  const mean = closes.reduce((sum, price) => sum + price / closes.length, 0);
+  // Average offsets so flat history stays exactly at its published price.
+  const floor = Math.min(...closes);
+  const mean =
+    floor +
+    closes.reduce((sum, price) => sum + (price - floor) / closes.length, 0);
   return positive(mean) ? mean : null;
 }
 
@@ -121,6 +135,37 @@ function quantity(units: bigint, decimals: number) {
     : padded.slice(0, split);
 }
 
+function calculateIndicators(
+  market: MarketObservation | undefined,
+  btcReturn: number | null,
+  latest: number,
+) {
+  const prices = closesByDay(market, latest);
+  const assetReturn = return30(prices, latest);
+  return {
+    priceUsd: positive(market?.priceUsd) ? market.priceUsd : null,
+    sma50Usd: sma(recentCloses(prices, latest, 50)),
+    sma200Usd: sma(recentCloses(prices, latest, 200)),
+    // Do not reseed RSI across missing days: Wilder smoothing uses the full series.
+    rsi14: wilderRsi(recentCloses(prices, latest, prices?.size ?? 0)),
+    relativeReturn30:
+      btcReturn === null || assetReturn === null
+        ? null
+        : finite(assetReturn - btcReturn),
+    meanAbsDailyMove14: meanAbsDailyMove(recentCloses(prices, latest, 15)),
+    volume24hUsd:
+      market?.volume24hUsd === 0 || positive(market?.volume24hUsd)
+        ? market.volume24hUsd
+        : null,
+    fdvToMarketCap:
+      positive(market?.marketCapUsd) && positive(market?.fdvUsd)
+        ? finite(market.fdvUsd / market.marketCapUsd)
+        : null,
+  };
+}
+
+type MarketIndicators = ReturnType<typeof calculateIndicators>;
+
 function buyBlocker(
   {
     priceUsd,
@@ -130,15 +175,7 @@ function buyBlocker(
     rsi14,
     volume24hUsd,
     fdvToMarketCap,
-  }: {
-    priceUsd: number | null;
-    sma50Usd: number | null;
-    sma200Usd: number | null;
-    relativeReturn30: number | null;
-    rsi14: number | null;
-    volume24hUsd: number | null;
-    fdvToMarketCap: number | null;
-  },
+  }: MarketIndicators,
   btcAboveSma200: boolean | null,
   held: boolean,
 ) {
@@ -168,7 +205,7 @@ export function decideWallet(
   wallet: TestnetBalances,
 ) {
   const latest = utcDay(Date.parse(snapshot.observedAt)) - dayMs;
-  const btc = snapshot.assets?.bitcoin;
+  const btc = snapshot.assets?.[benchmarkMarketId];
   const btcCloses = closesByDay(btc, latest);
   const btcSma200 = sma(recentCloses(btcCloses, latest, 200));
   const btcReturn = return30(btcCloses, latest);
@@ -180,32 +217,8 @@ export function decideWallet(
   );
   const decisions = reviewedMarkets.map(({ id, asset, holdings }) => {
     const market = snapshot.assets?.[id];
-    const prices = closesByDay(market, latest);
-    const sma50Usd = sma(recentCloses(prices, latest, 50));
-    const sma200Usd = sma(recentCloses(prices, latest, 200));
-    // Do not reseed RSI across missing days: Wilder smoothing uses the full supplied series.
-    const rsi14 = wilderRsi(recentCloses(prices, latest, prices?.size ?? 0));
-    const meanAbsDailyMove14 = meanAbsDailyMove(
-      recentCloses(prices, latest, 15),
-    );
-    const assetReturn = return30(prices, latest);
-    const relative =
-      btcReturn === null || assetReturn === null
-        ? null
-        : assetReturn - btcReturn;
-    const relativeReturn30 =
-      relative !== null && Number.isFinite(relative) ? relative : null;
-    const priceUsd = positive(market?.priceUsd) ? market.priceUsd : null;
-    const volume24hUsd =
-      market?.volume24hUsd === 0
-        ? 0
-        : positive(market?.volume24hUsd)
-          ? market.volume24hUsd
-          : null;
-    const fdvToMarketCap =
-      positive(market?.marketCapUsd) && positive(market?.fdvUsd)
-        ? finite(market.fdvUsd / market.marketCapUsd)
-        : null;
+    const indicators = calculateIndicators(market, btcReturn, latest);
+    const { priceUsd, sma200Usd, relativeReturn30 } = indicators;
     const balances = holdings.map(({ symbol, native, id, decimals }) => ({
       asset: symbol,
       quantity: quantity(
@@ -218,16 +231,6 @@ export function decideWallet(
       priceUsd !== null && sma200Usd !== null && relativeReturn30 !== null;
     const sell =
       held && sufficient && priceUsd < sma200Usd && relativeReturn30 < 0;
-    const indicators = {
-      priceUsd,
-      sma50Usd,
-      sma200Usd,
-      rsi14,
-      relativeReturn30,
-      meanAbsDailyMove14,
-      volume24hUsd,
-      fdvToMarketCap,
-    };
     const entryBlocker = buyBlocker(indicators, btcAboveSma200, held);
     const buy = entryBlocker === null;
     return {
