@@ -9,9 +9,16 @@ import {
 import { createSwapTool, type SwapToolHandler } from "./swap";
 
 export {
+  type CoinGeckoReviewToolHandler,
   coinGeckoReviewToolParameters,
   createCoinGeckoReviewTool,
 } from "./coingecko-review";
+export {
+  createSubmitCoinGeckoReviewTool,
+  type SubmitCoinGeckoReviewToolArgs,
+  type SubmitCoinGeckoReviewToolHandler,
+  submitCoinGeckoReviewToolParameters,
+} from "./submit-coingecko-review";
 export {
   createSwapTool,
   type SwapToolArgs,

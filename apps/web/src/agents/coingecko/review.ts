@@ -89,6 +89,7 @@ export function createCoinGeckoReview(
       }
       return {
         assertCurrent,
+        signal: cancel.signal,
         run() {
           result ??= run();
           return result;
@@ -104,11 +105,3 @@ export function createCoinGeckoReview(
 
 export type CoinGeckoReview = ReturnType<typeof createCoinGeckoReview>;
 export type CoinGeckoReviewRun = ReturnType<CoinGeckoReview["open"]>;
-
-export function createChatCoinGeckoReviewHandler(review: CoinGeckoReviewRun) {
-  return async () => {
-    const report = await review.run();
-    review.assertCurrent();
-    return JSON.stringify(report);
-  };
-}

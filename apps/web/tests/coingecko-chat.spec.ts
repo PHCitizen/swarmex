@@ -13,7 +13,16 @@ const hbarCloses = btcCloses.map(({ at }, i) => ({
 }));
 const account = "0.0.424242";
 
-function stream(tool?: string) {
+type ProviderInput = {
+  tools?: { function: { name: string } }[];
+  messages: { role: string; content: string }[];
+};
+
+function toolNames(input?: ProviderInput) {
+  return input?.tools?.map(({ function: fn }) => fn.name) ?? [];
+}
+
+function stream(tool?: string, args?: unknown) {
   const delta = tool
     ? {
         role: "assistant",
@@ -24,10 +33,12 @@ function stream(tool?: string) {
             type: "function",
             function: {
               name: tool,
-              arguments:
-                tool === "swap"
-                  ? '{"from":"HBAR","to":"USDC","amount":"1"}'
-                  : "{}",
+              arguments: JSON.stringify(
+                args ??
+                  (tool === "swap"
+                    ? { from: "HBAR", to: "USDC", amount: "1" }
+                    : {}),
+              ),
             },
           },
         ],
@@ -56,7 +67,13 @@ async function reviewHarness(
     marketStatus = 200,
     marketAgeMs = 0,
     staleMarket = false,
+    provider,
+    signingKey,
   }: {
+    provider?: (
+      input: ProviderInput,
+    ) => string | number | Promise<string | number>;
+    signingKey?: string;
     closes?: typeof hbarCloses;
     holdMarket?: Promise<void>;
     accountId?: string;
@@ -82,10 +99,7 @@ async function reviewHarness(
   let marketReads = 0;
   let balanceReads = 0;
   let quoteReads = 0;
-  const providerInputs: {
-    tools?: { function: { name: string } }[];
-    messages: { role: string; content: string }[];
-  }[] = [];
+  const providerInputs: ProviderInput[] = [];
   await page.route("**/api/coingecko/snapshot", async (route) => {
     marketReads++;
     await holdMarket;
@@ -138,17 +152,30 @@ async function reviewHarness(
       }
     },
   );
+  await page.route("https://test-api.saucerswap.finance/**", async (route) => {
+    quoteReads++;
+    await route.fulfill({ status: 500 });
+  });
   await page.route(/\/api\/provider-proxy\?/, async (route) => {
     const body = route.request().postDataJSON();
     providerInputs.push(body);
-    const tools =
-      body.tools?.map(
-        ({ function: fn }: { function: { name: string } }) => fn.name,
-      ) ?? [];
+    if (provider) {
+      const output = await provider(body);
+      await route.fulfill(
+        typeof output === "number"
+          ? {
+              status: output,
+              json: { error: { message: "Provider unavailable" } },
+            }
+          : { contentType: "text/event-stream", body: output },
+      );
+      return;
+    }
+    const tools = toolNames(body);
     const latest = body.messages.at(-1);
     // Attempt tool calls even when unauthorized, including after an earlier SELL.
     const tool =
-      latest?.role === "tool"
+      latest?.role === "tool" || tools.includes(submitTool)
         ? undefined
         : tools.includes("run_coingecko_review")
           ? "run_coingecko_review"
@@ -163,46 +190,51 @@ async function reviewHarness(
   if (marketAgeMs)
     await page.clock.setFixedTime(Date.parse(observedAt) + marketAgeMs);
   await page.goto("/");
-  const chat = await page.evaluateHandle(async (initialAccount) => {
-    const load = (path: string) => import(/* @vite-ignore */ path);
-    const { AppEvent } = await load("/src/app-event.ts");
-    const { CouncilChatSession } = await load(
-      "/src/chat/council-chat-session.ts",
-    );
-    const { EventChatCompletion } = await load(
-      "/src/game/completion/event-chat-completion.ts",
-    );
-    const { startBrowserCompletionRuntime } = await load(
-      "/src/chat/browser-completion-runtime.ts",
-    );
-    const { createCoinGeckoReview } = await load(
-      "/src/agents/coingecko/review.ts",
-    );
-    const { SigningSession } = await load(
-      "/src/swap-settings/signing-session.ts",
-    );
-    const { createSwapSession } = await load("/src/swap/swap-session.ts");
-    const events = new AppEvent();
-    const selected = new SigningSession();
-    selected.update(initialAccount);
-    const completion = new EventChatCompletion(events);
-    const stop = startBrowserCompletionRuntime({
-      events,
-      settings: () => ({
-        baseUrl: "https://fake.example/v1",
-        model: "test-model",
-        apiKey: "fake",
-      }),
-      coingeckoReview: createCoinGeckoReview(selected),
-      swap: createSwapSession({ signing: selected }),
-    });
-    return {
-      session: new CouncilChatSession(events, completion),
-      selected,
-      events,
-      stop,
-    };
-  }, accountId);
+  const chat = await page.evaluateHandle(
+    async ({ accountId, signingKey }) => {
+      const load = (path: string) => import(/* @vite-ignore */ path);
+      const { AppEvent } = await load("/src/app-event.ts");
+      const { CouncilChatSession } = await load(
+        "/src/chat/council-chat-session.ts",
+      );
+      const { EventChatCompletion } = await load(
+        "/src/game/completion/event-chat-completion.ts",
+      );
+      const { startBrowserCompletionRuntime } = await load(
+        "/src/chat/browser-completion-runtime.ts",
+      );
+      const { createCoinGeckoReview } = await load(
+        "/src/agents/coingecko/review.ts",
+      );
+      const { SigningSession } = await load(
+        "/src/swap-settings/signing-session.ts",
+      );
+      const { createSwapSession } = await load("/src/swap/swap-session.ts");
+      const events = new AppEvent();
+      const selected = new SigningSession();
+      selected.update(accountId, signingKey);
+      const swap = createSwapSession({ signing: selected });
+      const completion = new EventChatCompletion(events);
+      const stop = startBrowserCompletionRuntime({
+        events,
+        settings: () => ({
+          baseUrl: "https://fake.example/v1",
+          model: "test-model",
+          apiKey: "fake",
+        }),
+        coingeckoReview: createCoinGeckoReview(selected),
+        swap,
+      });
+      return {
+        session: new CouncilChatSession(events, completion),
+        selected,
+        events,
+        swap,
+        stop,
+      };
+    },
+    { accountId, signingKey },
+  );
   return {
     providerInputs,
     reads: () => ({ marketReads, balanceReads, quoteReads }),
@@ -211,6 +243,7 @@ async function reviewHarness(
         await session.ask(text);
         return session.current();
       }, question),
+    swap: () => chat.evaluate(({ swap }) => swap.current()),
     dialogue: () =>
       chat.evaluate(({ events }) =>
         events.dispatchEvent({
@@ -335,7 +368,8 @@ test("quoted Character dialogue and prior recommendations authorize neither tool
   const grants = chat.providerInputs
     .flatMap(({ tools }) => tools ?? [])
     .map(({ function: fn }) => fn.name);
-  expect(new Set(grants)).toEqual(new Set(["run_coingecko_review"]));
+  expect(new Set(grants)).toEqual(new Set([delegateTool, submitTool]));
+  expect(toolNames(chat.providerInputs.at(-1))).toEqual([]);
   expect(chat.reads()).toEqual({
     marketReads: 1,
     balanceReads: 1,
@@ -378,6 +412,245 @@ const risingSauce = {
   volume24hUsd: 20_000_000,
   fdvUsd: 600_000_000,
 };
+
+const verdicts = [
+  {
+    candidateId: "hedera-hashgraph",
+    verdict: "VETO",
+    reason: "Avoid weak momentum.",
+  },
+  {
+    candidateId: "saucerswap",
+    verdict: "APPROVE",
+    reason: "Relative strength supports entry.",
+  },
+];
+const submitTool = "submit_coingecko_review";
+const delegateTool = "run_coingecko_review";
+
+function reviewingProvider(
+  review: NonNullable<Parameters<typeof reviewHarness>[1]>["provider"],
+) {
+  return (input: ProviderInput) => {
+    if (toolNames(input).includes(submitTool) && review) return review(input);
+    return input.messages.at(-1)?.role === "tool"
+      ? stream()
+      : stream(delegateTool);
+  };
+}
+
+function submitThenFinish(input: ProviderInput, submission: unknown) {
+  return input.messages.at(-1)?.role === "tool"
+    ? stream()
+    : stream(submitTool, submission);
+}
+
+test("chat waits for an isolated CoinGecko reviewer and publishes approved BUY and deterministic SELL", async ({
+  page,
+}) => {
+  const signingKey = "never-send-this-signing-key";
+  const chat = await reviewHarness(page, {
+    sauce: risingSauce,
+    signingKey,
+    provider: reviewingProvider((input) =>
+      submitThenFinish(input, { verdicts }),
+    ),
+  });
+  const view = await chat.ask(request);
+  expect(view.error).toBeUndefined();
+  const answer = view.messages.at(-1)?.content;
+  expect(answer).toContain("CoinGecko review completed");
+  expect(answer).toContain("SAUCE: BUY");
+  expect(answer).toContain("Relative strength supports entry.");
+  expect(answer).toContain("HBAR: SELL");
+  const child = chat.providerInputs.find((input) =>
+    toolNames(input).includes(submitTool),
+  );
+  expect(child && toolNames(child)).toEqual([submitTool]);
+  expect(child?.messages.filter(({ role }) => role === "user")).toEqual([
+    expect.objectContaining({
+      content: expect.stringContaining('"quantity":"2.5"'),
+    }),
+  ]);
+  const parent = chat.providerInputs.filter((input) =>
+    toolNames(input).includes(delegateTool),
+  );
+  expect(parent[0] && toolNames(parent[0])).toEqual([delegateTool]);
+  expect(parent.at(-1)?.messages).toContainEqual(
+    expect.objectContaining({
+      role: "tool",
+      content: expect.stringContaining('"signal":"BUY"'),
+    }),
+  );
+  const sent = JSON.stringify(
+    chat.providerInputs
+      .flatMap(({ messages }) => messages.map(({ content }) => content))
+      .join("\n"),
+  );
+  expect(sent).not.toContain(account);
+  expect(sent).not.toContain(signingKey);
+  expect(sent).not.toContain("closes");
+  expect(chat.reads()).toEqual({
+    marketReads: 1,
+    balanceReads: 1,
+    quoteReads: 0,
+  });
+  expect(await chat.swap()).toMatchObject({
+    canConfirm: false,
+    canExecute: false,
+  });
+  expect((await chat.swap()).attempt).toBeUndefined();
+});
+
+const vetoes = [
+  verdicts[0],
+  {
+    candidateId: "saucerswap",
+    verdict: "VETO",
+    reason: "Wait for the next close.",
+  },
+];
+
+test("a complete veto keeps BUY at NO_SIGNAL despite the parent's recommendation", async ({
+  page,
+}) => {
+  const chat = await reviewHarness(page, {
+    sauce: risingSauce,
+    provider: reviewingProvider((input) =>
+      submitThenFinish(input, { verdicts: vetoes }),
+    ),
+  });
+  const result = await chat.ask(request);
+  const answer = result.messages.at(-1)?.content;
+  expect(answer).toContain("CoinGecko review completed");
+  expect(answer).toContain("SAUCE: NO_SIGNAL (0 SAUCE held)");
+  expect(answer).toContain("Reviewer vetoed: Wait for the next close.");
+  expect(answer).not.toContain("BUY, says the provider");
+  expect(chat.reads().quoteReads).toBe(0);
+});
+
+for (const { label, submission } of [
+  { label: "duplicate candidate", submission: [verdicts[1], verdicts[1]] },
+  { label: "missing candidate", submission: [verdicts[1]] },
+  {
+    label: "candidate outside the report",
+    submission: [{ ...verdicts[0], candidateId: "bitcoin" }, verdicts[1]],
+  },
+  {
+    label: "blank reason",
+    submission: [verdicts[0], { ...verdicts[1], reason: "   " }],
+  },
+  {
+    label: "model-supplied amount",
+    submission: [verdicts[0], { ...verdicts[1], amount: "1" }],
+  },
+]) {
+  test(`rejects a review with a ${label}, without blocking deterministic SELL`, async ({
+    page,
+  }) => {
+    const chat = await reviewHarness(page, {
+      sauce: risingSauce,
+      provider: reviewingProvider((input) =>
+        submitThenFinish(input, { verdicts: submission }),
+      ),
+    });
+    const result = await chat.ask(request);
+    const answer = result.messages.at(-1)?.content;
+    expect(answer).toContain("CoinGecko review incomplete");
+    expect(answer).toContain("SAUCE: NO_SIGNAL");
+    expect(answer).toContain("HBAR: SELL");
+    expect(chat.reads().quoteReads).toBe(0);
+  });
+}
+
+test("a second verdict submission cannot overwrite the accepted veto", async ({
+  page,
+}) => {
+  const chat = await reviewHarness(page, {
+    sauce: risingSauce,
+    provider: reviewingProvider((input) => {
+      const results = input.messages.filter(({ role }) => role === "tool");
+      if (results.length === 2) return stream();
+      return stream(submitTool, {
+        verdicts: results.length ? verdicts : vetoes,
+      });
+    }),
+  });
+  const result = await chat.ask(request);
+  expect(result.messages.at(-1)?.content).toContain(
+    "SAUCE: NO_SIGNAL (0 SAUCE held)",
+  );
+  expect(result.messages.at(-1)?.content).toContain(
+    "Reviewer vetoed: Wait for the next close.",
+  );
+  expect(
+    chat.providerInputs
+      .flatMap(({ messages }) => messages)
+      .some(
+        ({ role, content }) =>
+          role === "tool" && content.includes("already submitted"),
+      ),
+  ).toBe(true);
+});
+
+test("a provider failure after submission cannot grant BUY on a later review", async ({
+  page,
+}) => {
+  let fail = false;
+  const chat = await reviewHarness(page, {
+    sauce: risingSauce,
+    provider: reviewingProvider((input) =>
+      input.messages.at(-1)?.role === "tool" && fail
+        ? 400
+        : submitThenFinish(input, { verdicts }),
+    ),
+  });
+  expect((await chat.ask(request)).messages.at(-1)?.content).toContain(
+    "SAUCE: BUY",
+  );
+  fail = true;
+  const result = await chat.ask(request);
+  const answer = result.messages.at(-1)?.content;
+  expect(answer).toContain("CoinGecko review failed");
+  expect(answer).toContain("SAUCE: NO_SIGNAL");
+  expect(answer).toContain("HBAR: SELL");
+  expect(chat.reads().quoteReads).toBe(0);
+});
+
+test("switching away and back while the reviewer is responding discards the result", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const chat = await reviewHarness(page, {
+    sauce: risingSauce,
+    provider: reviewingProvider(async (input) => {
+      await held;
+      return submitThenFinish(input, { verdicts });
+    }),
+  });
+  const pending = chat.ask(request);
+  try {
+    await expect
+      .poll(() =>
+        chat.providerInputs.some((input) =>
+          toolNames(input).includes(submitTool),
+        ),
+      )
+      .toBe(true);
+    await chat.switchAwayAndBack();
+    const result = await pending;
+    expect(result.error).toContain("selected account changed");
+    expect(result.messages.map(({ role }: { role: string }) => role)).toEqual([
+      "user",
+    ]);
+  } finally {
+    release();
+  }
+  expect(chat.reads().quoteReads).toBe(0);
+});
 
 test("a qualifying SAUCE entry remains an unreviewed BUY candidate with worked completed-day evidence", async ({
   page,

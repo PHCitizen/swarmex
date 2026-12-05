@@ -294,10 +294,16 @@ const decimal = (value: number | null) =>
   value === null ? "unavailable" : value.toFixed(2);
 
 export function formatDecisionReport(
-  report: DecisionReport & Pick<MarketSnapshot, "stale">,
+  report: Omit<DecisionReport, "decisions"> &
+    Pick<MarketSnapshot, "stale"> & {
+      decisions: (Omit<DecisionReport["decisions"][number], "signal"> & {
+        signal: "BUY" | "SELL" | "NO_SIGNAL";
+        verdict?: "APPROVE" | "VETO";
+      })[];
+    },
 ): string {
   const evidence = report.decisions.map(
-    ({ asset, balances, candidate, signal, reason, indicators }) => {
+    ({ asset, balances, candidate, signal, reason, indicators, verdict }) => {
       const {
         priceUsd,
         sma50Usd,
@@ -313,7 +319,9 @@ export function formatDecisionReport(
         .map(({ asset, quantity }) => `${quantity} ${asset}`)
         .join(" + ");
       const outcome =
-        candidate === "BUY" ? `${signal} — unreviewed BUY candidate` : signal;
+        candidate === "BUY" && !verdict
+          ? `${signal} — unreviewed BUY candidate`
+          : signal;
       return `${asset}: ${outcome} (${quantities || `0 ${asset}`} held). ${reason} Price: ${usd(priceUsd)}; SMA50: ${usd(sma50Usd)}; SMA200: ${usd(sma200Usd)}; RSI(14): ${decimal(rsi14)}; 30-day return vs BTC: ${percent(relativeReturn30)}; mean absolute daily move (14): ${percent(meanAbsDailyMove14)}; 24h volume: ${usd(volume24hUsd)}; FDV/market cap: ${decimal(fdvToMarketCap)}.`;
     },
   );

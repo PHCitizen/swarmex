@@ -1,4 +1,8 @@
-import { type ConversationId, defineTool } from "@earendil-works/pi-durable";
+import {
+  type ConversationId,
+  defineTool,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { type Static, Type } from "@sinclair/typebox";
 
 export const coinGeckoReviewToolParameters = Type.Object(
@@ -10,6 +14,8 @@ export type CoinGeckoReviewToolArgs = Static<
 >;
 export type CoinGeckoReviewToolHandler = (
   args: CoinGeckoReviewToolArgs,
+  api: Parameters<ToolRegistration["execute"]>[1],
+  context: Parameters<ToolRegistration["execute"]>[2],
 ) => Promise<string>;
 
 export function createCoinGeckoReviewTool(
@@ -19,15 +25,15 @@ export function createCoinGeckoReviewTool(
   return defineTool({
     name: "run_coingecko_review",
     description:
-      "Read-only CoinGecko review of the user's selected Hedera testnet wallet. Returns deterministic HBAR evidence; cannot quote, sign, or trade.",
+      "Delegate a read-only review of the selected Hedera testnet wallet to the CoinGecko reviewer. Returns validated signals and evidence; cannot quote, sign, or trade.",
     parameters: coinGeckoReviewToolParameters,
-    execute: async (args, api) => {
+    execute: async (args, api, context) => {
       authorize?.(api.conversationId);
       return {
         output: [
           {
             type: "text",
-            text: await handler(args as CoinGeckoReviewToolArgs),
+            text: await handler(args as CoinGeckoReviewToolArgs, api, context),
           },
         ],
       };

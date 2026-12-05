@@ -9,8 +9,10 @@ import {
   coinGeckoReviewToolParameters,
   createAgentTools,
   createCoinGeckoReviewTool,
+  createSubmitCoinGeckoReviewTool,
   createSwapTool,
   type SwapToolArgs,
+  submitCoinGeckoReviewToolParameters,
   swapToolParameters,
 } from "../src/agent-tools";
 
@@ -99,6 +101,59 @@ test("the CoinGecko tool delegates without accepting model-supplied wallet input
       }),
     ),
   ).rejects.toThrow("Market unavailable");
+});
+
+test("the candidate submission tool accepts verdicts, not model-supplied signals or stops", () => {
+  const verdict = {
+    candidateId: "saucerswap",
+    verdict: "APPROVE",
+    reason: "Relative strength supports entry.",
+  };
+  expect(
+    Check(submitCoinGeckoReviewToolParameters, { verdicts: [verdict] }),
+  ).toBe(true);
+  expect(
+    Check(submitCoinGeckoReviewToolParameters, {
+      verdicts: [{ ...verdict, verdict: "BUY" }],
+    }),
+  ).toBe(false);
+  expect(
+    Check(submitCoinGeckoReviewToolParameters, {
+      verdicts: [{ ...verdict, stop: 1 }],
+    }),
+  ).toBe(false);
+});
+
+test("the candidate submission tool returns the scoped handler's response and propagates rejection", async () => {
+  const args = {
+    verdicts: [
+      {
+        candidateId: "saucerswap",
+        verdict: "VETO",
+        reason: "Wait for the next close.",
+      },
+    ],
+  };
+  const run = (tool: ReturnType<typeof createSubmitCoinGeckoReviewTool>) =>
+    tool.execute(args, {} as ToolExecutionApi, BACKGROUND_CONTEXT);
+  expect(
+    await run(
+      createSubmitCoinGeckoReviewTool(
+        () =>
+          async ({ verdicts }) =>
+            verdicts[0].reason,
+      ),
+    ),
+  ).toEqual({
+    output: [{ type: "text", text: "Wait for the next close." }],
+  });
+  await expect(
+    run(
+      createSubmitCoinGeckoReviewTool(() => async () => {
+        throw new Error("A CoinGecko review was already submitted.");
+      }),
+    ),
+  ).rejects.toThrow("already submitted");
 });
 
 test("swapToolParameters validates required fields and slippage bounds", () => {

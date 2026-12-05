@@ -1,4 +1,7 @@
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
+import {
+  BACKGROUND_CONTEXT as context,
+  withAbortSignal,
+} from "@earendil-works/chord/context";
 import type { Message, Model } from "@earendil-works/pi-ai";
 import { openAICompletionsApi } from "@earendil-works/pi-ai/api/openai-completions.lazy";
 import { createModels, createProvider } from "@earendil-works/pi-ai/models";
@@ -11,13 +14,20 @@ import {
 } from "@earendil-works/pi-durable";
 import { IndexedDbStorage } from "@earendil-works/pi-durable/storage/indexeddb";
 import type { Events } from "@swarmex/events";
-import { createAgentTools } from "../agent-tools";
-import { formatDecisionReport } from "../agents/coingecko/decision-report";
 import {
-  type CoinGeckoReview,
-  type CoinGeckoReviewRun,
-  createChatCoinGeckoReviewHandler,
+  type CoinGeckoReviewToolHandler,
+  createAgentTools,
+} from "../agent-tools";
+import type {
+  CoinGeckoReview,
+  CoinGeckoReviewRun,
 } from "../agents/coingecko/review";
+import {
+  formatReviewResult,
+  type ReviewResult,
+  resolveReview,
+} from "../agents/coingecko/review-result";
+import { createCoinGeckoReviewer } from "../agents/coingecko/reviewer";
 import type { AppEvent } from "../app-event";
 import {
   type CompletionSettings,
@@ -121,10 +131,11 @@ class Runtime {
   readonly models = createModels();
   readonly swapTools;
   readonly reviewTools;
+  readonly reviewer = createCoinGeckoReviewer();
   #authorized:
     | {
         conversationId: ConversationId;
-        review?: CoinGeckoReviewRun;
+        delegate?: CoinGeckoReviewToolHandler;
         used: boolean;
       }
     | undefined;
@@ -153,10 +164,10 @@ class Runtime {
       : undefined;
     this.reviewTools = createAgentTools(
       {
-        coingeckoReview: async () => {
-          const review = this.#authorized?.review;
-          if (!review) throw new Error("No wallet review is authorized.");
-          return createChatCoinGeckoReviewHandler(review)();
+        coingeckoReview: (args, api, context) => {
+          const delegate = this.#authorized?.delegate;
+          if (!delegate) throw new Error("No wallet review is authorized.");
+          return delegate(args, api, context);
         },
       },
       authorize,
@@ -194,18 +205,42 @@ class Runtime {
   run(
     request: Request,
     apiKey: string,
-    review?: CoinGeckoReviewRun,
+    review?: { wallet: CoinGeckoReviewRun; signal: AbortSignal },
   ): Promise<string> {
     const result = this.#queue.then(async () => {
       this.#apiKey = apiKey;
       if (!review) return this.complete(request);
 
-      // The delegate's result, not the model's prose, is authoritative. An
-      // ignored tool call or a provider failure cannot suppress a local review.
-      await review.run();
-      await this.complete(request, review).catch(() => {});
-      review.assertCurrent();
-      return formatDecisionReport(await review.run());
+      review.signal.throwIfAborted();
+      // Preserve wallet/market errors before contacting the provider.
+      const report = await review.wallet.run();
+      let validated: ReviewResult | undefined;
+      const delegate: CoinGeckoReviewToolHandler = async (_, api, context) => {
+        validated = await this.reviewer.review(
+          report,
+          review.wallet.assertCurrent,
+          api,
+          context,
+        );
+        return JSON.stringify(validated);
+      };
+      const fallback = await this.complete(request, {
+        delegate,
+        signal: review.signal,
+      }).then(
+        () =>
+          ({
+            status: "incomplete",
+            reason: "The Council guide did not delegate to the reviewer.",
+          }) as const,
+        () =>
+          ({
+            status: "failed",
+            reason: "The Council guide could not complete delegation.",
+          }) as const,
+      );
+      review.wallet.assertCurrent();
+      return formatReviewResult(validated ?? resolveReview(report, fallback));
     });
     this.#queue = result.catch(() => {});
     return result;
@@ -213,7 +248,7 @@ class Runtime {
 
   async complete(
     request: Request,
-    review?: CoinGeckoReviewRun,
+    review?: { delegate: CoinGeckoReviewToolHandler; signal: AbortSignal },
   ): Promise<string> {
     const harness = this.#harness;
     if (!harness) throw new Error("Completion runtime is not ready.");
@@ -230,22 +265,27 @@ class Runtime {
           : undefined;
     if (action && !tools) throw new Error("This chat action is not available.");
     const conversation = await this.#conversation(harness, request, tools);
-    const input = inputFrom(request.messages);
+    const input = review
+      ? "Review my selected wallet with CoinGecko."
+      : inputFrom(request.messages);
     if (!input) throw new Error("A completion request needs a message.");
 
     if (tools)
       this.#authorized = {
         conversationId: conversation.id,
-        review,
+        delegate: review?.delegate,
         used: false,
       };
+    const turnContext = review
+      ? withAbortSignal(review.signal, context)
+      : context;
     try {
-      review?.assertCurrent();
+      review?.signal.throwIfAborted();
       const submission = await conversation.submit(
         { type: "input", content: input, whenBusy: "followUp" },
-        context,
+        turnContext,
       );
-      const settled = await submission.wait(context);
+      const settled = await submission.wait(turnContext);
       if (settled.status !== "done") {
         throw new Error("The provider did not complete the request.");
       }
@@ -261,6 +301,9 @@ class Runtime {
       return text;
     } finally {
       this.#authorized = undefined;
+      // Cancelling the wait is not enough; stop parent work and its owned child
+      // before another queued completion can change the provider key.
+      if (review?.signal.aborted) await conversation.abort(context);
     }
   }
 
@@ -334,6 +377,7 @@ async function openRuntime(
           const registry = createRegistry();
           if (runtime.swapTools) registry.install(runtime.swapTools);
           if (runtime.reviewTools) registry.install(runtime.reviewTools);
+          registry.install(runtime.reviewer.extension);
           const harness = await Harness.open(
             storage,
             { models: runtime.models, registry },
@@ -410,18 +454,23 @@ export function startBrowserCompletionRuntime({
       return;
     }
 
-    let review: CoinGeckoReviewRun | undefined;
+    let review: { wallet: CoinGeckoReviewRun; signal: AbortSignal } | undefined;
     try {
       if (actionFrom(request) === "coingecko-review") {
         if (!coingeckoReview)
           throw new Error("CoinGecko review is not available.");
-        review = coingeckoReview.open();
+        const wallet = coingeckoReview.open();
+        // Settle before the default outer chat timeout, retaining local SELLs.
+        review = {
+          wallet,
+          signal: AbortSignal.any([wallet.signal, AbortSignal.timeout(55_000)]),
+        };
       }
       const runtime = await getRuntime(snapshot, baseUrl);
       if (disposed) return;
       const text = await runtime.run(request, snapshot.apiKey, review);
       if (disposed) return;
-      review?.assertCurrent();
+      review?.wallet.assertCurrent();
       events.dispatchEvent({
         type: "chat:completion-succeeded",
         requestId: request.requestId,
@@ -433,7 +482,7 @@ export function startBrowserCompletionRuntime({
         error instanceof Error ? error.message : "Completion request failed.";
       fail(request, redact(message, snapshot.apiKey));
     } finally {
-      review?.close();
+      review?.wallet.close();
     }
   }
 
