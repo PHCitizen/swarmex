@@ -99,45 +99,19 @@ export function SettingsControl({
           <fieldset>
             <legend>Completion Settings</legend>
             <div className="completion-settings-field">
-              <label htmlFor={`${title}-protocol`}>Protocol</label>
-              <select
-                id={`${title}-protocol`}
-                value={draft.protocol}
-                onChange={(change) =>
-                  field("protocol", change.target.value as "http" | "https")
-                }
-              >
-                <option value="https">HTTPS</option>
-                <option value="http">HTTP</option>
-              </select>
-            </div>
-            <div className="completion-settings-field">
-              <label htmlFor={`${title}-host`}>Host</label>
+              <label htmlFor={`${title}-url`}>API base URL</label>
               <input
-                id={`${title}-host`}
-                value={draft.host}
-                placeholder="api.openai.com"
-                onChange={(change) => field("host", change.target.value)}
+                id={`${title}-url`}
+                type="url"
+                value={draft.baseUrl}
+                placeholder="https://api.openai.com/v1"
+                aria-describedby={`${title}-url-help`}
+                onChange={(change) => field("baseUrl", change.target.value)}
               />
-            </div>
-            <div className="completion-settings-field">
-              <label htmlFor={`${title}-port`}>Port</label>
-              <input
-                id={`${title}-port`}
-                inputMode="numeric"
-                value={draft.port}
-                placeholder="Optional"
-                onChange={(change) => field("port", change.target.value)}
-              />
-            </div>
-            <div className="completion-settings-field">
-              <label htmlFor={`${title}-path`}>API base path</label>
-              <input
-                id={`${title}-path`}
-                value={draft.basePath}
-                placeholder="/v1"
-                onChange={(change) => field("basePath", change.target.value)}
-              />
+              <small id={`${title}-url-help`}>
+                Paste the provider URL up to its API base path, without
+                /chat/completions.
+              </small>
             </div>
             <div className="completion-settings-field">
               <label htmlFor={`${title}-model`}>Model</label>

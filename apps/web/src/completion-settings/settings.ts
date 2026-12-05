@@ -1,21 +1,13 @@
 export const completionSettingsStorageKey = "swarmex.completion-settings.v1";
 
-export type CompletionProtocol = "http" | "https";
-
 export type CompletionSettings = Readonly<{
-  protocol: CompletionProtocol;
-  host: string;
-  port: string;
-  basePath: string;
+  baseUrl: string;
   model: string;
   apiKey: string;
 }>;
 
 export const defaultCompletionSettings: CompletionSettings = {
-  protocol: "https",
-  host: "",
-  port: "",
-  basePath: "/v1",
+  baseUrl: "",
   model: "",
   apiKey: "",
 };
@@ -37,11 +29,9 @@ export function loadCompletionSettings(
     ) as Record<string, unknown> | null;
     if (!stored || typeof stored !== "object") return defaultCompletionSettings;
 
+    const baseUrl = text(stored.baseUrl, "");
     return {
-      protocol: stored.protocol === "http" ? "http" : "https",
-      host: text(stored.host, defaultCompletionSettings.host),
-      port: text(stored.port, defaultCompletionSettings.port),
-      basePath: text(stored.basePath, defaultCompletionSettings.basePath),
+      baseUrl: parseProviderUrl(baseUrl)?.href.replace(/\/+$/, "") ?? "",
       model: text(stored.model, defaultCompletionSettings.model),
       // The key is intentionally never loaded back from persistent storage.
       apiKey: "",
@@ -59,68 +49,45 @@ export function saveCompletionSettings(
   storage.setItem(
     completionSettingsStorageKey,
     JSON.stringify({
-      protocol: settings.protocol,
-      host: settings.host,
-      port: settings.port,
-      basePath: settings.basePath,
+      baseUrl: settings.baseUrl,
       model: settings.model,
     }),
   );
 }
 
+function parseProviderUrl(input: string): URL | null {
+  const value = input.trim();
+  if (!/^https?:\/\/[^/]+/i.test(value) || /[\s\\?#]/.test(value)) return null;
+
+  try {
+    const url = new URL(value);
+    return url.username || url.password || url.port === "0" ? null : url;
+  } catch {
+    return null;
+  }
+}
+
 export function completionProviderUrl(settings: CompletionSettings): string {
-  const host = settings.host.trim();
-  const bracketed = host.startsWith("[") && host.endsWith("]");
-  if (
-    !host ||
-    /[\s/@?#]/.test(host) ||
-    host.includes("://") ||
-    host.endsWith(":") ||
-    (!bracketed && host.includes(":"))
-  ) {
-    throw new Error("Enter a provider host without a scheme or path.");
+  const url = parseProviderUrl(settings.baseUrl);
+  if (!url) {
+    throw new Error(
+      "Enter an HTTP or HTTPS API base URL without credentials, a query, or a fragment.",
+    );
   }
-
-  let port = "";
-  if (settings.port.trim()) {
-    const value = Number(settings.port);
-    if (!Number.isInteger(value) || value < 1 || value > 65_535) {
-      throw new Error("Enter a port between 1 and 65535.");
-    }
-    port = `:${value}`;
-  }
-
-  const basePath = settings.basePath.trim();
-  if (!basePath.startsWith("/") || /[?#\s]/.test(basePath)) {
-    throw new Error("Enter an API base path such as /v1.");
-  }
-
-  const url = new URL(`${settings.protocol}://${host}${port}${basePath}`);
-  if (
-    url.protocol !== `${settings.protocol}:` ||
-    url.username ||
-    url.password ||
-    url.search ||
-    url.hash
-  ) {
-    throw new Error("Enter a valid provider URL.");
-  }
-
   return url.href.replace(/\/+$/, "");
 }
 
 export function isRemoteHttp(settings: CompletionSettings): boolean {
-  if (settings.protocol !== "http") return false;
-  const host = settings.host
-    .trim()
-    .toLowerCase()
-    .replace(/^\[|\]$/g, "");
-  return host !== "localhost" && host !== "127.0.0.1" && host !== "::1";
+  const url = parseProviderUrl(settings.baseUrl);
+  return (
+    url?.protocol === "http:" &&
+    !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
+  );
 }
 
 export function isCompleteSettings(settings: CompletionSettings): boolean {
   return Boolean(
-    settings.host.trim() && settings.model.trim() && settings.apiKey.trim(),
+    settings.baseUrl.trim() && settings.model.trim() && settings.apiKey.trim(),
   );
 }
 
@@ -142,8 +109,12 @@ export class CompletionSettingsStore {
   };
 
   update(settings: CompletionSettings): void {
-    this.#settings = { ...settings };
-    saveCompletionSettings(this.#settings, this.storage);
+    const baseUrl = settings.baseUrl.trim()
+      ? completionProviderUrl(settings)
+      : "";
+    const next = { ...settings, baseUrl };
+    saveCompletionSettings(next, this.storage);
+    this.#settings = next;
     for (const listener of this.#listeners) listener();
   }
 
