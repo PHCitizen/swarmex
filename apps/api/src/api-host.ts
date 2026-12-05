@@ -44,6 +44,7 @@ export async function startApiHost({
     newsConfig = parseNewsConfig(news);
     providerConfig = provider;
   }
+  const events = new AppEvent();
   const app = new Elysia({ adapter: node() })
     .onRequest(({ request }) => {
       // Reject unexpected authorities before routing, including DNS rebinding.
@@ -52,8 +53,7 @@ export async function startApiHost({
         return failure(403, "Use the local API address.");
       }
     })
-    .use(createApi({ config: providerConfig }));
-  const events = new AppEvent();
+    .use(createApi({ config: providerConfig, events }));
 
   let news: ReturnType<typeof createNews> | undefined;
   let unsubscribe: (() => void) | undefined;

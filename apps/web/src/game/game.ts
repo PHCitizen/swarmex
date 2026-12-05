@@ -12,6 +12,7 @@ import {
   registerCouncilJoke,
 } from "./council/council-joke";
 import { registerCouncilSeating } from "./council/council-seating";
+import { NewsCity } from "./news/news-city";
 
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;
@@ -48,6 +49,8 @@ export class Game {
       new Character(name, agentId, start, findPath),
   );
 
+  readonly news = new NewsCity();
+
   readonly #councilMembers: readonly CouncilJokeMember[] = roster.map(
     ({ agentId, chair }, index) => ({
       agentId,
@@ -72,6 +75,7 @@ export class Game {
       character.connect(events),
     );
     const disconnectCouncil = registerCouncilSeating(events, roster);
+    const disconnectNews = this.news.connect(events);
     const disconnectJoke = this.options.completion
       ? registerCouncilJoke({
           events,
@@ -82,6 +86,7 @@ export class Game {
       : undefined;
     return () => {
       disconnectJoke?.();
+      disconnectNews();
       disconnectCouncil();
       for (const disconnect of disconnectCharacters) disconnect();
     };
@@ -89,5 +94,6 @@ export class Game {
 
   advance(elapsedMs: number): void {
     for (const character of this.characters) character.advance(elapsedMs);
+    this.news.advance(elapsedMs);
   }
 }

@@ -6,7 +6,10 @@ import {
   drawCharacter,
 } from "../character/character-art";
 import type { Game } from "../game";
-import { areaContains, floorSize, type Position, vault } from "./building";
+import { mailbox } from "../news/city-layout";
+import { drawCityGround, drawNewsCity } from "../news/news-art";
+import { deliveryVisibleMs } from "../news/news-city";
+import { areaContains, type Position, vault, worldSize } from "./building";
 import { blockedFloorAreas } from "./building-navigation";
 import driveway from "./driveway.svg?inline";
 import { drawFloor, drawFloorApproach } from "./floor-art";
@@ -35,6 +38,7 @@ export function mountBuilding(
   let bubbles: Phaser.GameObjects.Text[];
   let nameLabel: Phaser.GameObjects.Text;
   let vaultLabel: Phaser.GameObjects.Text;
+  let deliveryLabel: Phaser.GameObjects.Text;
   let elapsedMs = 0;
   let extendApproach: ReturnType<typeof drawFloorApproach>;
   let resizeObserver: ResizeObserver | undefined;
@@ -150,13 +154,31 @@ export function mountBuilding(
       const y = Math.round(state.position.y) - 23;
       const halfWidth = bubble.width / 2;
       bubble.setPosition(
-        Phaser.Math.Clamp(x, halfWidth, floorSize.width - halfWidth),
+        Phaser.Math.Clamp(x, halfWidth, worldSize.width - halfWidth),
         y,
       );
       graphics
         .fillStyle(0xfff2cf)
         .fillTriangle(x - 3, y - 1, x + 3, y - 1, x, y + 3);
     });
+
+    drawNewsCity(graphics, game.news.snapshot, elapsedMs);
+    const delivered = game.news.delivered;
+    if (delivered) {
+      const title =
+        delivered.title.length > 72
+          ? `${delivered.title.slice(0, 69)}...`
+          : delivered.title;
+      const text = `${delivered.displayName}: ${title}`;
+      if (deliveryLabel.text !== text) deliveryLabel.setText(text);
+      const fade = Math.max(
+        0,
+        Math.min(1, (deliveryVisibleMs - delivered.ageMs) / 1_200),
+      );
+      deliveryLabel.setAlpha(fade).setVisible(fade > 0);
+    } else {
+      deliveryLabel.setVisible(false);
+    }
   }
 
   const renderer = new Phaser.Game({
@@ -194,6 +216,7 @@ export function mountBuilding(
         this.cameras.main.setOrigin(0, 0);
         extendApproach = drawFloorApproach(this);
         drawFloor(this);
+        drawCityGround(this);
 
         graphics = this.add.graphics().setDepth(2);
         bubbles = game.characters.map(() =>
@@ -233,6 +256,19 @@ export function mountBuilding(
           })
           .setOrigin(0, 0.5)
           .setDepth(5);
+        deliveryLabel = this.add
+          .text(mailbox.x - 6, mailbox.y - 2, "", {
+            fontFamily: "monospace",
+            fontSize: "10px",
+            resolution: textResolution,
+            color: "#f4e6c9",
+            backgroundColor: "#172530",
+            padding: { x: 5, y: 4 },
+            wordWrap: { width: 168, useAdvancedWrap: true },
+          })
+          .setOrigin(1, 1)
+          .setDepth(5)
+          .setVisible(false);
         render(this);
         onReady();
       },

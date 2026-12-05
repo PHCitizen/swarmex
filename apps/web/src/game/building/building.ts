@@ -10,7 +10,10 @@ export function areaContains(area: Area, { x, y }: Position) {
   );
 }
 
+// The building's interior stays at `floorSize`; the camera fits the larger
+// world so the news district to the east is visible without panning.
 export const floorSize = { width: 400, height: 284 } as const;
+export const worldSize = { width: 800, height: 300 } as const;
 export const buildingBounds = { x: 16, y: 16, width: 325, height: 248 };
 
 export const frontdeskTables = {

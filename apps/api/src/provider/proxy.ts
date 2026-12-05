@@ -1,5 +1,7 @@
 import { Elysia } from "elysia";
+import type { AppEvent } from "../app-event";
 import { failure, securityHeaders } from "../http-response";
+import { createNewsStream } from "../news/stream";
 import { createAllowlist } from "./allowlist";
 
 const requestHeaders = [
@@ -21,7 +23,13 @@ const responseTypes = new Set([
   "text/plain",
 ]);
 
-export function createApi({ config }: { config: unknown }) {
+export function createApi({
+  config,
+  events,
+}: {
+  config: unknown;
+  events: Pick<AppEvent, "addEventListener">;
+}) {
   const isAllowed = createAllowlist(config);
 
   const proxy = async ({ request }: { request: Request }) => {
@@ -101,5 +109,8 @@ export function createApi({ config }: { config: unknown }) {
 
   return new Elysia()
     .get("/api/health", () => "ok")
+    .get("/api/news/events", ({ request }) =>
+      createNewsStream(events, request.signal),
+    )
     .all("/api/provider-proxy", proxy, { parse: "none" });
 }

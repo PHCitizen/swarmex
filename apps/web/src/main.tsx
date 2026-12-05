@@ -9,6 +9,7 @@ import { fittedFloorView } from "./game/building/floor-view";
 import { mountBuilding } from "./game/building/mount-building";
 import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
+import { startNewsStream } from "./game/news/news-stream";
 import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
 import { createSwapSession } from "./swap/swap-session";
@@ -79,6 +80,8 @@ function App() {
       settings: () => completionSettings.current(),
       swap,
     });
+    let disposed = false;
+    let stopNewsStream: (() => void) | undefined;
     const disposeDemo = mountDemo(
       feed,
       (game, onReady) =>
@@ -91,6 +94,8 @@ function App() {
           treasury.current,
         ),
       (run) => {
+        if (disposed) return;
+        stopNewsStream = startNewsStream(feed);
         if (import.meta.env.DEV) setRunDemo(() => run);
       },
       undefined,
@@ -98,6 +103,8 @@ function App() {
     );
 
     return () => {
+      disposed = true;
+      stopNewsStream?.();
       chatSession.close();
       disposeDemo();
       stopRuntime();

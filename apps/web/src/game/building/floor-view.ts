@@ -1,4 +1,4 @@
-import { type Area, floorSize, type Position } from "./building";
+import { type Area, type Position, worldSize } from "./building";
 
 // Offsets and anchors are fractions of the fitted canvas, independent of screen size.
 export type FloorView = Readonly<Position & { zoom: number }>;
@@ -6,11 +6,11 @@ export const fittedFloorView: FloorView = { x: 0, y: 0, zoom: 1 };
 
 export function fitFloor(viewport: Pick<Area, "width" | "height">) {
   const scale = Math.min(
-    viewport.width / floorSize.width,
-    viewport.height / floorSize.height,
+    viewport.width / worldSize.width,
+    viewport.height / worldSize.height,
   );
-  const width = floorSize.width * scale;
-  const height = floorSize.height * scale;
+  const width = worldSize.width * scale;
+  const height = worldSize.height * scale;
   return {
     scale,
     width,
@@ -33,11 +33,11 @@ function bounded(view: FloorView): FloorView {
   };
 }
 
-// Convert a point within the fixed canvas (as fractions of its size) to floor units.
+// Convert a point within the fixed canvas (as fractions of its size) to world units.
 export function floorPointAt(view: FloorView, point: Position): Position {
   return {
-    x: ((point.x - view.x) / view.zoom) * floorSize.width,
-    y: ((point.y - view.y) / view.zoom) * floorSize.height,
+    x: ((point.x - view.x) / view.zoom) * worldSize.width,
+    y: ((point.y - view.y) / view.zoom) * worldSize.height,
   };
 }
 
