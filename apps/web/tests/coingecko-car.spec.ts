@@ -8,9 +8,9 @@ test.use({
   },
 });
 
-test("an actual browser price request renders a green car travelling to the main building and back", async ({
+test("an actual browser price request renders a green car travelling to Coin Park and back", async ({
   page,
-}) => {
+}, testInfo) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   let requests = 0;
@@ -65,9 +65,13 @@ test("an actual browser price request renders a green car travelling to the main
   await expect
     .poll(async () => (await car())?.x, { timeout: 5_000 })
     .toBeGreaterThan(550);
+  await page.screenshot({ path: testInfo.outputPath("coingecko-car.png") });
   await expect
     .poll(async () => (await car())?.x, { timeout: 10_000 })
-    .toBeLessThan(390);
+    .toBeLessThan(200);
+  await expect
+    .poll(async () => (await car())?.y, { timeout: 5_000 })
+    .toBeLessThan(-55);
   await expect
     .poll(async () => (await car())?.x, { timeout: 10_000 })
     .toBeGreaterThan(550);

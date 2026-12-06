@@ -3,8 +3,10 @@ import { Check } from "@sinclair/typebox/value";
 import { eventValidation } from "@swarmex/events";
 import { createCoinGeckoReview } from "../src/agents/coingecko/review";
 import { AppEvent } from "../src/app-event";
+import { swapStation } from "../src/game/building/building";
 import { MarketDelivery } from "../src/game/market/market-delivery";
-import { coinGeckoSlot, deliveryPoint } from "../src/game/news/city-layout";
+import { marketDeliveryPoint } from "../src/game/market/market-route";
+import { coinGeckoSlot } from "../src/game/news/city-layout";
 import { NewsCity } from "../src/game/news/news-city";
 import { readSpotPrices } from "../src/market/spot-prices";
 
@@ -13,7 +15,16 @@ const requested = {
   provider: "coingecko",
 } as const;
 
-test("market requests spawn cars at CoinGecko, visit the main building, and retire without news", () => {
+test("CoinGecko sits beside SaucerSwap without overlapping the station", () => {
+  const { area, slot } = new MarketDelivery().outlet;
+  expect(slot.side).toBe("south");
+  expect(area.x).toBeGreaterThan(swapStation.x + swapStation.width);
+  expect(area.x - (swapStation.x + swapStation.width)).toBeLessThan(20);
+  expect(area.y).toBeLessThan(swapStation.y + swapStation.height);
+  expect(area.y + area.height).toBeGreaterThan(swapStation.y);
+});
+
+test("market requests spawn cars at CoinGecko, visit Coin Park, and retire without news", () => {
   expect(Check(eventValidation, requested)).toBe(true);
   const events = new AppEvent();
   const market = new MarketDelivery();
@@ -32,11 +43,11 @@ test("market requests spawn cars at CoinGecko, visit the main building, and reti
 
   let visited = false;
   let returning = false;
-  for (let time = 0; time < 30_000; time += 50) {
+  for (let time = 0; time < 60_000; time += 50) {
     market.advance(50);
     for (const car of market.snapshot.vehicles) {
       if (car.delivering) {
-        expect(car.position).toEqual(deliveryPoint);
+        expect(car.position).toEqual(marketDeliveryPoint);
         visited = true;
       }
       if (car.heading.x === 1) returning = true;

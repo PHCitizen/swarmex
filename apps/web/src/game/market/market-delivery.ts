@@ -1,5 +1,5 @@
 import type { AppEvent } from "../../app-event";
-import { coinGeckoSlot, deliveryRoute } from "../news/city-layout";
+import { coinGeckoSlot } from "../news/city-layout";
 import { DeliveryTraffic } from "../news/delivery-traffic";
 import { DeliveryVehicle } from "../news/delivery-vehicle";
 import {
@@ -8,6 +8,7 @@ import {
   outletArea,
 } from "../news/news-city";
 import { outletAppearance } from "../news/outlet-appearance";
+import { marketDeliveryRoute } from "./market-route";
 
 const appearance = {
   ...outletAppearance("CoinGecko", coinGeckoSlot.side),
@@ -24,6 +25,8 @@ export class MarketDelivery {
     slot: coinGeckoSlot,
     appearance,
     area: outletArea(appearance, coinGeckoSlot),
+    // Center the combined nameplate + logo, rather than the nameplate alone.
+    signOffsetY: -12,
   };
   #vehicles: DeliveryVehicle[] = [];
   #nextId = 1;
@@ -36,7 +39,7 @@ export class MarketDelivery {
           sourceUrl: this.outlet.sourceUrl,
           title: "",
           accent: appearance.accent,
-          route: deliveryRoute(coinGeckoSlot),
+          route: marketDeliveryRoute,
           traffic: this.traffic,
         }),
       );

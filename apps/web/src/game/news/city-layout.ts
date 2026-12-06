@@ -59,8 +59,13 @@ export const outletSlots: readonly OutletSlot[] = Array.from(
   (_, index) => slotAt(index),
 );
 
-// A dedicated market-data provider plot, never claimed by a news source.
-export const coinGeckoSlot = outletSlots[2];
+// Beside the east edge of the SaucerSwap station, facing the same avenue.
+// This dedicated market-data provider plot is never claimed by a news source.
+export const coinGeckoSlot: OutletSlot = {
+  ...outletSlots[6],
+  centerX: outletSlots[6].centerX - 20,
+  bay: { ...outletSlots[6].bay, x: outletSlots[6].bay.x - 20 },
+};
 export const newsOutletSlots = outletSlots.filter(
   ({ index }) => index !== coinGeckoSlot.index,
 );

@@ -15,6 +15,7 @@ export type NewsOutlet = Readonly<{
   slot: OutletSlot;
   appearance: OutletAppearance;
   area: Area;
+  signOffsetY?: number;
 }>;
 
 export type VehicleState = Readonly<{
