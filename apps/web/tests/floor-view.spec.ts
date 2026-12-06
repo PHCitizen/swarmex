@@ -3,58 +3,60 @@ import {
   fitFloor,
   fittedFloorView,
   floorPointAt,
+  minFloorZoom,
   panFloor,
   zoomFloor,
 } from "../src/game/building/floor-view";
 
-test("the campus overview fits centered in wide and tall viewports", () => {
-  expect(fitFloor({ width: 2200, height: 1380 })).toEqual({
-    x: 120,
-    y: 0,
-    width: 1960,
-    height: 1380,
-    scale: 2,
-  });
-  expect(fitFloor({ width: 490, height: 800 })).toEqual({
-    x: 0,
-    y: 227.5,
-    width: 490,
-    height: 345,
-    scale: 0.5,
-  });
+test("the whole city fits centered in wide and tall viewports", () => {
+  const wide = fitFloor({ width: 2200, height: 1380 });
+  expect(wide.scale).toBeCloseTo(1.906, 3);
+  expect(wide.width).toBeCloseTo(1887.02, 2);
+  expect(wide.height).toBeCloseTo(1380, 2);
+  expect(wide.x).toBeCloseTo(156.49, 2);
+  expect(wide.y).toBe(0);
+
+  const tall = fitFloor({ width: 490, height: 800 });
+  expect(tall.scale).toBeCloseTo(0.495, 3);
+  expect(tall.width).toBeCloseTo(490, 2);
+  expect(tall.height).toBeCloseTo(358.34, 2);
+  expect(tall.x).toBe(0);
+  expect(tall.y).toBeCloseTo(220.83, 2);
 });
 
 test("zoom keeps the point under the pointer fixed on a panned floor", () => {
-  // The point at (0.5, 0.25) appears at (0.25, 0.5) after the pan.
-  const panned = panFloor(fittedFloorView, { x: -0.25, y: 0.25 });
-  const pointer = { x: 0.25, y: 0.5 };
-  const zoomed = zoomFloor(panned, 2, pointer);
-  expect(zoomed).toEqual({ x: -0.75, y: 0, zoom: 2 });
-  expect(floorPointAt(panned, pointer)).toEqual({ x: 310, y: -85.5 });
-  expect(floorPointAt(zoomed, pointer)).toEqual({ x: 310, y: -85.5 });
-  expect(floorPointAt(zoomed, { x: 0, y: 0 })).toEqual({ x: 187.5, y: -258 });
+  // Panning is possible once the view is zoomed past the fit.
+  const base = panFloor(zoomFloor(fittedFloorView, 2), { x: -0.2, y: 0.15 });
+  const pointer = { x: 0.3, y: 0.7 };
+  const zoomed = zoomFloor(base, 1.5, pointer);
+  expect(zoomed.zoom).toBeCloseTo(3);
+  const before = floorPointAt(base, pointer);
+  const after = floorPointAt(zoomed, pointer);
+  expect(after.x).toBeCloseTo(before.x, 5);
+  expect(after.y).toBeCloseTo(before.y, 5);
 });
 
-test("panning reaches overflow news plots but cannot move the center outside the full world", () => {
+test("panning reaches only the small padding ring around the fitted city", () => {
+  // At twice the fitted zoom the visible window is half the city, so the
+  // center may travel to the world edges but never past them.
   const bottomLeft = floorPointAt(
     panFloor(zoomFloor(fittedFloorView, 2), { x: 10, y: -10 }),
     { x: 0.5, y: 0.5 },
   );
-  expect(bottomLeft.x).toBeCloseTo(-190);
-  expect(bottomLeft.y).toBeCloseTo(460);
+  expect(bottomLeft.x).toBeCloseTo(47.5);
+  expect(bottomLeft.y).toBeCloseTo(293);
   const topRight = floorPointAt(
     panFloor(zoomFloor(fittedFloorView, 2), { x: -10, y: 10 }),
     { x: 0.5, y: 0.5 },
   );
-  expect(topRight.x).toBeCloseTo(800);
-  expect(topRight.y).toBeCloseTo(-264);
+  expect(topRight.x).toBeCloseTo(562.5);
+  expect(topRight.y).toBeCloseTo(-89);
 });
 
-test("zoom is bounded between half size and three times the fitted size", () => {
-  expect(zoomFloor(fittedFloorView, 0.01)).toEqual({
-    x: 0.25,
-    y: 0.25,
-    zoom: 0.5,
-  });
+test("zoom is bounded just past the fitted size and three times it", () => {
+  const zoomedOut = zoomFloor(fittedFloorView, 0.01);
+  expect(zoomedOut.zoom).toBeCloseTo(minFloorZoom);
+  expect(zoomedOut.x).toBeCloseTo(0.05);
+  expect(zoomedOut.y).toBeCloseTo(0.05);
   expect(zoomFloor(fittedFloorView, 10)).toEqual({ x: -1, y: -1, zoom: 3 });
 });

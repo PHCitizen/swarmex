@@ -3,21 +3,24 @@ import { type Area, worldSize } from "./building";
 
 export const swapStationVisible = true;
 
-// Full navigation/panning extent, including the west GPU Farm and overflow news plots.
-export const worldBounds = {
+// The fitted view is the whole city plus a hairline margin, so a laptop screen
+// holds every district at once without panning.
+export const initialViewBounds = {
   x: -190,
-  y: -264,
+  y: -260,
   width: worldSize.width + 190,
   height: worldSize.height + 264,
 } as const satisfies Area;
 
-// Fit the campus overview, including the Coin Park, west farms, and southern filler areas.
-// Keep a small margin around the buildings; additional news plots stay pannable.
-export const initialViewBounds = {
-  x: -180,
-  y: -258,
-  width: 980,
-  height: 690,
+// Panning and zooming out may only reveal a small padding ring around that
+// view; the city is the map, not a crop of it.
+export const worldPadding = 10;
+
+export const worldBounds = {
+  x: initialViewBounds.x - worldPadding,
+  y: initialViewBounds.y - worldPadding,
+  width: initialViewBounds.width + worldPadding * 2,
+  height: initialViewBounds.height + worldPadding * 2,
 } as const satisfies Area;
 
 export const newsRoad = avenue;

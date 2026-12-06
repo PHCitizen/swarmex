@@ -131,10 +131,17 @@ function drawBlock(graphics: Phaser.GameObjects.Graphics, block: CityBlock) {
         const textWidth = line.length * 4 - 1;
         const lineX = x + Math.floor((width - textWidth) / 2);
         const lineY = top + index * 7;
-        graphics.fillStyle(signInk, 0.55).fillRect(lineX - 2, lineY - 1, textWidth + 4, 7);
+        graphics
+          .fillStyle(signInk, 0.55)
+          .fillRect(lineX - 2, lineY - 1, textWidth + 4, 7);
         graphics.fillStyle(index === 0 ? palette.glow : highlight);
         for (const pixel of pixelLettering(line, 1)) {
-          graphics.fillRect(lineX + pixel.x, lineY + pixel.y, pixel.size, pixel.size);
+          graphics.fillRect(
+            lineX + pixel.x,
+            lineY + pixel.y,
+            pixel.size,
+            pixel.size,
+          );
         }
       }
     }

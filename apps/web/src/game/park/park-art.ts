@@ -542,10 +542,12 @@ export function drawPark(scene: Phaser.Scene) {
   const details = scene.add.graphics().setDepth(1);
   for (const attraction of parkAttractions) {
     drawDetail[attraction.id](details, attraction);
-    drawPlaque(details, attraction, attraction.area.y + 1);
+    // The Staking Lounge reads from its loungers and parasols alone: it is the
+    // one attraction without a name plaque.
+    if (attraction.id !== "staking-lounge") {
+      drawPlaque(details, attraction, attraction.area.y + 1);
+    }
   }
-  // The long lounge needs a sign at its west end instead of the top edge.
-  drawPlaque(details, parkAttractions[6], 230);
   drawGateway(details);
 }
 

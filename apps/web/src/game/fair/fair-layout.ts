@@ -4,12 +4,17 @@ import type { Area } from "../building/building";
 // used: a fairground arced behind the avenue's north row of outlets. As with
 // the west park, the layout owns the paving walkers may use and the ride
 // footprints they walk around, so art and navigation cannot drift apart.
-export const fairBounds: Area = { x: 400, y: -254, width: 392, height: 266 };
+export const fairBounds: Area = { x: 342, y: -254, width: 450, height: 268 };
+
+// Lawn is painted in two pieces so the west strip stops short of the coin park
+// road and the top of the driveway.
+export const fairLawnMain: Area = { x: 400, y: -254, width: 392, height: 268 };
+export const fairLawnWest: Area = { x: 342, y: -254, width: 58, height: 230 };
 
 // Paved ground: one midway along the outlets, a cross walk through the middle
 // of the fair, three spokes off the midway, and the two ride aprons.
 export const fairMidway: Area = { x: 400, y: 0, width: 388, height: 12 };
-export const fairGateApron: Area = { x: 400, y: -22, width: 52, height: 34 };
+export const fairGateApron: Area = { x: 400, y: -40, width: 52, height: 52 };
 export const fairCrossWalk: Area = { x: 420, y: -152, width: 318, height: 12 };
 export const fairSpokeWest: Area = { x: 420, y: -152, width: 12, height: 152 };
 export const fairSpokeMid: Area = { x: 588, y: -200, width: 12, height: 200 };
@@ -22,6 +27,7 @@ export const fairCarouselApron: Area = {
   width: 78,
   height: 50,
 };
+export const fairKartWalk: Area = { x: 342, y: -34, width: 110, height: 12 };
 
 export const fairWalkAreas: readonly Area[] = [
   fairMidway,
@@ -33,6 +39,7 @@ export const fairWalkAreas: readonly Area[] = [
   fairUpperWalk,
   fairWheelApron,
   fairCarouselApron,
+  fairKartWalk,
 ];
 
 export type RideKind =
@@ -40,7 +47,11 @@ export type RideKind =
   | "carousel"
   | "coaster"
   | "drop-tower"
-  | "bumper-cars";
+  | "bumper-cars"
+  | "swings"
+  | "tea-cups"
+  | "whale-hunt"
+  | "go-karts";
 
 export type Ride = Readonly<{
   id: RideKind;
@@ -82,6 +93,34 @@ export const rides: readonly Ride[] = [
     accent: 0xffbf53,
     center: { x: 616, y: -84 },
     radius: 12,
+  },
+  {
+    id: "swings",
+    label: "AIRDROP SWINGS",
+    area: { x: 740, y: -134, width: 40, height: 36 },
+    accent: 0x8ed1ff,
+    center: { x: 760, y: -116 },
+    radius: 18,
+  },
+  {
+    id: "tea-cups",
+    label: "TOKEN CUPS",
+    area: { x: 600, y: -138, width: 44, height: 36 },
+    accent: 0x79dec8,
+    center: { x: 622, y: -120 },
+    radius: 18,
+  },
+  {
+    id: "whale-hunt",
+    label: "WHALE HUNT",
+    area: { x: 740, y: -72, width: 40, height: 32 },
+    accent: 0xa8adff,
+  },
+  {
+    id: "go-karts",
+    label: "GASLESS KARTS",
+    area: { x: 344, y: -140, width: 52, height: 100 },
+    accent: 0xffbf53,
   },
   {
     id: "carousel",

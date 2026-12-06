@@ -70,6 +70,10 @@ export class PedestrianCrowd {
         const dy = second.position.y - first.position.y;
         const distance = Math.hypot(dx, dy);
         if (distance >= personalSpace || distance === 0) continue;
+        // A seated walker cannot be pushed aside, so it stands up instead and
+        // the normal nudge keeps the pair apart.
+        if (first.activity === "sitting") first.standUp();
+        if (second.activity === "sitting") second.standUp();
         const push = Math.min(0.6, (personalSpace - distance) / 2);
         const nx = dx / distance;
         const ny = dy / distance;

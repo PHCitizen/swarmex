@@ -19,6 +19,10 @@ const carousel = rides.find((ride) => ride.id === "carousel") as Ride;
 const tower = rides.find((ride) => ride.id === "drop-tower") as Ride;
 const bumpers = rides.find((ride) => ride.id === "bumper-cars") as Ride;
 const coaster = rides.find((ride) => ride.id === "coaster") as Ride;
+const swings = rides.find((ride) => ride.id === "swings") as Ride;
+const teaCups = rides.find((ride) => ride.id === "tea-cups") as Ride;
+const whaleHunt = rides.find((ride) => ride.id === "whale-hunt") as Ride;
+const karts = rides.find((ride) => ride.id === "go-karts") as Ride;
 
 const gondolaColors = [mint, amber, coral, periwinkle, cream, 0x8ed1ff];
 
@@ -313,6 +317,138 @@ function drawCoaster(graphics: Phaser.GameObjects.Graphics, elapsedMs: number) {
     .fillEllipse(coasterCenter.x, coasterCenter.y, 40, 18);
 }
 
+/** Airdrop Swings: a hung chair-ring that whirls above the lawn. */
+function drawSwings(graphics: Phaser.GameObjects.Graphics, elapsedMs: number) {
+  const { center, radius, area } = swings;
+  if (!center || !radius) return;
+  const { x: cx, y: cy } = center;
+  graphics.fillStyle(ink).fillRect(area.x, area.y, area.width, area.height);
+  graphics
+    .fillStyle(0x2b4440)
+    .fillRect(area.x + 1, area.y + 1, area.width - 2, area.height - 2);
+  graphics.fillStyle(ink).fillCircle(cx, cy, radius + 2);
+  graphics.fillStyle(paverDark).fillCircle(cx, cy, radius);
+  graphics.fillStyle(steel).fillCircle(cx, cy, radius - 3);
+  graphics.fillStyle(ink).fillCircle(cx, cy, 6);
+  graphics.fillStyle(periwinkle).fillCircle(cx, cy, 4);
+  graphics.fillStyle(ink).fillRect(cx - 1, cy - radius - 10, 2, 12);
+  graphics
+    .fillStyle(steel)
+    .fillRect(cx - radius + 5, cy - radius - 2, radius * 2 - 10, 2);
+  const turn = (elapsedMs / 1500) * Math.PI * 2;
+  for (let index = 0; index < 8; index++) {
+    const angle = turn + (index / 8) * Math.PI * 2;
+    const chairX = Math.round(cx + Math.cos(angle) * (radius - 7));
+    const chairY = Math.round(cy + Math.sin(angle) * (radius - 7));
+    graphics.fillStyle(ink).fillRect(chairX - 2, chairY - 2, 4, 5);
+    graphics
+      .fillStyle(index % 2 === 0 ? amber : coral)
+      .fillRect(chairX - 1, chairY - 1, 2, 3);
+  }
+}
+
+/** Token Cups: teacups sliding round a painted saucer. */
+function drawTeaCups(graphics: Phaser.GameObjects.Graphics, elapsedMs: number) {
+  const { center, radius, area } = teaCups;
+  if (!center || !radius) return;
+  const { x: cx, y: cy } = center;
+  graphics.fillStyle(ink).fillRect(area.x, area.y, area.width, area.height);
+  graphics
+    .fillStyle(0x27423c)
+    .fillRect(area.x + 1, area.y + 1, area.width - 2, area.height - 2);
+  graphics.fillStyle(ink).fillCircle(cx, cy, radius + 2);
+  graphics.fillStyle(cream, 0.9).fillCircle(cx, cy, radius);
+  graphics.fillStyle(mint, 0.55).fillCircle(cx, cy, radius - 4);
+  graphics.fillStyle(ink).fillCircle(cx, cy, 5);
+  graphics.fillStyle(coral).fillCircle(cx, cy, 3);
+  const turn = (elapsedMs / 1100) * Math.PI * 2;
+  for (let index = 0; index < 4; index++) {
+    const angle = turn + (index / 4) * Math.PI * 2;
+    const cupX = Math.round(cx + Math.cos(angle) * (radius - 8));
+    const cupY = Math.round(cy + Math.sin(angle) * (radius - 8));
+    graphics.fillStyle(ink).fillCircle(cupX, cupY, 4);
+    graphics
+      .fillStyle(gondolaColors[index % gondolaColors.length])
+      .fillCircle(cupX, cupY, 3);
+    graphics.fillStyle(cream, 0.8).fillRect(cupX - 3, cupY - 3, 6, 1);
+  }
+}
+
+/** Whale Hunt: a strength-test booth with a spouting whale target. */
+function drawWhaleHunt(
+  graphics: Phaser.GameObjects.Graphics,
+  elapsedMs: number,
+) {
+  const { area } = whaleHunt;
+  graphics.fillStyle(ink).fillRect(area.x, area.y, area.width, area.height);
+  graphics
+    .fillStyle(0x2c2f45)
+    .fillRect(area.x + 1, area.y + 1, area.width - 2, area.height - 2);
+  for (let sx = area.x + 2; sx < area.x + area.width - 2; sx += 8) {
+    graphics
+      .fillStyle(Math.floor(sx / 8) % 2 === 0 ? periwinkle : cream)
+      .fillRect(sx, area.y + 1, 3, 3);
+  }
+  graphics.fillStyle(0x3f5b74).fillEllipse(area.x + 20, area.y + 22, 22, 11);
+  graphics.fillStyle(ink).fillCircle(area.x + 13, area.y + 21, 1);
+  graphics
+    .fillStyle(cream, 0.7)
+    .fillTriangle(
+      area.x + 8,
+      area.y + 19,
+      area.x + 11,
+      area.y + 13,
+      area.x + 14,
+      area.y + 19,
+    );
+  const spout = Math.floor(elapsedMs / 520) % 3;
+  graphics.fillStyle(0x8ed1ff, 0.85);
+  for (let index = 0; index <= spout; index++) {
+    graphics.fillCircle(area.x + 20 + index * 3, area.y + 10 - index * 2, 2);
+  }
+  graphics.fillStyle(ink).fillRect(area.x + 27, area.y + 8, 2, 10);
+  graphics.fillStyle(coral).fillRect(area.x + 24, area.y + 6, 8, 2);
+  graphics.fillStyle(amber).fillRect(area.x + 34, area.y + 6, 3, 3);
+}
+
+/** Gasless Karts: a little oval circuit with three karts on it. */
+function drawKarts(graphics: Phaser.GameObjects.Graphics, elapsedMs: number) {
+  const { area } = karts;
+  graphics.fillStyle(ink).fillRect(area.x, area.y, area.width, area.height);
+  graphics
+    .fillStyle(0x2f3a3d)
+    .fillRect(area.x + 1, area.y + 1, area.width - 2, area.height - 2);
+  const cx = area.x + area.width / 2;
+  const cy = area.y + area.height / 2;
+  const rx = area.width / 2 - 8;
+  const ry = area.height / 2 - 8;
+  graphics.fillStyle(0x3d4a52).fillEllipse(cx, cy, rx * 2, ry * 2);
+  graphics.fillStyle(0x2b343a).fillEllipse(cx, cy, rx * 2 - 16, ry * 2 - 18);
+  for (let index = 0; index < 24; index++) {
+    const angle = (index / 24) * Math.PI * 2;
+    graphics
+      .fillStyle(index % 2 === 0 ? coral : cream)
+      .fillRect(
+        Math.round(cx + Math.cos(angle) * (rx - 1)) - 1,
+        Math.round(cy + Math.sin(angle) * (ry - 1)) - 1,
+        3,
+        3,
+      );
+  }
+  for (let index = 0; index < 3; index++) {
+    const angle =
+      (elapsedMs / (2600 + index * 400)) * Math.PI * 2 + index * 2.1;
+    const kartX = Math.round(cx + Math.cos(angle) * (rx - 7));
+    const kartY = Math.round(cy + Math.sin(angle) * (ry - 7));
+    graphics.fillStyle(ink).fillRect(kartX - 3, kartY - 2, 7, 5);
+    graphics
+      .fillStyle(gondolaColors[(index + 2) % gondolaColors.length])
+      .fillRect(kartX - 2, kartY - 1, 5, 3);
+  }
+  graphics.fillStyle(ink).fillRect(cx - 9, area.y + 2, 18, 7);
+  graphics.fillStyle(amber).fillRect(cx - 8, area.y + 3, 16, 2);
+}
+
 export function drawRidesStatic(graphics: Phaser.GameObjects.Graphics) {
   drawFerrisWheelStatic(graphics);
   drawCarouselStatic(graphics);
@@ -351,6 +487,27 @@ export function drawRidesStatic(graphics: Phaser.GameObjects.Graphics) {
     tower.area.y + tower.area.height,
     tower.accent,
   );
+  drawPlaque(
+    graphics,
+    karts.label,
+    karts.area.x + 26,
+    karts.area.y - 12,
+    karts.accent,
+  );
+  drawPlaque(
+    graphics,
+    swings.label,
+    swings.area.x + 20,
+    swings.area.y - 12,
+    swings.accent,
+  );
+  drawPlaque(
+    graphics,
+    teaCups.label,
+    teaCups.area.x + 22,
+    teaCups.area.y - 12,
+    teaCups.accent,
+  );
 }
 
 /** Everything on the rides that moves, drawn after the static pass. */
@@ -361,6 +518,10 @@ export function drawRidesMotion(
   drawCoaster(graphics, elapsedMs);
   drawBumpers(graphics, elapsedMs);
   drawDropTower(graphics, elapsedMs);
+  drawKarts(graphics, elapsedMs);
+  drawWhaleHunt(graphics, elapsedMs);
+  drawSwings(graphics, elapsedMs);
+  drawTeaCups(graphics, elapsedMs);
   drawFerrisWheelMotion(graphics, elapsedMs);
   drawCarouselMotion(graphics, elapsedMs);
 }

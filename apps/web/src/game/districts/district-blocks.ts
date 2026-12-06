@@ -69,11 +69,14 @@ function splitReserved(slot: (typeof outletSlots)[number], index: number) {
   // delivery corridor.
   const frontage = 10;
   const height = footprint.height - frontage;
-  const alley = 6;
-  const width = Math.floor((footprint.width - alley) / 2);
+  // Three narrower buildings read denser than two wide ones and fill the
+  // frontage the city blocks were leaving bare.
+  const columns = 3;
+  const alley = 5;
+  const width = Math.floor((footprint.width - alley * (columns - 1)) / columns);
   const north = slot.side === "north";
   const y = north ? footprint.y : footprint.y + frontage;
-  return [0, 1].map((column) => ({
+  return Array.from({ length: columns }, (_, column) => ({
     id: `reserved-${index}-${column}`,
     area: {
       x: footprint.x + column * (width + alley),
@@ -83,7 +86,7 @@ function splitReserved(slot: (typeof outletSlots)[number], index: number) {
     },
     reserved: true,
     seed: index * 7 + column,
-    label: labels[(index * 2 + column) % labels.length],
+    label: labels[(index * 3 + column) % labels.length],
   })) satisfies CityBlock[];
 }
 
@@ -92,6 +95,18 @@ function splitReserved(slot: (typeof outletSlots)[number], index: number) {
 export const westShopParcel: Area = { x: -184, y: -22, width: 84, height: 51 };
 export const southBandParcel: Area = { x: 396, y: 432, width: 204, height: 26 };
 export const eastPocketParcel: Area = { x: 706, y: 272, width: 90, height: 26 };
+export const southWestBandParcel: Area = {
+  x: 16,
+  y: 426,
+  width: 120,
+  height: 28,
+};
+export const southEastBandParcel: Area = {
+  x: 600,
+  y: 426,
+  width: 196,
+  height: 28,
+};
 
 function shopsInParcel(
   id: string,
@@ -117,9 +132,11 @@ function shopsInParcel(
 
 export const cityBlocks: readonly CityBlock[] = [
   ...outletSlots.flatMap((slot, index) => splitReserved(slot, index)),
-  ...shopsInParcel("west", westShopParcel, 3, 4),
-  ...shopsInParcel("south", southBandParcel, 4, 9),
+  ...shopsInParcel("west", westShopParcel, 4, 4),
+  ...shopsInParcel("south", southBandParcel, 5, 9),
   ...shopsInParcel("east", eastPocketParcel, 2, 14),
+  ...shopsInParcel("southwest", southWestBandParcel, 3, 17),
+  ...shopsInParcel("southeast", southEastBandParcel, 5, 20),
 ];
 
 export const cityBlockAreas: readonly Area[] = cityBlocks.map(

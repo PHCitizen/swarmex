@@ -55,6 +55,10 @@ const speedRange = 14;
 const walkingSpeed = 1 / 1000; // px per ms, scaled by each pedestrian's speed
 /** Furthest a separation nudge may push a walker off its route centerline. */
 const maxNudgeDrift = 2.5;
+/** Standing groups need more room than a walker in a narrow lane: two walkers
+ * waiting at the same curb or bench are pushed apart further, still clamped to
+ * the pavement by the ground check. */
+const maxStandingDrift = 6;
 
 function randomBetween(random: () => number, minimum: number, maximum: number) {
   return minimum + random() * (maximum - minimum);
@@ -161,6 +165,20 @@ export class Pedestrian {
       : -1;
   }
 
+  get activity(): PedestrianActivity {
+    return this.#activity;
+  }
+
+  /**
+   * Gives up a seat when somebody is already in personal space: two walkers
+   * cannot share a bench, and a sitter cannot block a queue.
+   */
+  standUp() {
+    if (this.#activity !== "sitting") return;
+    this.#activity = "standing";
+    this.#dwellMs = 220;
+  }
+
   /**
    * Small nudge used by the crowd's personal-space pass. A walker only receives
    * the sideways component, and every nudge is clamped back into the lane of
@@ -202,10 +220,12 @@ export class Pedestrian {
     const offsetX = candidate.x - anchorX;
     const offsetY = candidate.y - anchorY;
     const drift = Math.hypot(offsetX, offsetY);
-    if (drift <= maxNudgeDrift) return candidate;
+    const limit =
+      this.#activity === "standing" ? maxStandingDrift : maxNudgeDrift;
+    if (drift <= limit) return candidate;
     return {
-      x: anchorX + (offsetX / drift) * maxNudgeDrift,
-      y: anchorY + (offsetY / drift) * maxNudgeDrift,
+      x: anchorX + (offsetX / drift) * limit,
+      y: anchorY + (offsetY / drift) * limit,
     };
   }
 
@@ -219,6 +239,9 @@ export class Pedestrian {
       if (this.#route.length > 0) {
         this.#activity = "walking";
         this.#walkMs = 0;
+        // Start the next leg from the node, not from wherever personal space
+        // nudged the walker while it waited.
+        this.#snapToNode();
         return;
       }
       this.#beginTrip();
@@ -264,6 +287,12 @@ export class Pedestrian {
     }
   }
 
+  /** Returns a walker to the exact node it is standing on. */
+  #snapToNode() {
+    if (!this.#atNode) return;
+    this.#position = walkNodePosition(this.#currentNode);
+  }
+
   #beginTrip() {
     let destination = weightedDestination(this.#random);
     let target = pick(destination.nodes, this.#random);
@@ -299,6 +328,7 @@ export class Pedestrian {
     this.#atNode = true;
     this.#waitedForCrossing = false;
     this.#crossingInProgress = false;
+    this.#snapToNode();
     if (this.#route.length === 0) this.#arrive(walkNode(target));
   }
 

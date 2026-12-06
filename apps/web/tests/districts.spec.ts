@@ -22,6 +22,8 @@ import {
   cityBlocks,
   eastPocketParcel,
   southBandParcel,
+  southEastBandParcel,
+  southWestBandParcel,
   westShopParcel,
 } from "../src/game/districts/district-blocks";
 import {
@@ -30,23 +32,15 @@ import {
   fairWalkAreas,
 } from "../src/game/fair/fair-layout";
 import { avenue, outletSlots } from "../src/game/news/city-layout";
-import { outletArea } from "../src/game/news/news-city";
-import { outletAppearance } from "../src/game/news/outlet-appearance";
-import {
-  parkSolids,
-  parkWalkAreas,
-} from "../src/game/park/park-layout";
+import { parkSolids, parkWalkAreas } from "../src/game/park/park-layout";
 
-const reservedPlots: readonly Area[] = outletSlots.map((slot) =>
-  outletArea(
-    {
-      ...outletAppearance("Reserved layout", slot.side),
-      width: 85,
-      depth: slot.side === "north" ? 74 : 120,
-    },
-    slot,
-  ),
-);
+// The reserve the news system allocates, matching reservedBuildingAreas().
+const reservedPlots: readonly Area[] = outletSlots.map((slot) => ({
+  x: Math.round(slot.centerX - 85 / 2),
+  y: slot.side === "north" ? slot.frontEdge - 74 : slot.frontEdge,
+  width: 85,
+  height: slot.side === "north" ? 74 : 120,
+}));
 
 function insideAny(areas: readonly Area[], area: Area) {
   return areas.some(
@@ -64,6 +58,8 @@ test("every backdrop block fills a reserved plot or a free parcel", () => {
     westShopParcel,
     southBandParcel,
     eastPocketParcel,
+    southWestBandParcel,
+    southEastBandParcel,
   ];
   for (const block of cityBlocks) {
     expect(
@@ -124,7 +120,7 @@ test("blocks stay inside the world and keep clear of every reserve pad", () => {
   // Every reserve carries a pair of backdrop buildings except the plot beside
   // the SaucerSwap station, which is deliberately left clear.
   const reservedOnly = cityBlocks.filter((block) => block.reserved);
-  expect(reservedOnly.length).toBe((outletSlots.length - 3) * 2);
+  expect(reservedOnly.length).toBe((outletSlots.length - 3) * 3);
 });
 
 test("the backdrop leaves the loading frontage of every outlet clear", () => {
@@ -178,12 +174,18 @@ test("background massing is spread across the whole map, not one corner", () => 
     if (cx < worldSize.width / 2) quadrants.west++;
     else quadrants.east++;
   }
-  expect(quadrants.north).toBeGreaterThanOrEqual(4);
-  expect(quadrants.south).toBeGreaterThanOrEqual(4);
-  expect(quadrants.west).toBeGreaterThanOrEqual(2);
-  expect(quadrants.east).toBeGreaterThanOrEqual(6);
+  expect(quadrants.north).toBeGreaterThanOrEqual(6);
+  expect(quadrants.south).toBeGreaterThanOrEqual(12);
+  expect(quadrants.west).toBeGreaterThanOrEqual(4);
+  expect(quadrants.east).toBeGreaterThanOrEqual(12);
   // Every free parcel the city left behind is filled.
-  for (const parcel of [westShopParcel, southBandParcel, eastPocketParcel]) {
+  for (const parcel of [
+    westShopParcel,
+    southBandParcel,
+    eastPocketParcel,
+    southWestBandParcel,
+    southEastBandParcel,
+  ]) {
     const filled = cityBlocks.some((block) =>
       areaContains(
         {

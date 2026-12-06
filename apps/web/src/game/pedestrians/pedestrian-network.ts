@@ -44,6 +44,10 @@ export type DestinationId =
   | "world-of-swarmex"
   | "token-wheel"
   | "swirl"
+  | "swings"
+  | "tea-cups"
+  | "whale-hunt"
+  | "go-karts"
   | "coin-coaster"
   | "block-bumpers";
 
@@ -190,6 +194,8 @@ export const walkNodes: readonly WalkNode[] = [
   { id: "swirl-gate", x: 690, y: -22, kind: "plaza" },
   { id: "swirl-deck", x: 690, y: -44, kind: "plaza" },
   { id: "swirl-east", x: 732, y: -44, kind: "path" },
+  { id: "kart-gate", x: 404, y: -28, kind: "path" },
+  { id: "kart-view", x: 368, y: -28, kind: "path" },
 
   // Crypto Plaza between the main building and the south lane.
   { id: "crypto-north", x: 256, y: 340, kind: "plaza" },
@@ -344,6 +350,8 @@ const authoredWalkEdges: readonly (readonly [string, string])[] = [
   ["swirl-foot", "swirl-gate"],
   ["swirl-gate", "swirl-deck"],
   ["swirl-deck", "swirl-east"],
+  ["fair-gate", "kart-gate"],
+  ["kart-gate", "kart-view"],
   ["swirl-east", "spoke-east-mid"],
   ["fair-midway-end", "spoke-east-foot"],
   ["spoke-east-foot", "spoke-east-mid"],
@@ -503,6 +511,30 @@ export const destinations: readonly Destination[] = [
     id: "swirl",
     label: "Stablecoin Swirl",
     nodes: ["swirl-gate", "swirl-deck"],
+    weight: 2,
+  },
+  {
+    id: "swings",
+    label: "Airdrop Swings",
+    nodes: ["spoke-east-mid", "spoke-east-top"],
+    weight: 2,
+  },
+  {
+    id: "tea-cups",
+    label: "Token Cups",
+    nodes: ["spoke-mid-high", "spoke-mid-low"],
+    weight: 2,
+  },
+  {
+    id: "whale-hunt",
+    label: "Whale Hunt",
+    nodes: ["spoke-east-mid"],
+    weight: 1,
+  },
+  {
+    id: "go-karts",
+    label: "Gasless Karts",
+    nodes: ["kart-view", "kart-gate"],
     weight: 2,
   },
   {

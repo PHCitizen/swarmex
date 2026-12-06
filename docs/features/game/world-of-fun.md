@@ -106,17 +106,29 @@ map inside it is bare canvas.
   paver vocabulary as the city sidewalks.
 - **Rides:** `TOKEN WHEEL` (Ferris wheel, 100 px across), `STABLECOIN SWIRL`
   (carousel), `COIN COASTER` (oval track with a three-car train),
-  `BLOCK BUMPERS` (dodgem arena), and `GAS FEE DROP` (drop tower). Each has a
+  `BLOCK BUMPERS` (dodgem arena), `GAS FEE DROP` (drop tower), `AIRDROP SWINGS`
+  (chair swing), `TOKEN CUPS` (teacups), `WHALE HUNT` (strength-test booth), and
+  `GASLESS KARTS` (oval kart circuit on the fair's west apron). Each has a
   pixel-lettered plaque.
 - **Motion:** the wheel's gondolas orbit, the carousel's lights chase, the drop
-  carriage slides, the dodgems drift, and the coaster train laps the track.
-  These are drawn in the per-frame graphics pass, like the walkers and cars.
+  carriage slides, the dodgems drift, the coaster train laps the track, the
+  swings and teacups turn, the karts race, and the whale spouts. These are drawn
+  in the per-frame graphics pass, like the walkers and cars.
 - **Life:** the midway has lamps, benches, trees, planters, pennants, a token
   booth, and a snack stand.
-- **Destinations:** five new pedestrian destinations (`world-of-swarmex`,
-  `token-wheel`, `swirl`, `coin-coaster`, `block-bumpers`) are weighted so a
-  third of all trips head for the fair. The walker population rose to 20 (cap
-  24) so the larger map still feels busy.
+- **Destinations:** nine pedestrian destinations (`world-of-swarmex`,
+  `token-wheel`, `swirl`, `swings`, `tea-cups`, `whale-hunt`, `go-karts`,
+  `coin-coaster`, `block-bumpers`) are weighted so a good share of all trips
+  head for the fair. The walker population is 20 (cap 24).
+
+## The frame: one screen, one city
+
+The fitted overview is the whole city (`initialViewBounds` equals the drawn
+extent plus a hairline margin), so a laptop screen holds every district at once
+with no panning. `worldBounds` is that view plus a 10 px padding ring, and
+`minFloorZoom` is 0.9: zooming out reveals a thin border around the city and
+nothing more, while panning clamps the visible window inside the world so the
+city can never be shoved half off the screen.
 
 ## Backdrop city blocks
 
@@ -132,9 +144,11 @@ fills them with dense city massing (`district-blocks.ts`, `district-art.ts`).
   and set back far enough to leave the loading bay and the lower-south delivery
   corridor clear. When a real outlet appears, the news layer paints over its
   plot, so the outlet reads as one building in a dense block.
-- Three free parcels are filled outright: a west shop row (x -184..-100),
-  a south band under the lower plots, and an east pocket beside the transit
-  lot. Nothing else in the world is larger than 40 x 30 px any more.
+- Every remaining reserve carries three narrower buildings instead of two, and
+  five free parcels are filled outright: a west shop row, a south band under
+  the lower plots, an east pocket beside the transit lot, and two shop rows
+  along the southern edge (x 16..136 and x 600..796). Bare ground left on the
+  map is limited to the plots reserved for live news outlets.
 - Each block has a plot pad, wall slab, roof plant (condensers, water tank,
   penthouse, dish), a lit-window grid, and a short label from the city
   vocabulary (`VAULT`, `RELAY`, `BRIDGE`, ...).

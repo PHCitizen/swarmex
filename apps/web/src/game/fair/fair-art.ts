@@ -3,11 +3,12 @@ import { pixelLettering } from "../building/pixel-lettering";
 import {
   fairArch,
   fairBenches,
-  fairBounds,
   fairCarouselApron,
   fairCrossWalk,
   fairGateApron,
   fairLamps,
+  fairLawnMain,
+  fairLawnWest,
   fairMidway,
   fairSpokeEast,
   fairSpokeMid,
@@ -173,7 +174,14 @@ function drawArch(graphics: Phaser.GameObjects.Graphics) {
 }
 
 function drawFairGround(graphics: Phaser.GameObjects.Graphics) {
-  const { x, y, width, height } = fairBounds;
+  for (const area of [fairLawnMain, fairLawnWest]) drawLawn(graphics, area);
+}
+
+function drawLawn(
+  graphics: Phaser.GameObjects.Graphics,
+  area: { x: number; y: number; width: number; height: number },
+) {
+  const { x, y, width, height } = area;
   graphics.fillStyle(ink).fillRect(x - 1, y - 1, width + 2, height + 2);
   graphics.fillStyle(lawn).fillRect(x, y, width, height);
   // Mown stripes so the fairground reads as parkland, not empty canvas.
