@@ -1,9 +1,6 @@
 import type { SwapQuote } from "@swarmex/saucerswap";
-import type {
-  Attempt,
-  SwapSession,
-  SwapSessionState,
-} from "../swap/swap-session";
+import type { SwapEntries, SwapEntriesView } from "../swap/swap-entries";
+import type { Attempt, SwapSessionState } from "../swap/swap-session";
 import { type Position, swapDeliveryPoints } from "./building/building";
 import {
   findFloorPath,
@@ -19,6 +16,7 @@ type Phase =
   | "returning"
   | "received";
 type Delivery = {
+  entryId: string;
   quote: SwapQuote;
   outcome?: Attempt["status"];
   phase: Phase;
@@ -69,67 +67,96 @@ function followRoute(
 export class SwapDelivery {
   readonly #unsubscribe: () => void;
   readonly #deliveries: Delivery[] = [];
-  #previous?: SwapSessionState;
+  #previous?: SwapEntriesView;
   #preview?: SwapQuote;
-  #dismissed = false;
+  readonly #dismissed = new Set<string>();
   #returningItem?: string;
   #guardPosition: Position = swapDeliveryPoints.guard;
   #guardRoute: Position[] = [];
   #guardReturn?: "deposit" | "home";
 
-  constructor(source: Pick<SwapSession, "current" | "subscribe">) {
+  constructor(source: Pick<SwapEntries, "current" | "subscribe">) {
     const sync = () => this.#sync(source.current());
     this.#unsubscribe = source.subscribe(sync);
     sync();
   }
 
-  #sync(state: SwapSessionState) {
-    const previous = this.#previous;
-    const starting =
-      state.attempt?.status === "running" &&
-      previous?.attempt?.status !== "running";
-    const executionQuote = previous?.confirmation?.quote ?? state.activeQuote;
-    if (starting && executionQuote) {
+  #sync(view: SwapEntriesView) {
+    const previousView = this.#previous;
+    this.#previous = view;
+    for (const [index, { id, state }] of view.entries.entries()) {
+      const previous = previousView?.entries[index];
+      const previousState = previous?.id === id ? previous.state : undefined;
+      if (state === previousState) continue;
+      this.#syncAttempt(id, state, previousState?.attempt);
+      this.#syncDismissal(id, state, previousState);
+    }
+
+    const selected = view.selected;
+    const dismissed = selected && this.#dismissed.has(selected.id);
+    if (
+      dismissed &&
+      selected.id === previousView?.selected?.id &&
+      selected.state.attempt?.status !== "running" &&
+      this.#preview
+    ) {
+      this.#returningItem = this.#preview.from;
+      this.#guardReturn = "deposit";
+      this.#guardRoute = [
+        ...(findFloorPath(this.#guardPosition, { x: 80, y: 174 }) ?? []),
+      ];
+    }
+    this.#preview =
+      dismissed || selected?.state.attempt
+        ? undefined
+        : selected?.state.activeQuote;
+  }
+
+  #syncAttempt(id: string, state: SwapSessionState, previous?: Attempt) {
+    if (!state.attempt || state.attempt === previous) return;
+    if (
+      state.attempt.status === "running" &&
+      previous?.status !== "running" &&
+      state.activeQuote
+    ) {
       this.#deliveries.push({
-        quote: executionQuote,
+        entryId: id,
+        quote: state.activeQuote,
+        outcome: "running",
         phase: "handoff",
         position: swapDeliveryPoints.courier,
         route: [],
         remaining: 600,
       });
-      this.#preview = undefined;
-      this.#dismissed = true;
+      return;
     }
-    const latest = this.#deliveries.at(-1);
-    if (latest && state.attempt !== previous?.attempt && state.attempt) {
-      latest.outcome = state.attempt.status;
-    }
+
+    const delivery = this.#deliveries
+      .filter(({ entryId }) => entryId === id)
+      .at(-1);
+    if (delivery) delivery.outcome = state.attempt.status;
+  }
+
+  #syncDismissal(
+    id: string,
+    state: SwapSessionState,
+    previous?: SwapSessionState,
+  ) {
     if (
-      !starting &&
-      ((previous?.confirmation && !state.confirmation) ||
-        (previous?.activeQuote && !state.activeQuote))
+      state.attempt?.status === "running" ||
+      state.attempt?.status === "waiting" ||
+      state.attempt?.status === "skipped" ||
+      (previous?.confirmation && !state.confirmation) ||
+      (previous?.activeQuote && !state.activeQuote)
     ) {
-      if (this.#preview) {
-        this.#returningItem = this.#preview.from;
-        this.#guardReturn = "deposit";
-        this.#guardRoute = [
-          ...(findFloorPath(this.#guardPosition, { x: 80, y: 174 }) ?? []),
-        ];
-      }
-      this.#preview = undefined;
-      this.#dismissed = true;
-    }
-    if (
+      this.#dismissed.add(id);
+    } else if (
       (state.quoteState.status === "loading" &&
         previous?.quoteState.status !== "loading") ||
       (state.confirmation && !previous?.confirmation)
     ) {
-      this.#dismissed = false;
+      this.#dismissed.delete(id);
     }
-    if (state.activeQuote && !this.#dismissed && !starting) {
-      this.#preview = state.activeQuote;
-    }
-    this.#previous = state;
   }
 
   #travel(delivery: Delivery, phase: Phase, destination: Position) {

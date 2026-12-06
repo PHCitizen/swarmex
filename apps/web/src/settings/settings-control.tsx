@@ -4,10 +4,7 @@ import {
   type CompletionSettings,
   isRemoteHttp,
 } from "../completion-settings/settings";
-import {
-  type AppSettings,
-  defaultCouncilSleepSeconds,
-} from "./app-settings";
+import { type AppSettings, defaultCouncilSleepSeconds } from "./app-settings";
 import "./style.css";
 
 export function SettingsControl({ settings }: { settings: AppSettings }) {
@@ -32,6 +29,9 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
   }
   const [memory, setMemory] = useState(() =>
     savedMemory(signing.current().accountId),
+  );
+  const [autoSpend, setAutoSpend] = useState(() =>
+    settings.isAutoSpendEnabled(signing.current().accountId),
   );
   const keyInput = useRef<HTMLInputElement>(null);
   const trimmedAccountId = accountId.trim();
@@ -59,12 +59,13 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
       const input = keyInput.current;
       settings.save(draft, accountId, input?.value ?? "", remember, {
         sleepSeconds,
-        ...(hasValidWallet ? memory : {}),
+        ...(hasValidWallet ? { ...memory, autoSpend } : {}),
       });
       if (input) input.value = signing.credentials().privateKey;
       setSleepSeconds(String(council.current().sleepSeconds));
       if (hasValidWallet) {
         setMemory(savedMemory(trimmedAccountId));
+        setAutoSpend(settings.isAutoSpendEnabled(trimmedAccountId));
       }
       setError("");
       setSaved(true);
@@ -87,6 +88,7 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
           if (keyInput.current) keyInput.current.value = privateKey;
           setSleepSeconds(String(council.current().sleepSeconds));
           setMemory(savedMemory(accountId));
+          setAutoSpend(settings.isAutoSpendEnabled(accountId));
           setError("");
           setSaved(false);
           dialog.current?.showModal();
@@ -174,6 +176,7 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                   setAccountId(nextAccountId);
                   if (nextAccountId.trim() !== trimmedAccountId) {
                     setMemory(savedMemory(nextAccountId));
+                    setAutoSpend(settings.isAutoSpendEnabled(nextAccountId));
                   }
                   setSaved(false);
                 }}
@@ -222,7 +225,7 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 [
                   "wardMemory",
                   "Ward memory (review rules)",
-                  "Read-only rules for Ward; a pass never authorizes a trade.",
+                  "Read-only rules for Ward; Ward alone interprets them without a separate spend cap.",
                 ],
               ] as const
             ).map(([field, label, help]) => (
@@ -247,6 +250,21 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 />
               </div>
             ))}
+            <div className="completion-settings-field">
+              <label>
+                <input
+                  type="checkbox"
+                  disabled={!hasValidWallet}
+                  checked={hasValidWallet ? autoSpend : false}
+                  aria-describedby={`${title}-auto-spend-help`}
+                  onChange={(event) => {
+                    setAutoSpend(event.currentTarget.checked);
+                    setSaved(false);
+                  }}
+                />{" "}
+                Allow agent to auto-spend based on rules
+              </label>
+            </div>
           </fieldset>
           <label>
             <input

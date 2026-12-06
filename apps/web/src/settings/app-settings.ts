@@ -15,6 +15,7 @@ import {
 // Keep using the existing record so previously saved provider settings still load.
 export const settingsStorageKey = "swarmex.completion-settings.v1";
 export const councilSettingsStorageKey = "swarmex.council-settings.v1";
+export const autoSpendStoragePrefix = "swarmex.council-auto-spend.v1:";
 export const defaultCouncilSleepSeconds = 30;
 export const councilWalletDisclosure =
   "During an automatic Council meeting, the Portfolio Manager (Tess) may send your selected wallet’s supported testnet holdings and balances (HBAR, WHBAR, SAUCE, and testnet USDC), market quote details, and Tess’s recommendation notes for that wallet to the configured completion provider. The Risk Reviewer (Ward) may send the proposed pair and input amount, quote details, the share of the input-token balance used, and Ward’s review rules for that wallet, but not full holdings. The Council does not send account IDs or signing keys; do not put them in memory.";
@@ -28,6 +29,13 @@ export type CouncilSettingsInput = Readonly<{
   sleepSeconds: number | string;
   tessMemory?: string;
   wardMemory?: string;
+  autoSpend?: boolean;
+}>;
+
+export type AutoSpendPolicy = Readonly<{
+  isEnabled: (accountId: string) => boolean;
+  readWardRules: (accountId: string) => string | null;
+  subscribe: (listener: () => void) => () => void;
 }>;
 
 /** Reactive store for Council runtime settings such as Mira's sleep duration. */
@@ -129,8 +137,11 @@ export class AppSettings {
   readonly signing = new SigningSession();
   readonly council: CouncilSettingsStore;
   readonly #memory: CouncilMemoryStore;
+  readonly #autoSpendFallback = new Set<string>();
+  readonly #listeners = new Set<() => void>();
   readonly tessMemoryReader: ReadonlyCouncilMemory;
   readonly wardMemoryReader: ReadonlyCouncilMemory;
+  readonly autoSpendPolicy: AutoSpendPolicy;
   #rememberCredentials: boolean;
 
   constructor(private readonly storage = browserStorage()) {
@@ -152,8 +163,36 @@ export class AppSettings {
     this.wardMemoryReader = Object.freeze({
       read: () => this.readWardMemory(this.signing.current().accountId),
     });
+    this.autoSpendPolicy = Object.freeze({
+      isEnabled: (accountId: string) => this.isAutoSpendEnabled(accountId),
+      readWardRules: (accountId: string) => this.readWardMemory(accountId),
+      subscribe: (listener: () => void) => this.subscribe(listener),
+    });
     this.#rememberCredentials = credentials !== undefined;
   }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+
+  #notify(): void {
+    for (const listener of this.#listeners) listener();
+  }
+
+  isAutoSpendEnabled = (accountId: string): boolean => {
+    const normalized = accountId.trim();
+    if (!isNumericTestnetAccountId(normalized)) return false;
+    if (!this.storage) return this.#autoSpendFallback.has(normalized);
+    try {
+      return (
+        this.storage.getItem(`${autoSpendStoragePrefix}${normalized}`) ===
+        "true"
+      );
+    } catch {
+      return false;
+    }
+  };
 
   readTessMemory = (accountId: string): string | null => {
     return this.#memory.read("tess", accountId);
@@ -171,6 +210,7 @@ export class AppSettings {
     if (this.signing.current().accountId !== accountId)
       throw new Error("The selected wallet changed. Try again.");
     this.#memory.write(role, accountId, note);
+    this.#notify();
   };
 
   get rememberCredentials() {
@@ -196,11 +236,12 @@ export class AppSettings {
         : this.council.current();
     if (
       (council?.tessMemory !== undefined ||
-        council?.wardMemory !== undefined) &&
+        council?.wardMemory !== undefined ||
+        council?.autoSpend === true) &&
       !isNumericTestnetAccountId(accountId)
     ) {
       throw new Error(
-        "Select a valid Hedera testnet account ID (0.0.…) to save Council memory.",
+        "Select a valid Hedera testnet account ID (0.0.…) to save Council settings.",
       );
     }
 
@@ -215,6 +256,17 @@ export class AppSettings {
         ? (this.storage?.getItem(councilSettingsStorageKey) ?? null)
         : undefined;
     const savedMemory: { key: string; previous: string | null }[] = [];
+    const previousAutoSpend =
+      this.storage &&
+      council?.autoSpend !== undefined &&
+      isNumericTestnetAccountId(accountId)
+        ? {
+            key: `${autoSpendStoragePrefix}${accountId}`,
+            previous: this.storage.getItem(
+              `${autoSpendStoragePrefix}${accountId}`,
+            ),
+          }
+        : undefined;
     try {
       this.storage?.setItem(
         settingsStorageKey,
@@ -243,8 +295,30 @@ export class AppSettings {
         const entry = this.#memory.write(role, accountId, note);
         if (entry) savedMemory.push(entry);
       }
+      if (
+        council?.autoSpend !== undefined &&
+        isNumericTestnetAccountId(accountId)
+      ) {
+        if (this.storage && previousAutoSpend) {
+          writeStorageEntry(
+            this.storage,
+            previousAutoSpend.key,
+            council.autoSpend ? "true" : null,
+          );
+        } else if (!this.storage) {
+          if (council.autoSpend) this.#autoSpendFallback.add(accountId);
+          else this.#autoSpendFallback.delete(accountId);
+        }
+      }
     } catch {
       try {
+        if (this.storage && previousAutoSpend) {
+          writeStorageEntry(
+            this.storage,
+            previousAutoSpend.key,
+            previousAutoSpend.previous,
+          );
+        }
         for (const entry of savedMemory) this.#memory.restore(entry);
         if (this.storage && previousCouncil !== undefined) {
           writeStorageEntry(
@@ -270,6 +344,7 @@ export class AppSettings {
     this.completion.update({ baseUrl, model, apiKey });
     this.signing.update(accountId, privateKey);
     this.council.update(nextCouncil);
+    this.#notify();
   }
 
   /** Page exit scrubs the live signing key, even if the page is cached. */

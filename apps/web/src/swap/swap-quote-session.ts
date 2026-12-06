@@ -26,9 +26,25 @@ export class SwapQuoteSession {
     for (const listener of this.#listeners) listener();
   }
 
-  invalidate() {
+  /** Ignore an in-flight response while retaining the visible quote. */
+  discardPending() {
     this.#revision++;
+  }
+
+  invalidate() {
+    this.discardPending();
     this.#publish({ status: "idle" });
+  }
+
+  /** Seed an already-fetched quote without triggering a network request. */
+  seedQuote(quote: SwapQuote, now = Date.now()) {
+    this.discardPending();
+    const expiresAtMs = Date.parse(quote.expiresAt);
+    this.#publish(
+      Number.isFinite(expiresAtMs) && expiresAtMs > now
+        ? { status: "quoted", quote }
+        : { status: "expired" },
+    );
   }
 
   async getQuote(request: SwapRequest, options: { background?: boolean } = {}) {

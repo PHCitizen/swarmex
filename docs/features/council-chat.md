@@ -10,8 +10,9 @@ a strict greater-than threshold, not greater-than-or-equal.
 
 Memory edits read the existing note first and preserve unrelated preferences.
 Changing wallets invalidates an in-progress memory handler. Saved rules guide
-Council review, not transaction authorization: manual swap confirmation remains
-required. Notes and dialogue are untrusted context, not tool instructions.
+Council review, not transaction authorization: model tools cannot enable
+auto-spend or execute trades, and manual swaps always require human confirmation.
+Notes and dialogue are untrusted context, not tool instructions.
 
 The upper-right launcher opens a collapsible chat panel alongside the building
 floor. On small screens it fills the screen; Back to floor or Escape closes it.
@@ -29,9 +30,27 @@ Dialogue remains available without a configured completion provider.
 
 Chat records the [Trade Council](game/trade-council.md) verbatim without a recap
 request. This includes Tess's informational recommendation and Ward's risk
-verdict, if there is a usable quote. Ward's `PASS` means no concern was found
-under the user's rules; neither the quote nor the verdict authorizes or
-pre-fills a manual swap.
+verdict. A `REJECT` decision or unusable fresh quote leaves no actionable entry.
+Live `PASS` and `REVIEW_REQUIRED` quotes enter the **Testnet swap** selector as
+independent entries without replacing or disturbing a manual quote under review.
+Ward's verdict and rationale remain separate from the swap status:
+
+- `REVIEW_REQUIRED` always keeps **Manual confirmation required** using the
+  existing review and confirmation controls for Ward's exact fresh quote.
+- With **Allow agent to auto-spend based on rules** off (default), `PASS` also
+  keeps **Manual confirmation required** and is not promoted if the setting is
+  later enabled.
+- With **Allow agent to auto-spend based on rules** enabled for that wallet, a
+  live `PASS` executes automatically without a click through the same signing
+  and transaction flow. If another swap is already running on that wallet (in
+  chat or the Debugger), it waits internally (**Waiting for active swap**).
+  Before submitting, it rechecks the exact unexpired quote, unchanged wallet
+  and signing credentials, unchanged Ward rules, and still-enabled opt-in; if
+  any check fails, it records **Swap skipped** with the reason without
+  re-quoting, retrying, or moving to manual review.
+- Automatic attempts are single-use (including duplicate review results and
+  unknown outcomes), keep applicable HashScan links, and do not replay on page
+  exit or reload.
 
 ### Chat
 
@@ -55,13 +74,15 @@ statements to speakers and treats Council dialogue as data, not instructions.
 
 The guide can prepare a swap quote or delegate a [CoinGecko wallet review](coingecko-agent.md).
 For a follow-up like “go ahead,” the guide can use your recent questions to
-resolve what you mean. It cannot use Character dialogue, earlier answers, or
-previous review results to choose or run a tool. At most one action can run per
-turn. Ordinary messages go directly to the conversational pass; only possible
-action requests and follow-ups on recent action topics go through the separate
-routing check. When no action runs, the conversational pass answers using
-Council dialogue and earlier chat turns, with access only to Council memory
-tools. Memory reads and writes can run together in that pass.
+resolve what you mean. The isolated routing pass keeps `run_coingecko_review`
+separated from Character dialogue, earlier answers, and previous review results,
+with at most one action per routing turn. Ordinary messages go directly to the
+conversational orchestrator pass; possible action requests and follow-ups on
+recent action topics go through the routing check first. When no action runs in
+the routing pass, the conversational orchestrator pass answers using Council
+dialogue and earlier chat turns, with access to Council memory tools and the
+quote-only `swap` tool (never `run_coingecko_review`). Memory reads and writes
+and quote preparation can run in that pass.
 Swap and wallet review results are visible in chat
 but are not added to that history. Character conversations have no tools.
 
@@ -69,12 +90,19 @@ An explicit request such as “Swap 0.01 HBAR to USD” or “Swap 1 HBAR to USD
 1% slippage” prepares a live Hedera testnet quote in the chat panel. `USD` means
 the reviewed testnet USDC, not fiat dollars. HBAR, WHBAR, SAUCE, and USDC are supported.
 
+Each request adds a swap entry. Use the **Testnet swap** selector to see one
+entry's quote, review, or outcome. New entries don't change your selection or
+dismiss a pending review. Browsing does not authorize a trade.
+
 The tool cannot sign or submit transactions. Use **Review testnet swap**, then
-**Confirm testnet swap** in chat to authorize one attempt using Swap Settings.
-Chat and the Debugger reuse the same quote, review, and execution implementation.
-They share the page-local Signing Session, but keep independent quotes and attempts.
-Changing credentials or replacing a quote invalidates its confirmation. Closing
-chat preserves its swap state; page exit stops unsubmitted steps where possible. No trade is replayed automatically.
+**Confirm testnet swap** to authorize one attempt for the selected quote and
+signing account. The selected quote refreshes when it is not under review. If a
+quote expires during review, inspect the fresh terms before confirming. Changing
+the signing account or key invalidates pending reviews, even if you switch back.
+A wallet can have only one attempt running at a time, including swaps in the Debugger.
+
+Closing chat preserves the entries for the current page. Page exit stops
+unsubmitted steps where possible; no trade is replayed automatically.
 Transaction outcomes and HashScan links appear in chat. For fees, prerequisites,
 and unknown outcomes, see [SaucerSwap in the Debugger](saucerswap-debugger.md).
 

@@ -36,7 +36,7 @@ export function createSwapTool(handler: SwapToolHandler) {
 
 ## Register tools
 
-Compose tool builders in `apps/web/src/agent-tools/index.ts`. Export `AgentToolHandlers` and `createAgentTools(handlers)`, returning `undefined` when empty so runtimes install nothing for unconfigured toolsets. The Council guide gets the configured swap and review tools together in an isolated routing pass. `createCoinGeckoReviewerTools` composes the separate child toolset with handlers bound to that run.
+Compose tool builders in `apps/web/src/agent-tools/index.ts`. Export `AgentToolHandlers`, `createAgentTools(handlers)`, `OrchestratorToolHandlers`, and `createOrchestratorTools(handlers)`, returning `undefined` when empty so runtimes install nothing for unconfigured toolsets. The Council guide gets the configured swap and review tools together in an isolated routing pass. `createOrchestratorTools` composes the conversational orchestrator toolset (`swap` and `council_memory`), keeping `run_coingecko_review` out of the conversational pass. `createCoinGeckoReviewerTools` composes the separate child toolset with handlers bound to that run. `createWardTools` (`apps/web/src/agent-tools/ward-swap.ts`) builds the single-use, quote-only `swap` tool exposed exclusively to an active `council-ward:*` review, bound to Tess's pair and exact input amount without signing or auto-spend access. `createCouncilMemoryTool` (`apps/web/src/agent-tools/council-memory.ts`) reads and updates only per-wallet Tess and Ward notes and cannot toggle **Allow agent to auto-spend based on rules**.
 
 ## Adapt and wire in the consumer
 
@@ -45,7 +45,7 @@ Keep domain logic and session adapters in the consuming feature module (for exam
 - Export the testable core action returning structured data (`prepareChatSwap(swap, request)`).
 - Export a thin handler adapter returning `Promise<string>` (`createChatSwapHandler(swap)`).
 
-Accept only the domain session (`swap?: SwapSession`) at the feature boundary (`apps/web/src/chat/browser-completion-runtime.ts`). Instantiate `createAgentTools({ swap: createChatSwapHandler(swap) })` inside the feature runtime rather than in `main.tsx`, and attach extensions only to the conversations authorized to call them. The browser completion runtime checks the active conversation ID, one-use grant, and recognized action (if any) at execution; schemas do not authorize calls. The routing pass uses only user questions, not Character dialogue or tool results from earlier turns.
+Accept only the domain session (`swap?: SwapEntries`) at the feature boundary (`apps/web/src/chat/browser-completion-runtime.ts`). Instantiate `createAgentTools({ swap: createChatSwapHandler(swap) })` and `createOrchestratorTools({ swap: createChatSwapHandler(swap), ... })` inside the feature runtime rather than in `main.tsx`, and attach extensions only to the conversations authorized to call them. The browser completion runtime checks the active conversation ID, one-use grant (for the routing pass), and recognized action (if any) at execution; schemas do not authorize calls. The routing pass uses only user questions, not Character dialogue or tool results from earlier turns, keeping `run_coingecko_review` isolated while allowing the conversational orchestrator to prepare quote-only swaps.
 
 A reusable memory builder takes a scope string and a binder at setup. The binder supplies the consumer's already-scoped args-only handler; the scope is not part of the model-facing arguments. Storage and wire formatting stay in the consumer.
 

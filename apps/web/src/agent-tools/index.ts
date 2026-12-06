@@ -6,18 +6,29 @@ import {
   type CoinGeckoReviewToolHandler,
   createCoinGeckoReviewTool,
 } from "./coingecko-review";
+import {
+  type CouncilMemoryHandler,
+  createCouncilMemoryTool,
+} from "./council-memory";
 import { createReviewMemoryTool } from "./review-memory";
 import {
   createSubmitCoinGeckoReviewTool,
   type SubmitCoinGeckoReviewToolHandler,
 } from "./submit-coingecko-review";
 import { createSwapTool, type SwapToolHandler } from "./swap";
+import { createWardSwapTool, type WardSwapToolHandler } from "./ward-swap";
 
 export {
   type CoinGeckoReviewToolHandler,
   coinGeckoReviewToolParameters,
   createCoinGeckoReviewTool,
 } from "./coingecko-review";
+export {
+  type CouncilMemoryArgs,
+  type CouncilMemoryHandler,
+  councilMemoryParameters,
+  createCouncilMemoryTool,
+} from "./council-memory";
 export {
   createReviewMemoryTool,
   type ReviewMemoryToolArgs,
@@ -36,10 +47,21 @@ export {
   type SwapToolHandler,
   swapToolParameters,
 } from "./swap";
+export {
+  createWardSwapTool,
+  type WardSwapToolArgs,
+  type WardSwapToolHandler,
+  wardSwapToolParameters,
+} from "./ward-swap";
 
 export type AgentToolHandlers = Readonly<{
   swap?: SwapToolHandler;
   coingeckoReview?: CoinGeckoReviewToolHandler;
+}>;
+
+export type OrchestratorToolHandlers = Readonly<{
+  swap?: SwapToolHandler;
+  councilMemory?: CouncilMemoryHandler;
 }>;
 
 export function createAgentTools({ swap, coingeckoReview }: AgentToolHandlers) {
@@ -49,6 +71,20 @@ export function createAgentTools({ swap, coingeckoReview }: AgentToolHandlers) {
   ];
   return tools.length
     ? defineExtension({ name: "council-tools", tools })
+    : undefined;
+}
+
+/** Compose the conversational orchestrator toolset (`swap` and `council_memory`). */
+export function createOrchestratorTools({
+  swap,
+  councilMemory,
+}: OrchestratorToolHandlers) {
+  const tools = [
+    ...(swap ? [createSwapTool(swap)] : []),
+    ...(councilMemory ? [createCouncilMemoryTool(councilMemory)] : []),
+  ];
+  return tools.length
+    ? defineExtension({ name: "orchestrator-tools", tools })
     : undefined;
 }
 
@@ -66,5 +102,13 @@ export function createCoinGeckoReviewerTools(
       createSubmitCoinGeckoReviewTool(handlers.submit),
       createReviewMemoryTool(...handlers.memory),
     ],
+  });
+}
+
+/** Exposes the quote-only `swap` tool solely to an active Ward review. */
+export function createWardTools(runId: string, handler: WardSwapToolHandler) {
+  return defineExtension({
+    name: `ward-review:${runId}`,
+    tools: [createWardSwapTool(handler)],
   });
 }

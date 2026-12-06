@@ -120,7 +120,7 @@ test("orchestrator appends native chat and memory turns until chat is cleared", 
       const { startBrowserCompletionRuntime } = await load(
         "/src/chat/browser-completion-runtime.ts",
       );
-      const { createSwapSession } = await load("/src/swap/swap-session.ts");
+      const { SwapEntries } = await load("/src/swap/swap-entries.ts");
       const settings = new AppSettings(localStorage);
       settings.signing.update("0.0.424242", undefined);
       settings.writeCouncilMemory("ward", "0.0.424242", "Avoid SAUCE.");
@@ -131,7 +131,7 @@ test("orchestrator appends native chat and memory turns until chat is cleared", 
       const stop = startBrowserCompletionRuntime({
         events,
         councilMemory: settings,
-        swap: createSwapSession({ signing: settings.signing }),
+        swap: new SwapEntries({ signing: settings.signing }),
         settings: () => ({
           baseUrl: "https://api.openai.com/v1",
           model: "test-model",
@@ -250,4 +250,206 @@ test("orchestrator appends native chat and memory turns until chat is cleared", 
     first[0],
     { role: "user", content: "Starting from scratch." },
   ]);
+});
+
+function toolCallStream(id: string, name: string, args: unknown) {
+  return `${[
+    {
+      delta: {
+        role: "assistant",
+        tool_calls: [
+          {
+            index: 0,
+            id,
+            type: "function",
+            function: { name, arguments: JSON.stringify(args) },
+          },
+        ],
+      },
+      finish_reason: null,
+    },
+    { delta: {}, finish_reason: "tool_calls" },
+  ]
+    .map(
+      (choice) =>
+        `data: ${JSON.stringify({
+          id: "test",
+          object: "chat.completion.chunk",
+          created: 1,
+          model: "test-model",
+          choices: [{ index: 0, ...choice }],
+        })}\n\n`,
+    )
+    .join("")}data: [DONE]\n\n`;
+}
+
+test("orchestrator can create a manual swap quote from conversational and Council dialogue context without signing", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const orchestratorCalls: {
+    tools: string[];
+    messages: ProviderMessage[];
+  }[] = [];
+
+  await page.route(/\/api\/provider-proxy\?/, async (route) => {
+    const input = route.request().postDataJSON();
+    const tools =
+      input.tools?.map(
+        (tool: { function: { name: string } }) => tool.function.name,
+      ) ?? [];
+    const messages: ProviderMessage[] = input.messages;
+
+    if (tools.includes("run_coingecko_review")) {
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: stream("NO_ACTION"),
+      });
+      return;
+    }
+
+    orchestratorCalls.push({ tools, messages });
+    const latest = messages.at(-1);
+    if (latest?.role === "tool") {
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: stream(
+          "Prepared a testnet quote for 4 HBAR to USDC. Review and confirm in chat.",
+        ),
+      });
+      return;
+    }
+    if (latest?.content?.includes("Create that swap")) {
+      expect(JSON.stringify(messages)).toContain(
+        "Recommend swapping 4 HBAR to USDC.",
+      );
+      await route.fulfill({
+        contentType: "text/event-stream",
+        body: toolCallStream("call_orch_swap", "swap", {
+          from: "HBAR",
+          to: "USDC",
+          amount: "4",
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      contentType: "text/event-stream",
+      body: stream("Tess recommended swapping 4 HBAR to USDC."),
+    });
+  });
+
+  await page.goto("/");
+  const result = await page.evaluate(async () => {
+    const load = (path: string) => import(/* @vite-ignore */ path);
+    const { AppSettings } = await load("/src/settings/app-settings.ts");
+    const { AppEvent } = await load("/src/app-event.ts");
+    const { CouncilChatSession } = await load(
+      "/src/chat/council-chat-session.ts",
+    );
+    const { EventChatCompletion } = await load(
+      "/src/game/completion/event-chat-completion.ts",
+    );
+    const { startBrowserCompletionRuntime } = await load(
+      "/src/chat/browser-completion-runtime.ts",
+    );
+    const { SwapEntries } = await load("/src/swap/swap-entries.ts");
+    const { createCoinGeckoReview } = await load(
+      "/src/agents/coingecko/review.ts",
+    );
+
+    const settings = new AppSettings(localStorage);
+    settings.signing.update("0.0.424242", "secret-signing-key");
+    const quoteRequests: unknown[] = [];
+    let executed = 0;
+    const baseSwap = new SwapEntries({ signing: settings.signing });
+    const supportedAssets = baseSwap.supportedAssets;
+    baseSwap.dispose();
+    const swap = new SwapEntries({
+      signing: settings.signing,
+      autoRefreshMs: false,
+      client: {
+        supportedAssets,
+        maxTransactionFeeHbar: "1",
+        quoteSwap: async (request: {
+          from: "HBAR" | "WHBAR" | "SAUCE" | "USDC";
+          to: "HBAR" | "WHBAR" | "SAUCE" | "USDC";
+          amount: string;
+          mode?: "exact-in" | "exact-out";
+        }) => {
+          quoteRequests.push(request);
+          return {
+            from: request.from,
+            to: request.to,
+            mode: request.mode ?? "exact-in",
+            amountIn: request.amount,
+            amountOut: "0.4",
+            minAmountOut: "0.398",
+            route: [request.from, request.to],
+            expiresAt: "2030-01-01T00:00:00Z",
+          };
+        },
+        executeQuotedSwap: async () => {
+          executed++;
+          return { status: "confirmed", transactions: [] };
+        },
+      },
+    });
+    const events = new AppEvent();
+    const completion = new EventChatCompletion(events, { timeoutMs: 22_000 });
+    const session = new CouncilChatSession(events, completion);
+    const stop = startBrowserCompletionRuntime({
+      events,
+      councilMemory: settings,
+      swap,
+      coingeckoReview: createCoinGeckoReview(settings.signing),
+      settings: () => ({
+        baseUrl: "https://api.openai.com/v1",
+        model: "test-model",
+        apiKey: "fake",
+      }),
+    });
+    try {
+      events.dispatchEvent({
+        type: "character:speak",
+        agentId: "tess",
+        text: "Recommend swapping 4 HBAR to USDC.",
+      });
+      await session.ask("What did Tess recommend?");
+      await session.ask("Create that swap");
+      return {
+        chat: session.current(),
+        swaps: swap.current(),
+        quoteRequests,
+        executed,
+      };
+    } finally {
+      stop();
+      session.close();
+      completion.close();
+      swap.dispose();
+    }
+  });
+
+  expect(result.executed).toBe(0);
+  expect(result.chat.error).toBeUndefined();
+  expect(result.chat.messages.at(-1)?.content).toContain(
+    "Prepared a testnet quote for 4 HBAR to USDC",
+  );
+  expect(result.quoteRequests).toEqual([
+    { from: "HBAR", to: "USDC", amount: "4" },
+  ]);
+  expect(result.swaps.selected?.state).toMatchObject({
+    activeQuote: { from: "HBAR", to: "USDC", amountIn: "4", amountOut: "0.4" },
+    confirmation: undefined,
+    attempt: undefined,
+  });
+  expect(orchestratorCalls).toHaveLength(3);
+  for (const call of orchestratorCalls) {
+    expect(call.tools).toEqual(["swap", "council_memory"]);
+  }
+  const toolResult = orchestratorCalls[2].messages.find(
+    ({ role }) => role === "tool",
+  );
+  expect(toolResult?.content).toContain("awaiting-human-confirmation");
 });

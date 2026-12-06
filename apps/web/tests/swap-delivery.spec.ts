@@ -33,9 +33,31 @@ function fixture() {
     supportedAssets: [],
     maxFee: 2,
   };
+  let selectedId = "1";
   const listeners = new Set<() => void>();
   const delivery = new SwapDelivery({
-    current: () => state,
+    current: () => {
+      const selected = {
+        id: "1",
+        state,
+        request: { from: "HBAR", to: "SAUCE", amount: "1" } as const,
+      };
+      const other = {
+        id: "2",
+        state: {
+          ...state,
+          activeQuote: undefined,
+          confirmation: undefined,
+          attempt: undefined,
+          quoteState: { status: "idle" } as const,
+        },
+        request: { from: "HBAR", to: "USDC", amount: "2" } as const,
+      };
+      return {
+        entries: [selected, other],
+        selected: selectedId === "1" ? selected : other,
+      };
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -62,11 +84,15 @@ function fixture() {
     expect(delivery.current().status).toBe(status);
     return delivery.current();
   };
-  return { delivery, update, review, execute, until, listeners };
+  const select = (id: string) => {
+    selectedId = id;
+    for (const listener of listeners) listener();
+  };
+  return { delivery, update, review, execute, until, select, listeners };
 }
 
 test("the guard holds the offered token, returns it on cancellation, and spawns no courier", () => {
-  const { delivery, review, update, until } = fixture();
+  const { delivery, review, update, until, select } = fixture();
   review();
   expect(delivery.current().guardItem).toBe("HBAR");
   expect(delivery.current().courier).toBeUndefined();
@@ -76,7 +102,9 @@ test("the guard holds the offered token, returns it on cancellation, and spawns 
   until("");
   expect(delivery.current().returningItem).toBeUndefined();
   expect(delivery.current().guardPosition).toEqual(swapDeliveryPoints.guard);
-  // Background quote refresh must not undo the user's cancellation.
+  // Neither browsing nor quote refresh undoes the user's cancellation.
+  select("2");
+  select("1");
   update({ activeQuote: { ...quote, amountOut: "50" } });
   expect(delivery.current().guardItem).toBeUndefined();
 });
@@ -304,4 +332,28 @@ test("closing the depiction disconnects from the swap session", () => {
   expect(listeners.size).toBe(1);
   delivery.close();
   expect(listeners.size).toBe(0);
+});
+
+test("waiting and skipped automatic entries do not await approval, while auto-running starts delivery", () => {
+  const { delivery, update, until } = fixture();
+  update({
+    activeQuote: quote,
+    quoteState: { status: "quoted", quote },
+    attempt: { status: "waiting", message: "Waiting for another swap." },
+  });
+  expect(delivery.current().guardItem).toBeUndefined();
+  expect(delivery.current().status).toBe("");
+
+  update({
+    attempt: { status: "skipped", message: "Auto-spend disabled." },
+  });
+  expect(delivery.current().guardItem).toBeUndefined();
+  expect(delivery.current().status).toBe("");
+
+  update({
+    attempt: { status: "running", transactions: [] },
+  });
+  expect(delivery.current().status).toBe("Guard → courier");
+  update({ attempt: { status: "confirmed", transactions: [] } });
+  until("SAUCE received by guard");
 });

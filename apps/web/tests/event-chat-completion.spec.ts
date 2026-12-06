@@ -164,3 +164,108 @@ test("teardown rejects pending calls and refuses new ones", async () => {
 
   session.dispose();
 });
+
+test("bridges Ward swap quote requests for an active completion and rejects late or mismatched ones", async () => {
+  const session = start();
+  const quoteResponses: Events[] = [];
+  const stopSuccess = session.feed.addEventListener(
+    "chat:ward-quote-succeeded",
+    (event) => quoteResponses.push(event),
+  );
+  const stopFailure = session.feed.addEventListener(
+    "chat:ward-quote-failed",
+    (event) => quoteResponses.push(event),
+  );
+
+  try {
+    const wardCalls: unknown[] = [];
+    const pending = session.completion.createChatCompletion(
+      [{ role: "user", content: "Review trade." }],
+      {
+        sessionId: "council-ward:1",
+        wardSwap: async (args) => {
+          wardCalls.push(args);
+          if (args.amount === "99") {
+            throw new Error(
+              "Ward's swap quote must match Tess's exact pair and input amount.",
+            );
+          }
+          return JSON.stringify({ quote: { amountOut: "95" } });
+        },
+      },
+    );
+
+    expect(session.requests).toHaveLength(1);
+    const [{ requestId, sessionId, wardReview }] = session.requests;
+    expect(wardReview).toBe(true);
+
+    session.feed.dispatchEvent({
+      type: "chat:ward-quote-request",
+      requestId,
+      quoteRequestId: "q-bad",
+      sessionId,
+      from: "HBAR",
+      to: "USDC",
+      amount: "99",
+    });
+    await expect.poll(() => quoteResponses.length).toBe(1);
+    expect(quoteResponses[0]).toEqual({
+      type: "chat:ward-quote-failed",
+      requestId,
+      quoteRequestId: "q-bad",
+      sessionId,
+      message:
+        "Ward's swap quote must match Tess's exact pair and input amount.",
+    });
+
+    session.feed.dispatchEvent({
+      type: "chat:ward-quote-request",
+      requestId,
+      quoteRequestId: "q-ok",
+      sessionId,
+      from: "HBAR",
+      to: "USDC",
+      amount: "4",
+    });
+    await expect.poll(() => quoteResponses.length).toBe(2);
+    expect(quoteResponses[1]).toEqual({
+      type: "chat:ward-quote-succeeded",
+      requestId,
+      quoteRequestId: "q-ok",
+      sessionId,
+      output: JSON.stringify({ quote: { amountOut: "95" } }),
+    });
+
+    session.feed.dispatchEvent({
+      type: "chat:completion-succeeded",
+      requestId,
+      sessionId,
+      text: '{"verdict":"PASS","informationSufficient":true,"rationale":"Ok."}',
+    });
+    await expect(pending).resolves.toContain('"PASS"');
+
+    // A late quote request after completion settled must not invoke wardSwap.
+    session.feed.dispatchEvent({
+      type: "chat:ward-quote-request",
+      requestId,
+      quoteRequestId: "q-late",
+      sessionId,
+      from: "HBAR",
+      to: "USDC",
+      amount: "4",
+    });
+    await expect.poll(() => quoteResponses.length).toBe(3);
+    expect(quoteResponses[2]).toEqual({
+      type: "chat:ward-quote-failed",
+      requestId,
+      quoteRequestId: "q-late",
+      sessionId,
+      message: "Ward review is no longer active.",
+    });
+    expect(wardCalls).toHaveLength(2);
+  } finally {
+    stopSuccess();
+    stopFailure();
+    session.dispose();
+  }
+});

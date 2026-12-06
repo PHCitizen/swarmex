@@ -166,3 +166,43 @@ test("Settings edits Tess memory per selected wallet without copying notes when 
   await account.fill("0.0.42");
   await expect(tessMemory).toHaveValue("Prefer USDC over SAUCE.");
 });
+
+test("Settings scopes auto-spend permission per wallet and explains Ward-only rule interpretation", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const open = page.getByRole("button", { name: "Open settings" });
+  const account = page.getByLabel("Testnet account ID");
+  const autoSpend = page.getByRole("checkbox", {
+    name: "Allow agent to auto-spend based on rules",
+  });
+  const remember = page.getByRole("checkbox", {
+    name: "Remember credentials on this browser",
+  });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+
+  await open.click();
+  await expect(autoSpend).toBeDisabled();
+  await expect(autoSpend).not.toBeChecked();
+  await expect(
+    page.getByText(/Ward remains the sole interpreter of your rules/),
+  ).toBeVisible();
+
+  await account.fill("0.0.42");
+  await expect(autoSpend).toBeEnabled();
+  await expect(autoSpend).not.toBeChecked();
+  await autoSpend.check();
+  await remember.check();
+  await save.click();
+
+  await account.fill("0.0.99");
+  await expect(autoSpend).not.toBeChecked();
+  await save.click();
+
+  await page.reload();
+  await open.click();
+  await expect(account).toHaveValue("0.0.99");
+  await expect(autoSpend).not.toBeChecked();
+  await account.fill("0.0.42");
+  await expect(autoSpend).toBeChecked();
+});

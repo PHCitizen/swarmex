@@ -123,6 +123,52 @@ test("createSwapSession exposes quote -> confirmation -> execute flow and blocks
   }
 });
 
+test("an active wallet slot follows the submitted account, not the current signing settings", async () => {
+  const signing = new SigningSession();
+  signing.update("0.0.42", "first-key");
+  let finish!: () => void;
+  const held = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const submitted: string[] = [];
+  const client = createFakeClient({
+    executeQuotedSwap: async (_quote, { accountId }) => {
+      submitted.push(accountId);
+      if (submitted.length === 1) await held;
+      return { status: "confirmed", transactions: [] };
+    },
+  });
+  const options = { client, signing, autoRefreshMs: false as const };
+  const first = createSwapSession(options);
+  const second = createSwapSession(options);
+  let attempt: Promise<boolean> | undefined;
+  try {
+    const request = { from: "HBAR", to: "SAUCE", amount: "0.01" } as const;
+    await first.quote(request);
+    await second.quote(request);
+    attempt = first.execute(first.confirm());
+    expect(await second.execute(second.confirm())).toBe(false);
+
+    signing.update("0.0.99", "second-key");
+    expect(await second.execute(second.confirm())).toBe(true);
+    expect(submitted).toEqual(["0.0.42", "0.0.99"]);
+
+    signing.update("0.0.42", "first-key");
+    await second.quote(request);
+    const review = second.confirm();
+    expect(await second.execute(review)).toBe(false);
+    finish();
+    expect(await attempt).toBe(true);
+    expect(await second.execute(review)).toBe(true);
+    expect(submitted).toEqual(["0.0.42", "0.0.99", "0.0.42"]);
+  } finally {
+    finish();
+    await attempt;
+    first.dispose();
+    second.dispose();
+  }
+});
+
 test("auto-update refreshes active quotes without losing the visible quote, and pauses during confirmation", async () => {
   let count = 0;
   const requests: SwapRequest[] = [];
@@ -164,6 +210,47 @@ test("auto-update refreshes active quotes without losing the visible quote, and 
     session.cancelConfirmation();
     expect(session.current().confirmation).toBeUndefined();
     await expect.poll(() => requests.length).toBeGreaterThan(requestsAtConfirm);
+  } finally {
+    session.dispose();
+  }
+});
+
+test("a refresh already in flight cannot replace the terms opened for review", async () => {
+  const issued = makeQuote();
+  let finishRefresh!: (quote: SwapQuote) => void;
+  let refreshStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    refreshStarted = resolve;
+  });
+  let quoting = false;
+  const session = createSwapSession({
+    now: () => Date.parse("2030-01-01T00:00:00Z"),
+    autoRefreshMs: 1,
+    client: createFakeClient({
+      quoteSwap: async () => {
+        if (!quoting) {
+          quoting = true;
+          return issued;
+        }
+        return new Promise((resolve) => {
+          finishRefresh = resolve;
+          refreshStarted();
+        });
+      },
+    }),
+  });
+  session.setAccount("0.0.42");
+  session.setKey("page-only-key");
+  try {
+    await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.01" });
+    await started;
+    const review = session.confirm();
+    expect(review?.quote).toBe(issued);
+    finishRefresh(makeQuote({ amountOut: "0.125" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(session.current().confirmation).toBe(review);
+    expect(session.current().activeQuote).toBe(issued);
+    expect(await session.execute(review)).toBe(true);
   } finally {
     session.dispose();
   }

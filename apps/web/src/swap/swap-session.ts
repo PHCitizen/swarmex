@@ -22,6 +22,10 @@ export type Attempt =
   | Readonly<{
       status: "running";
       transactions: readonly SwapTransaction[];
+    }>
+  | Readonly<{
+      status: "waiting" | "skipped";
+      message: string;
     }>;
 
 export type SwapClient = Pick<
@@ -37,6 +41,8 @@ export type SwapSessionOptions = Readonly<{
   now?: () => number;
   /** Interval in ms to auto-refresh an active quote, or false to disable polling. */
   autoRefreshMs?: number | false;
+  /** Pre-quoted Council review bound to a specific wallet account without auto-refresh. */
+  reviewed?: Readonly<{ accountId: string; quote: SwapQuote }>;
 }>;
 
 export type SwapSessionState = Readonly<{
@@ -45,6 +51,8 @@ export type SwapSessionState = Readonly<{
   refreshing: boolean;
   accountId: string;
   hasKey: boolean;
+  walletInvalidated?: boolean;
+  credentialsInvalidated?: boolean;
   confirmation?: Confirmation;
   attempt?: Attempt;
   canConfirm: boolean;
@@ -52,6 +60,23 @@ export type SwapSessionState = Readonly<{
   supportedAssets: SwapClient["supportedAssets"];
   maxFee: number;
 }>;
+
+// All SwapSessions in this page use Hedera testnet, including the Debugger.
+const executingWallets = new Set<string>();
+const executionListeners = new Set<() => void>();
+
+export function isWalletExecuting(accountId: string): boolean {
+  return executingWallets.has(accountId.trim());
+}
+
+export function subscribeWalletExecution(listener: () => void): () => void {
+  executionListeners.add(listener);
+  return () => executionListeners.delete(listener);
+}
+
+function notifyWalletExecutionChanged() {
+  for (const listener of executionListeners) listener();
+}
 
 const DEFAULT_AUTO_REFRESH_MS = 15_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
@@ -67,6 +92,8 @@ function sameState(a: SwapSessionState, b: SwapSessionState) {
     a.refreshing === b.refreshing &&
     a.accountId === b.accountId &&
     a.hasKey === b.hasKey &&
+    Boolean(a.walletInvalidated) === Boolean(b.walletInvalidated) &&
+    Boolean(a.credentialsInvalidated) === Boolean(b.credentialsInvalidated) &&
     a.confirmation === b.confirmation &&
     a.attempt === b.attempt &&
     a.canConfirm === b.canConfirm &&
@@ -90,12 +117,17 @@ export class SwapSession {
   readonly #listeners = new Set<() => void>();
 
   #signingView: SigningSessionView;
+  readonly #boundAccountId?: string;
+  readonly #expectedPrivateKey?: string;
+  #walletInvalidated = false;
+  #credentialsInvalidated = false;
   #confirmation?: Confirmation;
   #attempt?: Attempt;
   #active?: AbortController;
   #snapshot: SwapSessionState;
   #activeRequest?: SwapRequest;
   #autoUpdateActive = true;
+  #autoRefreshEnabled = true;
   #refreshing = false;
   #refreshToken = 0;
   #expiryTimer?: ReturnType<typeof setTimeout>;
@@ -110,7 +142,18 @@ export class SwapSession {
     this.#signing = options.signing ?? new SigningSession();
     this.#signingView = this.#signing.current();
     this.#quotes = new SwapQuoteSession(this.#client.quoteSwap);
+    if (options.reviewed) {
+      this.#boundAccountId = options.reviewed.accountId.trim();
+      this.#walletInvalidated =
+        this.#signingView.accountId.trim() !== this.#boundAccountId;
+      const credentials = this.#signing.credentials();
+      if (!this.#walletInvalidated && this.#signingView.hasKey) {
+        this.#expectedPrivateKey = credentials.privateKey;
+      }
+      this.#quotes.seedQuote(options.reviewed.quote, this.#now());
+    }
     this.#snapshot = this.#buildState();
+    if (options.reviewed) this.#scheduleTimers();
   }
 
   #canConfirm(
@@ -119,6 +162,9 @@ export class SwapSession {
   ): quote is SwapQuote {
     return (
       !!quote &&
+      !this.#walletInvalidated &&
+      this.#attempt?.status !== "waiting" &&
+      this.#attempt?.status !== "skipped" &&
       this.#now() < Date.parse(quote.expiresAt) &&
       !this.#used.has(quote) &&
       !this.#active &&
@@ -132,6 +178,19 @@ export class SwapSession {
     if (signingView !== this.#signingView) {
       this.#signingView = signingView;
       this.#confirmation = undefined;
+    }
+    if (this.#boundAccountId !== undefined) {
+      if (signingView.accountId.trim() !== this.#boundAccountId) {
+        this.#walletInvalidated = true;
+      }
+      if (
+        !this.#walletInvalidated &&
+        this.#expectedPrivateKey !== undefined &&
+        (!signingView.hasKey ||
+          this.#signing.credentials().privateKey !== this.#expectedPrivateKey)
+      ) {
+        this.#credentialsInvalidated = true;
+      }
     }
 
     const quoteState = this.#quotes.current();
@@ -149,10 +208,14 @@ export class SwapSession {
       refreshing: this.#refreshing,
       accountId: signingView.accountId,
       hasKey: signingView.hasKey,
+      ...(this.#walletInvalidated ? { walletInvalidated: true } : {}),
+      ...(this.#credentialsInvalidated ? { credentialsInvalidated: true } : {}),
       confirmation,
       attempt: this.#attempt,
       canConfirm,
-      canExecute: confirmation !== undefined,
+      canExecute:
+        confirmation !== undefined &&
+        !executingWallets.has(signingView.accountId),
       supportedAssets: this.#client.supportedAssets,
       maxFee: this.#client.maxTransactionFeeHbar,
     };
@@ -167,7 +230,10 @@ export class SwapSession {
     }
   }
 
+  #onWalletExecutionChanged = () => this.#sync(true);
+
   #attachSources() {
+    executionListeners.add(this.#onWalletExecutionChanged);
     if (!this.#unsubQuotes) {
       this.#unsubQuotes = this.#quotes.subscribe(() => this.#sync(true));
     }
@@ -187,6 +253,7 @@ export class SwapSession {
 
   #detachSourcesIfUnused() {
     if (this.#listeners.size > 0) return;
+    executionListeners.delete(this.#onWalletExecutionChanged);
     this.#unsubQuotes?.();
     this.#unsubQuotes = undefined;
     this.#unsubSigning?.();
@@ -211,6 +278,7 @@ export class SwapSession {
   }
 
   #isAutoRefreshPaused() {
+    if (!this.#autoRefreshEnabled || this.#refreshing) return true;
     const state = this.#buildState();
     return (
       state.attempt?.status === "running" || state.confirmation !== undefined
@@ -259,14 +327,15 @@ export class SwapSession {
     const request = this.#activeRequest;
     const token = ++this.#refreshToken;
     this.#setRefreshing(true);
+    if (token !== this.#refreshToken) return;
     try {
       await this.#quotes.getQuote(request, { background: true });
     } finally {
       if (token === this.#refreshToken) {
         this.#setRefreshing(false);
-      }
-      if (this.#autoUpdateActive && this.#activeRequest === request) {
-        this.#scheduleTimers();
+        if (this.#autoUpdateActive && this.#activeRequest === request) {
+          this.#scheduleTimers();
+        }
       }
     }
   }
@@ -291,6 +360,13 @@ export class SwapSession {
     this.#scheduleTimers();
   };
 
+  /** Control polling without pausing quote expiry. */
+  setAutoRefreshEnabled(enabled: boolean) {
+    if (enabled === this.#autoRefreshEnabled) return;
+    this.#autoRefreshEnabled = enabled;
+    this.#scheduleTimers();
+  }
+
   /** Pause timers without discarding the active request or credentials. */
   stop = () => {
     this.#autoUpdateActive = false;
@@ -299,14 +375,15 @@ export class SwapSession {
     this.#setRefreshing(false);
   };
 
-  /** Permanently tear down timers, active quote requests, and listeners. */
+  /** Tear down pending work and listeners without changing shared credentials. */
   dispose = () => {
+    this.#listeners.clear();
+    this.#detachSourcesIfUnused();
     this.stop();
     this.#activeRequest = undefined;
-    this.#unsubQuotes?.();
-    this.#unsubQuotes = undefined;
-    this.#unsubSigning?.();
-    this.#unsubSigning = undefined;
+    this.#confirmation = undefined;
+    this.#quotes.invalidate();
+    this.#active?.abort();
   };
 
   /** Request a live quote and keep it auto-updated while active. */
@@ -350,7 +427,12 @@ export class SwapSession {
       quote: state.activeQuote,
     });
     this.#confirmation = confirmation;
-    // Pause background refresh while the user reviews this exact quote.
+    // Even a refresh already in flight cannot replace the terms under review.
+    if (this.#refreshing) {
+      this.#quotes.discardPending();
+      this.#refreshToken++;
+      this.#refreshing = false;
+    }
     if (this.#refreshTimer !== undefined) {
       clearTimeout(this.#refreshTimer);
       this.#refreshTimer = undefined;
@@ -368,14 +450,84 @@ export class SwapSession {
     this.#scheduleTimers();
   };
 
+  /** Record that an automatic entry is waiting for the wallet's execution slot. */
+  setWaiting = (message: string) => {
+    if (this.#attempt && this.#attempt.status !== "waiting") return;
+    if (
+      this.#attempt?.status === "waiting" &&
+      this.#attempt.message === message
+    ) {
+      return;
+    }
+    this.#attempt = { status: "waiting", message };
+    this.#sync(true);
+  };
+
+  /** Record that an automatic entry was skipped without submitting or falling back to manual review. */
+  skip = (message: string) => {
+    if (this.#attempt && this.#attempt.status !== "waiting") return;
+    this.#clearTimers();
+    const activeQuote = this.current().activeQuote;
+    if (activeQuote) this.#used.add(activeQuote);
+    this.#confirmation = undefined;
+    this.#attempt = { status: "skipped", message };
+    this.#sync(true);
+  };
+
+  /** Return why a reviewed session cannot auto-submit, or undefined when session invariants hold. */
+  reviewedInvalidReason = (): string | undefined => {
+    const state = this.current();
+    if (
+      this.#boundAccountId === undefined ||
+      this.#walletInvalidated ||
+      state.accountId.trim() !== this.#boundAccountId
+    ) {
+      return "The selected wallet changed since Ward's review.";
+    }
+    if (this.#credentialsInvalidated) {
+      return "Signing credentials changed since Ward's review.";
+    }
+    if (!state.hasKey) {
+      return "Signing key is missing for this wallet.";
+    }
+    if (!isNumericTestnetAccountId(this.#boundAccountId)) {
+      return "The selected wallet is not a valid Hedera testnet account.";
+    }
+    const quote = state.activeQuote;
+    const expiresAtMs = quote ? Date.parse(quote.expiresAt) : Number.NaN;
+    if (
+      state.quoteState.status !== "quoted" ||
+      !quote ||
+      !Number.isFinite(expiresAtMs) ||
+      this.#now() >= expiresAtMs ||
+      this.#used.has(quote)
+    ) {
+      return "Council quote expired before submission.";
+    }
+    return undefined;
+  };
+
+  /** Execute an eligible automatic Council PASS quote without human confirmation. */
+  executeAutomatic = async (): Promise<boolean> => {
+    if (this.#attempt && this.#attempt.status !== "waiting") return false;
+    if (this.reviewedInvalidReason() || this.#active) return false;
+    const state = this.current();
+    const quote = state.activeQuote;
+    if (!quote || executingWallets.has(state.accountId)) return false;
+    return this.#runExecution(quote);
+  };
+
   /** Execute a confirmed swap attempt once. */
   execute = async (confirmation?: Confirmation): Promise<boolean> => {
     const state = this.current();
     const target = confirmation ?? state.confirmation;
-    if (!target || target !== state.confirmation) {
+    if (!state.canExecute || !target || target !== state.confirmation) {
       return false;
     }
+    return this.#runExecution(target.quote);
+  };
 
+  async #runExecution(quote: SwapQuote): Promise<boolean> {
     const credentials: SigningCredentials = this.#signing.credentials();
     const active = new AbortController();
     this.#clearTimers();
@@ -383,34 +535,28 @@ export class SwapSession {
     this.#refreshToken++;
     this.#refreshing = false;
     this.#active = active;
-    this.#used.add(target.quote);
+    this.#used.add(quote);
     this.#confirmation = undefined;
     this.#attempt = { status: "running", transactions: [] };
-    this.#sync(true);
+    executingWallets.add(credentials.accountId);
 
     let transactions: readonly SwapTransaction[] = [];
     try {
-      const outcome = await this.#client.executeQuotedSwap(
-        target.quote,
-        credentials,
-        {
-          signal: active.signal,
-          onTransaction: (update) => {
-            if (this.#active !== active) return;
-            transactions = [
-              ...transactions.filter(({ id }) => id !== update.id),
-              update,
-            ];
-            this.#attempt = { status: "running", transactions };
-            this.#sync(true);
-          },
-        },
-      );
-      this.#active = undefined;
-      this.#attempt = outcome;
       this.#sync(true);
+      notifyWalletExecutionChanged();
+      this.#attempt = await this.#client.executeQuotedSwap(quote, credentials, {
+        signal: active.signal,
+        onTransaction: (update) => {
+          if (this.#active !== active) return;
+          transactions = [
+            ...transactions.filter(({ id }) => id !== update.id),
+            update,
+          ];
+          this.#attempt = { status: "running", transactions };
+          this.#sync(true);
+        },
+      });
     } catch {
-      this.#active = undefined;
       const uncertain = transactions.some(
         ({ status }) => status === "submitting" || status === "unknown",
       );
@@ -421,10 +567,14 @@ export class SwapSession {
           : "Could not start the swap. Get a fresh quote.",
         transactions,
       };
+    } finally {
+      this.#active = undefined;
+      executingWallets.delete(credentials.accountId);
       this.#sync(true);
+      notifyWalletExecutionChanged();
     }
     return true;
-  };
+  }
 
   setAccount = (accountId: string) => {
     this.#signing.update(accountId);
@@ -442,7 +592,7 @@ export class SwapSession {
     this.stop();
     this.#activeRequest = undefined;
     this.#active?.abort();
-    this.clearKey();
+    if (this.#signing.current().hasKey) this.clearKey();
   };
 }
 
