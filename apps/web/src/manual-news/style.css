@@ -1,13 +1,21 @@
 main.manual-news {
   box-sizing: border-box;
   height: auto;
-  max-width: 48rem;
+  max-width: 72rem;
   margin-inline: auto;
   padding: 1.5rem;
 }
 
 .manual-news a {
   color: inherit;
+}
+
+.manual-news-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+  align-items: start;
 }
 
 .manual-news form,
@@ -17,7 +25,7 @@ main.manual-news {
 }
 
 .manual-news form {
-  max-width: 34rem;
+  min-width: 0;
   gap: 1rem;
   padding: 1rem;
   border: 1px solid #5c7484;
@@ -29,6 +37,12 @@ main.manual-news {
   padding: 0.5rem;
 }
 
-.manual-news button {
-  justify-self: start;
+.manual-news input {
+  min-width: 0;
+}
+
+.manual-news-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }

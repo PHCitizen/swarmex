@@ -21,6 +21,8 @@ Select that config with `SWARMEX_API_CONFIG`. If the test API runs on a differen
 
 ## Send an item
 
-Open `/manual-news` on the web app. Enter a source display name, an absolute HTTP(S) source URL without credentials or a fragment, and a headline, then press **Send**. The URL is attribution only; it is not fetched. The form stays filled so you can send it again, but it does not store drafts across reloads.
+Open `/manual-news` on the web app and choose **Add News Preset**. Enter a source display name, an absolute HTTP(S) source URL without credentials or a fragment, and a headline. The URL is attribution only; it is not fetched.
+
+Presets save automatically in this browser, including incomplete drafts. Press **Send** on the card you want to submit. Only that card sends, and it shows its own result without clearing the draft. Use **Delete** to remove a preset from this browser; this does not remove any previously submitted News Items.
 
 A successful send commits one item before emitting `news:added`, then emits `news:item` for live delivery. Each send gets a fresh identity. To observe live delivery in the game, keep the game open in another tab: the stream does not replay stored items. A successful submission confirms storage, not a Council verdict.
