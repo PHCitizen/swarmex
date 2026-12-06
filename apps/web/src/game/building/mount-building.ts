@@ -9,6 +9,7 @@ import {
   drawCharacter,
   drawSleepingMira,
 } from "../character/character-art";
+import { drawCityDistricts } from "../districts/district-art";
 import { drawFair, drawFairMotion } from "../fair/fair-art";
 import type { Game } from "../game";
 import { mailbox } from "../news/city-layout";
@@ -348,7 +349,11 @@ export function mountBuilding(
         // 3. Draw connecting roads linking placed filler areas.
         drawFillerRoads(this, fillerLayout.roads);
 
-        // 4. Paint the pedestrian network, the west park, and the World of
+        // 4. Fill the reserved plots and open parcels with backdrop city
+        //    blocks so the map reads as built-up at full zoom-out.
+        drawCityDistricts(this);
+
+        // 5. Paint the pedestrian network, the west park, and the World of
         //    SWARMEX fairground that fills the empty north-east ground.
         drawCitySidewalks(this);
         drawPark(this);

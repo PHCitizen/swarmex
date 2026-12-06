@@ -49,8 +49,14 @@ crossing, and keep their distance from each other.
 - Nothing here changes the News District, delivery routes, Council, or News
   Reader behaviour.
 
-The park, its attractions, the sidewalks, the signs, the traffic, and the
-fairground are documented in [SWARMEX World of Fun](world-of-fun.md).
+At full zoom-out the map is built up rather than empty: backdrop city blocks fill
+the reserved News District plots and the parcels between the park, the farms,
+and the lanes, and the news layer paints over its own plot when an outlet
+arrives.
+
+The park, its attractions, the sidewalks, the signs, the traffic, the fairground,
+and the backdrop blocks are documented in
+[SWARMEX World of Fun](world-of-fun.md).
 
 ## Events and behavior
 

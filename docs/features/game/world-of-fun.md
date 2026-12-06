@@ -118,6 +118,28 @@ map inside it is bare canvas.
   third of all trips head for the fair. The walker population rose to 20 (cap
   24) so the larger map still feels busy.
 
+## Backdrop city blocks
+
+Zoomed all the way out, the map still had bare land: the eight reserved News
+District plots are invisible until a provider publishes, and a few parcels
+between the park, the farms, and the lanes were never claimed. `districts/`
+fills them with dense city massing (`district-blocks.ts`, `district-art.ts`).
+
+- Every reserved outlet plot carries two neighbouring backdrop buildings with
+  a back alley, sized inside the same 85 px reserve the news system allocates,
+  and set back far enough to leave the loading bay and the lower-south delivery
+  corridor clear. When a real outlet appears, the news layer paints over its
+  plot, so the outlet reads as one building in a dense block.
+- Three free parcels are filled outright: a west shop row (x -184..-100),
+  a south band under the lower plots, and an east pocket beside the transit
+  lot. Nothing else in the world is larger than 40 x 30 px any more.
+- Each block has a plot pad, wall slab, roof plant (condensers, water tank,
+  penthouse, dish), a lit-window grid, and a short label from the city
+  vocabulary (`NODE`, `LEDGER`, `ORACLE`, `DEFI`, ...).
+- The blocks are static art only: they add no layout, no walkable ground, and
+  no reserved footprints, so the News District, the park, the fairground, and
+  the walker/traffic systems behave exactly as before.
+
 ## Gaps this deliberately leaves
 
 - No player-controlled walking, dialogue, quests, or economy hooks for the
