@@ -1,0 +1,48 @@
+main.manual-news {
+  box-sizing: border-box;
+  height: auto;
+  max-width: 72rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+}
+
+.manual-news a {
+  color: inherit;
+}
+
+.manual-news-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  margin-top: 1rem;
+  align-items: start;
+}
+
+.manual-news form,
+.manual-news label {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.manual-news form {
+  min-width: 0;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid #5c7484;
+  border-radius: 0.5rem;
+}
+
+.manual-news :is(input, button) {
+  font: inherit;
+  padding: 0.5rem;
+}
+
+.manual-news input {
+  min-width: 0;
+}
+
+.manual-news-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

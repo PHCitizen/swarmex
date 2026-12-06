@@ -11,6 +11,8 @@ test("the news stream forwards news:item events as server-sent data frames", asy
   assert.ok(response.body);
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 
+  assert.equal((await reader.read()).value, ": connected\n\n");
+
   const payload = {
     type: "news:item" as const,
     sourceUrl: "https://example.com/rss",

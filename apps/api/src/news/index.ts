@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import type { AppEvent } from "../app-event";
 import {
@@ -13,6 +14,11 @@ export type NewsItem = {
   title: string;
   sourceDisplayName: string;
 };
+
+export type ManualNewsDraft = Pick<
+  NewsItem,
+  "sourceUrl" | "sourceDisplayName" | "title"
+>;
 
 export type NewsOptions = {
   databasePath: string;
@@ -42,6 +48,8 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
     INSERT INTO news_items (source_url, identity, title, source_display_name)
     VALUES (?, ?, ?, ?)
     ON CONFLICT (source_url, identity) DO NOTHING
+    RETURNING cursor, source_url AS sourceUrl, identity, title,
+              source_display_name AS sourceDisplayName
   `);
   const read = database.prepare(`
     SELECT cursor, source_url AS sourceUrl, identity, title,
@@ -54,40 +62,49 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
   let stopWorkers: (() => Promise<void>)[] | undefined;
   let stopping: Promise<void> | undefined;
 
-  function save(source: FeedSource, items: FetchedItem[]): void {
-    const before = (current.get() as { cursor: number }).cursor;
-    let added = 0;
+  function save(
+    source: Pick<FeedSource, "url" | "displayName">,
+    items: FetchedItem[],
+  ): NewsItem[] {
+    const added: NewsItem[] = [];
     database.exec("BEGIN");
     try {
       for (const item of items) {
-        added += Number(
-          insert.run(source.url, item.identity, item.title, source.displayName)
-            .changes,
-        );
+        const row = insert.get(
+          source.url,
+          item.identity,
+          item.title,
+          source.displayName,
+        ) as NewsItem | undefined;
+        if (row) added.push(row);
       }
       database.exec("COMMIT");
     } catch (error) {
       database.exec("ROLLBACK");
       throw error;
     }
-    if (added === 0) return;
-    events.dispatchEvent({ type: "news:added" });
-    // Read the committed rows back so the payload matches storage exactly.
-    // Only genuinely inserted rows have cursors above `before`, so retries
-    // and duplicate-only polls never produce another `news:item`.
-    for (const item of read.all(before) as NewsItem[]) {
-      events.dispatchEvent({
-        type: "news:item",
-        sourceUrl: item.sourceUrl,
-        sourceDisplayName: item.sourceDisplayName,
-        identity: item.identity,
-        title: item.title,
-        cursor: item.cursor,
-      });
+    if (added.length > 0) {
+      events.dispatchEvent({ type: "news:added" });
+      for (const item of added)
+        events.dispatchEvent({ ...item, type: "news:item" });
     }
+    return added;
   }
 
   return {
+    submitManual({
+      sourceUrl,
+      sourceDisplayName,
+      title,
+    }: ManualNewsDraft): NewsItem {
+      if (stopping) throw new Error("Cannot submit to a stopped News module.");
+      const [item] = save({ url: sourceUrl, displayName: sourceDisplayName }, [
+        { identity: `manual:${randomUUID()}`, title },
+      ]);
+      if (!item)
+        throw new Error("Could not assign a unique manual News Item identity.");
+      return item;
+    },
     currentCursor(): number {
       return (current.get() as { cursor: number }).cursor;
     },

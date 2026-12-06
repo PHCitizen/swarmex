@@ -44,6 +44,8 @@ export function createNewsStream(
         }
       };
       unsubscribe = events.addEventListener("news:item", send);
+      // Flush response headers without waiting for the first item or heartbeat.
+      controller.enqueue(encoder.encode(": connected\n\n"));
       heartbeat = setInterval(() => {
         if (closed) return;
         try {

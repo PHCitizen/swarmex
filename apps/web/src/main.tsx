@@ -32,6 +32,8 @@ const DevDebugger = import.meta.env.DEV
     })
   : null;
 
+const ManualNewsPage = lazy(() => import("./manual-news/manual-news-page"));
+
 function App() {
   const host = useRef<HTMLElement>(null);
   const floorView = useRef(fittedFloorView);
@@ -239,6 +241,12 @@ if (!root) throw new Error("Missing application root");
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    {window.location.pathname.replace(/\/$/, "") === "/manual-news" ? (
+      <Suspense fallback={null}>
+        <ManualNewsPage />
+      </Suspense>
+    ) : (
+      <App />
+    )}
   </StrictMode>,
 );
