@@ -27,7 +27,7 @@ export const fairCarouselApron: Area = {
   width: 78,
   height: 50,
 };
-export const fairKartWalk: Area = { x: 342, y: -34, width: 110, height: 12 };
+export const fairKartApron: Area = { x: 344, y: -40, width: 56, height: 12 };
 
 export const fairWalkAreas: readonly Area[] = [
   fairMidway,
@@ -39,7 +39,7 @@ export const fairWalkAreas: readonly Area[] = [
   fairUpperWalk,
   fairWheelApron,
   fairCarouselApron,
-  fairKartWalk,
+  fairKartApron,
 ];
 
 export type RideKind =
@@ -119,7 +119,7 @@ export const rides: readonly Ride[] = [
   {
     id: "go-karts",
     label: "GASLESS KARTS",
-    area: { x: 344, y: -140, width: 52, height: 100 },
+    area: { x: 344, y: -156, width: 52, height: 116 },
     accent: 0xffbf53,
   },
   {

@@ -21,6 +21,9 @@ import {
   cityBlockAreas,
   cityBlocks,
   eastPocketParcel,
+  farmGapParcel,
+  forecourtParcel,
+  stationBackParcel,
   southBandParcel,
   southEastBandParcel,
   southWestBandParcel,
@@ -60,6 +63,9 @@ test("every backdrop block fills a reserved plot or a free parcel", () => {
     eastPocketParcel,
     southWestBandParcel,
     southEastBandParcel,
+    farmGapParcel,
+  forecourtParcel,
+  stationBackParcel,
   ];
   for (const block of cityBlocks) {
     expect(

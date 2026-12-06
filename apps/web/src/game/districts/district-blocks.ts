@@ -107,6 +107,24 @@ export const southEastBandParcel: Area = {
   width: 196,
   height: 28,
 };
+// The strip between the GPU Farm and the Solar Farm. The conduit runs cross it,
+// so the buildings sit in the gaps between those trenches.
+export const farmGapParcel: Area = { x: -168, y: 236, width: 156, height: 22 };
+// The band behind the Swap Station, between the station pad and the south lane.
+export const stationBackParcel: Area = {
+  x: 404,
+  y: 244,
+  width: 192,
+  height: 24,
+};
+// The pocket beside the SWARMEX PARK sign, between the building and the lane.
+export const forecourtParcel: Area = { x: 58, y: 266, width: 26, height: 28 };
+
+const farmGapBuildings: readonly Area[] = [
+  { x: -168, y: 236, width: 28, height: 22 },
+  { x: -112, y: 236, width: 44, height: 22 },
+  { x: -40, y: 236, width: 28, height: 22 },
+];
 
 function shopsInParcel(
   id: string,
@@ -137,6 +155,15 @@ export const cityBlocks: readonly CityBlock[] = [
   ...shopsInParcel("east", eastPocketParcel, 2, 14),
   ...shopsInParcel("southwest", southWestBandParcel, 3, 17),
   ...shopsInParcel("southeast", southEastBandParcel, 5, 20),
+  ...shopsInParcel("station", stationBackParcel, 4, 27),
+  ...shopsInParcel("forecourt", forecourtParcel, 1, 31),
+  ...farmGapBuildings.map((area, index) => ({
+    id: `farmgap-${index}`,
+    area,
+    reserved: false,
+    seed: 24 + index * 5,
+    label: labels[24 + index],
+  })),
 ];
 
 export const cityBlockAreas: readonly Area[] = cityBlocks.map(

@@ -40,7 +40,6 @@ export type DestinationId =
   | "mining-zone"
   | "crypto-plaza"
   | "playground"
-  | "staking-lounge"
   | "world-of-swarmex"
   | "token-wheel"
   | "swirl"
@@ -66,7 +65,7 @@ export const walkNodes: readonly WalkNode[] = [
   { id: "west-park", x: 8, y: -20, kind: "path" },
   { id: "west-north-walk", x: 8, y: 12, kind: "path" },
   { id: "west-mid-north", x: 8, y: 140, kind: "path" },
-  { id: "west-staking", x: 8, y: 247, kind: "path" },
+  { id: "west-farms", x: 8, y: 247, kind: "path" },
   { id: "west-mid", x: 8, y: 270, kind: "path" },
   { id: "west-mid-south", x: 8, y: 390, kind: "path" },
   { id: "west-playground", x: 8, y: 410, kind: "path" },
@@ -160,9 +159,6 @@ export const walkNodes: readonly WalkNode[] = [
   { id: "playground-east", x: -30, y: 410, kind: "park" },
   { id: "playground-mid", x: -90, y: 410, kind: "park" },
   { id: "playground-west", x: -150, y: 410, kind: "park" },
-  { id: "staking-east", x: -32, y: 247, kind: "plaza" },
-  { id: "staking-mid", x: -90, y: 247, kind: "plaza" },
-  { id: "staking-west", x: -148, y: 247, kind: "plaza" },
 
   // World of SWARMEX: a midway along the north outlets, three spokes, a
   // cross walk, and the ride aprons.
@@ -194,8 +190,8 @@ export const walkNodes: readonly WalkNode[] = [
   { id: "swirl-gate", x: 690, y: -22, kind: "plaza" },
   { id: "swirl-deck", x: 690, y: -44, kind: "plaza" },
   { id: "swirl-east", x: 732, y: -44, kind: "path" },
-  { id: "kart-gate", x: 404, y: -28, kind: "path" },
-  { id: "kart-view", x: 368, y: -28, kind: "path" },
+  { id: "kart-gate", x: 404, y: -34, kind: "path" },
+  { id: "kart-view", x: 368, y: -34, kind: "path" },
 
   // Crypto Plaza between the main building and the south lane.
   { id: "crypto-north", x: 256, y: 340, kind: "plaza" },
@@ -228,8 +224,8 @@ const authoredWalkEdges: readonly (readonly [string, string])[] = [
   ["west-boulevard", "west-park"],
   ["west-park", "west-north-walk"],
   ["west-north-walk", "west-mid-north"],
-  ["west-mid-north", "west-staking"],
-  ["west-staking", "west-mid"],
+  ["west-mid-north", "west-farms"],
+  ["west-farms", "west-mid"],
   ["west-mid", "west-mid-south"],
   ["west-mid-south", "west-playground"],
   ["west-playground", "west-south"],
@@ -320,9 +316,6 @@ const authoredWalkEdges: readonly (readonly [string, string])[] = [
   ["west-playground", "playground-east"],
   ["playground-east", "playground-mid"],
   ["playground-mid", "playground-west"],
-  ["west-staking", "staking-east"],
-  ["staking-east", "staking-mid"],
-  ["staking-mid", "staking-west"],
 
   // World of SWARMEX.
   ["shoulder-north", "shoulder-fair"],
@@ -547,12 +540,6 @@ export const destinations: readonly Destination[] = [
     id: "block-bumpers",
     label: "Block Bumpers",
     nodes: ["bumper-east", "spoke-mid-top"],
-    weight: 1,
-  },
-  {
-    id: "staking-lounge",
-    label: "Staking Lounge",
-    nodes: ["staking-mid", "staking-west"],
     weight: 1,
   },
 ];

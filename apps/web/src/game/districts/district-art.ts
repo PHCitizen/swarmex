@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { pixelLettering } from "../building/pixel-lettering";
+import { initialViewBounds, worldBounds } from "../building/world-layout";
 import { type CityBlock, cityBlocks } from "./district-blocks";
 
 // Backdrop massing in the same pixel idiom as the News District: a plot pad, a
@@ -149,12 +150,79 @@ function drawBlock(graphics: Phaser.GameObjects.Graphics, block: CityBlock) {
 }
 
 /**
+ * Paints the padding ring around the fitted view. At full zoom-out the frame is
+ * a ring of rooftops around the city instead of bare canvas, so the map reads
+ * as one built-up place edge to edge.
+ */
+function drawEdgeCarpet(graphics: Phaser.GameObjects.Graphics) {
+  const right = initialViewBounds.x + initialViewBounds.width;
+  const bottom = initialViewBounds.y + initialViewBounds.height;
+  const strips = [
+    {
+      x: worldBounds.x,
+      y: worldBounds.y,
+      width: worldBounds.width,
+      height: initialViewBounds.y - worldBounds.y,
+      horizontal: true,
+    },
+    {
+      x: worldBounds.x,
+      y: bottom,
+      width: worldBounds.width,
+      height: worldBounds.y + worldBounds.height - bottom,
+      horizontal: true,
+    },
+    {
+      x: worldBounds.x,
+      y: initialViewBounds.y,
+      width: initialViewBounds.x - worldBounds.x,
+      height: initialViewBounds.height,
+      horizontal: false,
+    },
+    {
+      x: right,
+      y: initialViewBounds.y,
+      width: worldBounds.x + worldBounds.width - right,
+      height: initialViewBounds.height,
+      horizontal: false,
+    },
+  ];
+  for (const strip of strips) {
+    if (strip.width <= 0 || strip.height <= 0) continue;
+    graphics.fillStyle(ink).fillRect(strip.x, strip.y, strip.width, strip.height);
+    graphics
+      .fillStyle(0x1d2b33)
+      .fillRect(strip.x, strip.y, strip.width - 1, strip.height - 1);
+    const span = strip.horizontal ? strip.width : strip.height;
+    let tile = 0;
+    for (let offset = 2; offset < span - 4; offset += 9) {
+      const palette = palettes[tile % palettes.length];
+      tile++;
+      const tileX = strip.horizontal ? strip.x + offset : strip.x + 1;
+      const tileY = strip.horizontal ? strip.y + 1 : strip.y + offset;
+      const tileWidth = strip.horizontal ? 6 : strip.width - 2;
+      const tileHeight = strip.horizontal ? strip.height - 2 : 6;
+      graphics
+        .fillStyle(palette.wall)
+        .fillRect(tileX, tileY, tileWidth, tileHeight);
+      graphics
+        .fillStyle(palette.roof)
+        .fillRect(tileX, tileY, tileWidth, 1);
+      if (tile % 2 === 0) {
+        graphics.fillStyle(palette.glow).fillRect(tileX + 2, tileY + 2, 2, 1);
+      }
+    }
+  }
+}
+
+/**
  * Paints the backdrop city massing. Drawn before the dynamic news layer, so a
  * real outlet always wins the plot it is assigned.
  */
 export function drawCityDistricts(scene: Phaser.Scene) {
   const ground = scene.add.graphics().setDepth(0);
   const details = scene.add.graphics().setDepth(1);
+  drawEdgeCarpet(ground);
   for (const block of cityBlocks) {
     // Street strip in front of each block ties it to the lane it faces.
     ground

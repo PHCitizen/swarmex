@@ -16,7 +16,6 @@ ground the city already leaves free. No new buildings were introduced.
 | Mining Zone | South of Trading Arcade | Two rig halls with conveyor runs, cooling vents, and amber work lights |
 | Crypto Plaza | Between the main building and the south lane | Fountain courtyard, market kiosks (`SHOP`, `CAFE`, `SWAP`, `MINT`), benches, stage, and planters |
 | Playground | West promenade, south end | Climbing frames, swing, sand pit, and a painted hopscotch run |
-| Staking Lounge | West promenade, mid map | Timber loungers, parasols, and a bar counter along a garden walk |
 | Break Plaza / Transit Lot | Filler areas south of the avenue | Existing civic courtyard fountain and courier apron, now stitched to the walkway network |
 
 Every attraction carries a pixel-lettered plaque, so the park reads as a
@@ -45,9 +44,9 @@ sidewalk cannot drift away from the route that uses it.
   both use it, so a sign is guaranteed to sit on open ground clear of the
   pavement, the crossings, the roads, and every building footprint, and still
   within 24 px of the walk it points along.
-- **Park promenades**: the boulevard, garden walk, arcade walk, and the two
-  connectors into the Playground and Staking Lounge are paved in the same
-  paver vocabulary, so park paths look like an extension of the sidewalk.
+- **Park promenades**: the boulevard, garden walk, the arcade walk, the kart
+  apron, and the connector into the Playground are paved in the same paver
+  vocabulary, so park paths look like an extension of the sidewalk.
 - **Gateway**: the park entrance on the boulevard, where the west promenade
   arrives, is inlaid with an `SWARMEX / PARK` wordmark. It is paving plus
   bollards and planters, so it marks the entrance without adding a building or
@@ -58,12 +57,12 @@ sidewalk cannot drift away from the route that uses it.
 - The graph is authored, not derived from a second whole-world nav grid. Nodes
   are `path`, `plaza`, `park`, or `bench`, and every edge runs over pavement the
   art actually draws.
-- A fixed pool of walkers (14 by default, capped at 18) spawns once from
+- A fixed pool of walkers (20 by default, capped at 24) spawns once from
   distinct nodes and keeps its identity for the session.
 - Destinations are weighted: Coin Park, Crypto Plaza, the avenue promenade, the
   north and west walks, Break Plaza, Token Garden, Trading Arcade, the NFT
-  Gallery, the Mining Zone, the Playground, the Staking Lounge, and the
-  Transit Lot.
+  Gallery, the Mining Zone, the Playground, the Transit Lot, and the nine
+  fairground stops.
 - Walkers never enter the avenue, the driveway, or the delivery lanes except on
   a painted crossing, and never cross a building or empty map ground. Tests in
   `apps/web/tests/pedestrians.spec.ts` assert each of these properties against
@@ -116,6 +115,9 @@ map inside it is bare canvas.
   in the per-frame graphics pass, like the walkers and cars.
 - **Life:** the midway has lamps, benches, trees, planters, pennants, a token
   booth, and a snack stand.
+- **Karts:** `GASLESS KARTS` sits on the fair's west apron with one entrance
+  apron joining the gate plaza, so the circuit is not wedged between two
+  walkways.
 - **Destinations:** nine pedestrian destinations (`world-of-swarmex`,
   `token-wheel`, `swirl`, `swings`, `tea-cups`, `whale-hunt`, `go-karts`,
   `coin-coaster`, `block-bumpers`) are weighted so a good share of all trips
@@ -128,7 +130,9 @@ extent plus a hairline margin), so a laptop screen holds every district at once
 with no panning. `worldBounds` is that view plus a 10 px padding ring, and
 `minFloorZoom` is 0.9: zooming out reveals a thin border around the city and
 nothing more, while panning clamps the visible window inside the world so the
-city can never be shoved half off the screen.
+city can never be shoved half off the screen. That border is painted too: the
+padding ring is a carpet of rooftops (`drawEdgeCarpet`), so the frame is
+built-up city edge to edge instead of bare canvas.
 
 ## Backdrop city blocks
 

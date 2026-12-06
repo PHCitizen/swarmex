@@ -9,8 +9,7 @@ export type AttractionKind =
   | "nft-gallery"
   | "mining-zone"
   | "crypto-plaza"
-  | "playground"
-  | "staking-lounge";
+  | "playground";
 
 export type ParkAttraction = Readonly<{
   id: AttractionKind;
@@ -44,13 +43,11 @@ export const playgroundWalk: Area = {
   width: 148,
   height: 12,
 };
-export const stakingLink: Area = { x: -24, y: 241, width: 24, height: 12 };
-export const stakingWalk: Area = { x: -160, y: 241, width: 136, height: 12 };
 
-// Paved aprons that stitch the Playground and Staking Lounge into the shared
-// west promenade. They cross the gap between an attraction plot and the
-// sidewalk, so they belong to the park walkways rather than either plot.
-export const parkConnectors: readonly Area[] = [playgroundLink, stakingLink];
+// The apron that stitches the Playground into the shared west promenade. It
+// crosses the gap between the plot and the sidewalk, so it belongs to the park
+// walkways rather than the plot.
+export const parkConnectors: readonly Area[] = [playgroundLink];
 
 export const parkAttractions: readonly ParkAttraction[] = [
   {
@@ -132,21 +129,6 @@ export const parkAttractions: readonly ParkAttraction[] = [
       { x: -160, y: 420, width: 34, height: 14 },
       { x: -116, y: 420, width: 30, height: 14 },
       { x: -70, y: 420, width: 30, height: 14 },
-    ],
-  },
-  {
-    id: "staking-lounge",
-    label: "STAKING LOUNGE",
-    area: { x: -160, y: 234, width: 136, height: 26 },
-    accent: 0x8ed1ff,
-    paths: [stakingWalk],
-    solids: [
-      { x: -156, y: 235, width: 40, height: 5 },
-      { x: -100, y: 235, width: 40, height: 5 },
-      { x: -44, y: 235, width: 16, height: 5 },
-      { x: -156, y: 254, width: 40, height: 5 },
-      { x: -100, y: 254, width: 40, height: 5 },
-      { x: -44, y: 254, width: 16, height: 5 },
     ],
   },
 ];

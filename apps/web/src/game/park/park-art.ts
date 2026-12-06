@@ -451,30 +451,6 @@ function drawPlaygroundDetails(
   drawBench(graphics, -96, 438);
 }
 
-function drawLoungeDetails(
-  graphics: Phaser.GameObjects.Graphics,
-  attraction: ParkAttraction,
-) {
-  // Glass canopy ribs above the terrace, tinted with the lounge accent.
-  graphics.fillStyle(attraction.accent, 0.28).fillRect(-158, 235, 132, 5);
-  graphics.fillStyle(attraction.accent, 0.18).fillRect(-158, 253, 132, 5);
-  for (let x = -156; x < -26; x += 14) {
-    graphics.fillStyle(steel).fillRect(x, 235, 1, 5);
-    graphics.fillStyle(steel).fillRect(x, 253, 1, 5);
-    graphics.fillStyle(amber).fillCircle(x + 7, 240, 1);
-    graphics.fillStyle(mint).fillCircle(x + 7, 252, 1);
-  }
-  // Couches and planters tucked under the canopy.
-  for (const x of [-150, -118, -86, -54, -32]) {
-    graphics.fillStyle(ink).fillRect(x - 4, 237, 10, 3);
-    graphics.fillStyle(coral).fillRect(x - 3, 238, 8, 2);
-  }
-  drawPlanter(graphics, -160, 236, 12, 4, mint);
-  drawPlanter(graphics, -24, 236, 6, 4, amber);
-  drawLamp(graphics, -148, 247, attraction.accent);
-  drawLamp(graphics, -40, 247, amber);
-}
-
 const drawDetail: Record<
   ParkAttraction["id"],
   (graphics: Phaser.GameObjects.Graphics, attraction: ParkAttraction) => void
@@ -485,7 +461,6 @@ const drawDetail: Record<
   "mining-zone": drawMiningDetails,
   "crypto-plaza": drawPlazaDetails,
   playground: drawPlaygroundDetails,
-  "staking-lounge": drawLoungeDetails,
 };
 
 const baseColors: Record<ParkAttraction["id"], number> = {
@@ -495,7 +470,6 @@ const baseColors: Record<ParkAttraction["id"], number> = {
   "mining-zone": 0x2b2b25,
   "crypto-plaza": 0x243843,
   playground: 0x2b3a33,
-  "staking-lounge": 0x23384a,
 };
 
 /** Draws the SWARMEX Park attractions, their paving, props, and signs. */
@@ -542,11 +516,7 @@ export function drawPark(scene: Phaser.Scene) {
   const details = scene.add.graphics().setDepth(1);
   for (const attraction of parkAttractions) {
     drawDetail[attraction.id](details, attraction);
-    // The Staking Lounge reads from its loungers and parasols alone: it is the
-    // one attraction without a name plaque.
-    if (attraction.id !== "staking-lounge") {
-      drawPlaque(details, attraction, attraction.area.y + 1);
-    }
+    drawPlaque(details, attraction, attraction.area.y + 1);
   }
   drawGateway(details);
 }
