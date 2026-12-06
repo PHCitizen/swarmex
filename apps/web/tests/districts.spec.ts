@@ -121,8 +121,10 @@ test("blocks stay inside the world and keep clear of every reserve pad", () => {
   // The reserved plots exist so a news outlet can claim any of them: a backdrop
   // block may sit inside its own plot, but two plots never trade blocks.
   expect(cityBlockAreas.length).toBe(cityBlocks.length);
+  // Every reserve carries a pair of backdrop buildings except the plot beside
+  // the SaucerSwap station, which is deliberately left clear.
   const reservedOnly = cityBlocks.filter((block) => block.reserved);
-  expect(reservedOnly.length).toBe(outletSlots.length * 2);
+  expect(reservedOnly.length).toBe((outletSlots.length - 1) * 2);
 });
 
 test("the backdrop leaves the loading frontage of every outlet clear", () => {
@@ -139,6 +141,26 @@ test("the backdrop leaves the loading frontage of every outlet clear", () => {
         `block ${block.id} covers the bay at ${slot.centerX}`,
       ).toBe(false);
     }
+  }
+});
+
+test("the backdrop leaves the SaucerSwap frontage and labels the news plots", () => {
+  // Nothing may sit in the south-row plot that runs beside the station.
+  const besideStation = { x: 600, y: 146, width: 94, height: 120 };
+  for (const block of cityBlocks) {
+    expect(
+      areasOverlap(block.area, besideStation),
+      `${block.id} crowds the SaucerSwap frontage`,
+    ).toBe(false);
+  }
+  // The two plots under World of SWARMEX are labelled as news frontage.
+  const newsBlocks = cityBlocks.filter(
+    (block) => block.label === "NEWS BUILDING",
+  );
+  expect(newsBlocks.length).toBe(4);
+  for (const block of newsBlocks) {
+    expect(block.reserved).toBe(true);
+    expect(block.area.y).toBeLessThan(90);
   }
 });
 

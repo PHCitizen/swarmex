@@ -92,23 +92,52 @@ function drawBlock(graphics: Phaser.GameObjects.Graphics, block: CityBlock) {
     }
   }
 
-  // Sign band with a short ledger-style label.
+  // Sign band with a short ledger-style label. Long names wrap onto a second
+  // line written straight onto the wall, so nothing is ever clipped.
   if (height >= 24 && width >= 28) {
-    const text = block.label;
-    const bandWidth = Math.min(width - 8, text.length * 4 + 7);
-    const bandX = x + Math.floor((width - bandWidth) / 2);
-    const bandY = y + height - 15;
-    graphics.fillStyle(signInk).fillRect(bandX, bandY, bandWidth, 11);
-    graphics.fillStyle(palette.glow).fillRect(bandX, bandY, bandWidth, 1);
-    for (const pixel of pixelLettering(text, 1)) {
-      graphics.fillRect(
-        bandX + 3 + pixel.x,
-        bandY + 4 + pixel.y,
-        pixel.size,
-        pixel.size,
-      );
+    const maxWidth = width - 8;
+    const lines: string[] = [];
+    let current = "";
+    for (const word of block.label.split(" ")) {
+      const next = current ? `${current} ${word}` : word;
+      if (next.length * 4 - 1 <= maxWidth) {
+        current = next;
+        continue;
+      }
+      if (current) lines.push(current);
+      current = word;
     }
-    graphics.fillStyle(highlight, 0.65).fillRect(bandX + 2, bandY + 8, 2, 1);
+    if (current) lines.push(current);
+
+    if (lines.length === 1) {
+      const text = lines[0];
+      const bandWidth = text.length * 4 + 7;
+      const bandX = x + Math.floor((width - bandWidth) / 2);
+      const bandY = y + height - 15;
+      graphics.fillStyle(signInk).fillRect(bandX, bandY, bandWidth, 11);
+      graphics.fillStyle(palette.glow).fillRect(bandX, bandY, bandWidth, 1);
+      for (const pixel of pixelLettering(text, 1)) {
+        graphics.fillRect(
+          bandX + 3 + pixel.x,
+          bandY + 4 + pixel.y,
+          pixel.size,
+          pixel.size,
+        );
+      }
+      graphics.fillStyle(highlight, 0.65).fillRect(bandX + 2, bandY + 8, 2, 1);
+    } else {
+      const top = y + height - 15 - (lines.length - 1) * 7;
+      for (const [index, line] of lines.entries()) {
+        const textWidth = line.length * 4 - 1;
+        const lineX = x + Math.floor((width - textWidth) / 2);
+        const lineY = top + index * 7;
+        graphics.fillStyle(signInk, 0.55).fillRect(lineX - 2, lineY - 1, textWidth + 4, 7);
+        graphics.fillStyle(index === 0 ? palette.glow : highlight);
+        for (const pixel of pixelLettering(line, 1)) {
+          graphics.fillRect(lineX + pixel.x, lineY + pixel.y, pixel.size, pixel.size);
+        }
+      }
+    }
   }
 }
 

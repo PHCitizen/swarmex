@@ -46,8 +46,22 @@ function blockArea(slot: (typeof outletSlots)[number]): Area {
     : { x, y: slot.frontEdge, width: reservedBlockWidth, height: 120 };
 }
 
+/** Per-slot exceptions, kept in one place so the intent stays readable. */
+type SlotRule = Readonly<{ skip?: boolean; label?: string }>;
+
+const slotRules: Readonly<Record<number, SlotRule>> = {
+  // The two plots under World of SWARMEX are the avenue's live news frontage,
+  // so their massing says what it is instead of posing as another provider.
+  0: { label: "NEWS BUILDING" },
+  1: { label: "NEWS BUILDING" },
+  // The pair beside the SaucerSwap station crowded its frontage.
+  6: { skip: true },
+};
+
 /** Splits a reserved plot into two neighbouring buildings with a back alley. */
 function splitReserved(slot: (typeof outletSlots)[number], index: number) {
+  const rule = slotRules[index];
+  if (rule?.skip) return [] as CityBlock[];
   const footprint = blockArea(slot);
   // Buildings sit against the back of the plot and leave the frontage clear:
   // that strip carries the loading bay and, on the lower-south row, the
@@ -68,7 +82,7 @@ function splitReserved(slot: (typeof outletSlots)[number], index: number) {
     },
     reserved: true,
     seed: index * 7 + column,
-    label: labels[(index * 2 + column) % labels.length],
+    label: rule?.label ?? labels[(index * 2 + column) % labels.length],
   })) satisfies CityBlock[];
 }
 
