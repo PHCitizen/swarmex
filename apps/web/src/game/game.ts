@@ -9,6 +9,8 @@ import {
 import type { ChatCompletion } from "./completion/chat-completion";
 import { Council } from "./council/council";
 import { NewsCity } from "./news/news-city";
+import { PedestrianCrowd } from "./pedestrians/pedestrian-crowd";
+import { Traffic } from "./traffic/traffic";
 
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;
@@ -51,6 +53,9 @@ export class Game {
   );
 
   readonly news = new NewsCity();
+  // Ambient city life: walkers use the sidewalk graph, cars yield to them.
+  readonly pedestrians = new PedestrianCrowd();
+  readonly traffic = new Traffic();
   readonly newsReader: NewsReader;
   readonly inhabitants: readonly (NewsReader | Character)[];
   readonly #council: Council;
@@ -87,5 +92,10 @@ export class Game {
     for (const inhabitant of this.inhabitants) inhabitant.advance(elapsedMs);
     this.#council.advance(elapsedMs);
     this.news.advance(elapsedMs);
+    this.pedestrians.advance(elapsedMs);
+    this.traffic.advance(
+      elapsedMs,
+      this.pedestrians.snapshot.map((person) => person.position),
+    );
   }
 }

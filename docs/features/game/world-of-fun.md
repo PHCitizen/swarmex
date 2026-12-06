@@ -1,0 +1,125 @@
+# SWARMEX World of Fun
+
+SWARMEX is laid out as a crypto-themed entertainment park, not a plain city.
+The existing main building, News District, Swap Station, Coin Park, and GPU
+Farm keep their footprints and art direction; the park is added in the open
+ground the city already leaves free. No new buildings were introduced.
+
+## Attractions
+
+| Attraction | Where | What is there |
+| --- | --- | --- |
+| Coin Park | North of the driveway, inside the main building plot | Existing circular coin park with the top-3 statues, ring promenade, corner benches, and planters |
+| Token Garden | West end of the park boulevard | Hedged garden beds with specimen trees, coin planters, and a garden walk |
+| Trading Arcade | East of Token Garden | Two arcade halls with lit cabinet fronts on the central walk |
+| NFT Gallery | South of Token Garden | Two gallery wings with framed art panels and a lit portal over the walk |
+| Mining Zone | South of Trading Arcade | Two rig halls with conveyor runs, cooling vents, and amber work lights |
+| Crypto Plaza | Between the main building and the south lane | Fountain courtyard, market kiosks (`SHOP`, `CAFE`, `SWAP`, `MINT`), benches, stage, and planters |
+| Playground | West promenade, south end | Climbing frames, swing, sand pit, and a painted hopscotch run |
+| Staking Lounge | West promenade, mid map | Timber loungers, parasols, and a bar counter along a garden walk |
+| Break Plaza / Transit Lot | Filler areas south of the avenue | Existing civic courtyard fountain and courier apron, now stitched to the walkway network |
+
+Every attraction carries a pixel-lettered plaque, so the park reads as a
+destination with named areas rather than anonymous blocks.
+
+## Pedestrian infrastructure
+
+`building/sidewalks.ts` is the single source of truth for pavement. The art
+renderer (`building/sidewalks-art.ts`) and the walker graph
+(`pedestrians/pedestrian-network.ts`) both read the same rectangles, so a
+sidewalk cannot drift away from the route that uses it.
+
+- **Sidewalk segments** run alongside the avenue, the driveway shoulders, the
+  north promenade, Coin Park's south walk, the east promenade, and both sides
+  of the south lane. Each is drawn as a curb, a paver slab, and a seam grid so
+  it is visually distinct from the asphalt.
+- **Crossings** are painted zebra pads on the roadway. They are the only road
+  surface a pedestrian may occupy. Crossers pause at the curb before stepping
+  off and wait on the far curb before continuing.
+- **Street furniture**: streetlights on alternating mint/amber circuits,
+  benches, sidewalk trees, planters at the park gateways, and pixel-lettered
+  direction signs.
+- **Signs stand beside the walk, never on it.** A `DirectionSign` stores the
+  top-left corner of its board plus which side its post hangs from, and
+  `signArea()` returns the board-plus-post footprint. The painter and the tests
+  both use it, so a sign is guaranteed to sit on open ground clear of the
+  pavement, the crossings, the roads, and every building footprint, and still
+  within 24 px of the walk it points along.
+- **Park promenades**: the boulevard, garden walk, arcade walk, and the two
+  connectors into the Playground and Staking Lounge are paved in the same
+  paver vocabulary, so park paths look like an extension of the sidewalk.
+- **Gateway**: the park entrance on the boulevard, where the west promenade
+  arrives, is inlaid with an `SWARMEX / PARK` wordmark. It is paving plus
+  bollards and planters, so it marks the entrance without adding a building or
+  narrowing the path.
+
+## Walking behaviour
+
+- The graph is authored, not derived from a second whole-world nav grid. Nodes
+  are `path`, `plaza`, `park`, or `bench`, and every edge runs over pavement the
+  art actually draws.
+- A fixed pool of walkers (14 by default, capped at 18) spawns once from
+  distinct nodes and keeps its identity for the session.
+- Destinations are weighted: Coin Park, Crypto Plaza, the avenue promenade, the
+  north and west walks, Break Plaza, Token Garden, Trading Arcade, the NFT
+  Gallery, the Mining Zone, the Playground, the Staking Lounge, and the
+  Transit Lot.
+- Walkers never enter the avenue, the driveway, or the delivery lanes except on
+  a painted crossing, and never cross a building or empty map ground. Tests in
+  `apps/web/tests/pedestrians.spec.ts` assert each of these properties against
+  the same rectangles the art uses.
+
+## Traffic
+
+`traffic/` adds ambient cars to the streets the city already draws. Like the
+pedestrians they are pure state plus a painter, with no scene or timers.
+
+- Two routes, each starting and ending at the map edge: up the driveway and
+  away east along the avenue, and in from the avenue then down the driveway.
+  A finished run re-enters from the far side of the frame, and cars fade in and
+  out over the last 26 px so a wrap is never a visible pop.
+- Lane centres (`avenueEastLaneY`, `avenueWestLaneY`, `drivewayNorthLaneX`,
+  `drivewaySouthLaneX`) sit inside the painted roadway and clear of the courier
+  lanes the News District already uses (avenue `y = 110` / `122`, driveway
+  `x = 372`).
+- Cars brake for a walker standing on a crossing ahead of the bonnet and pull
+  away once the crossing clears. They also keep a gap from the car in front on
+  the same route instead of stacking.
+- Appearance (body colour, hatch/taxi/van/truck stencil) is randomised once per
+  car, and the pool is fixed for the session.
+
+
+## World of SWARMEX fairground
+
+The newest slice of the park fills the empty north-east quadrant: 392 x 266 px
+of ground that no building, road, or outlet plot used, arced behind the
+avenue's north row (`fair/fair-layout.ts`, `fair/fair-art.ts`,
+`fair/fair-rides-art.ts`). The zone owns its own lawn pad, so no part of the
+map inside it is bare canvas.
+
+- **Entrance:** a banner arch reads `WORLD OF / SWARMEX` over the gate apron,
+  reached by walking the driveway shoulder north from the avenue crossing. It
+  adds no building footprint: the arch is a structure on the apron, the rest is
+  rides.
+- **Layout:** a midway along the outlet row, a cross walk through the middle,
+  three spokes, an upper walk, and the two ride aprons. All of it is the same
+  paver vocabulary as the city sidewalks.
+- **Rides:** `TOKEN WHEEL` (Ferris wheel, 100 px across), `STABLECOIN SWIRL`
+  (carousel), `COIN COASTER` (oval track with a three-car train),
+  `BLOCK BUMPERS` (dodgem arena), and `GAS FEE DROP` (drop tower). Each has a
+  pixel-lettered plaque.
+- **Motion:** the wheel's gondolas orbit, the carousel's lights chase, the drop
+  carriage slides, the dodgems drift, and the coaster train laps the track.
+  These are drawn in the per-frame graphics pass, like the walkers and cars.
+- **Life:** the midway has lamps, benches, trees, planters, pennants, a token
+  booth, and a snack stand.
+- **Destinations:** five new pedestrian destinations (`world-of-swarmex`,
+  `token-wheel`, `swirl`, `coin-coaster`, `block-bumpers`) are weighted so a
+  third of all trips head for the fair. The walker population rose to 20 (cap
+  24) so the larger map still feels busy.
+
+## Gaps this deliberately leaves
+
+- No player-controlled walking, dialogue, quests, or economy hooks for the
+  park; it is atmosphere, not a new game loop.
+- The News District, delivery routes, Council, and News Reader are untouched.

@@ -9,11 +9,15 @@ import {
   drawCharacter,
   drawSleepingMira,
 } from "../character/character-art";
+import { drawFair, drawFairMotion } from "../fair/fair-art";
 import type { Game } from "../game";
 import { mailbox } from "../news/city-layout";
 import { drawCityGround, drawNewsCity } from "../news/news-art";
 import { deliveryVisibleMs } from "../news/news-city";
+import { drawPark } from "../park/park-art";
+import { drawPedestrians } from "../pedestrians/pedestrian-art";
 import { SwapDelivery } from "../swap-delivery";
+import { drawTraffic } from "../traffic/traffic-art";
 import {
   areaContains,
   newsReaderOffice,
@@ -40,6 +44,7 @@ import {
   drawSolarFarmDynamic,
   drawSolarFarmStatic,
 } from "./gpu-farm-art";
+import { drawCitySidewalks } from "./sidewalks-art";
 import { drawTokenLogo, preloadTokenLogos } from "./token-logos";
 import { swapStationVisible } from "./world-layout";
 
@@ -272,6 +277,9 @@ export function mountBuilding(
       }
       swapLabel.setText(view.status).setVisible(view.status !== "");
     }
+    drawFairMotion(graphics, elapsedMs);
+    drawTraffic(graphics, game.traffic.snapshot);
+    drawPedestrians(graphics, game.pedestrians.snapshot);
     drawNewsCity(graphics, game.news.snapshot, elapsedMs);
     const delivered = game.news.delivered;
     if (delivered) {
@@ -339,6 +347,12 @@ export function mountBuilding(
 
         // 3. Draw connecting roads linking placed filler areas.
         drawFillerRoads(this, fillerLayout.roads);
+
+        // 4. Paint the pedestrian network, the west park, and the World of
+        //    SWARMEX fairground that fills the empty north-east ground.
+        drawCitySidewalks(this);
+        drawPark(this);
+        drawFair(this);
 
         graphics = this.add.graphics().setDepth(2);
         heldTokenLogos = Array.from({ length: 4 }, () =>

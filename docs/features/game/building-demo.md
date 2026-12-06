@@ -27,6 +27,31 @@ The [Swap Station](swap-delivery.md) is visible directly below the horizontal av
 - The main building shows the latest delivered headline for a few seconds. Buildings persist until the page is refreshed, and refreshing starts an empty district again.
 - The city is driven by live `news:item` events from `GET /api/news/events`; retries and duplicate articles do not produce a second building or delivery.
 
+## Living city
+
+The city stays busy on its own. A fixed pool of ambient pedestrians (20 by
+default, capped at 24) walks an authored waypoint network that follows the
+sidewalks, crossings, plazas, park promenades, and the World of SWARMEX
+fairground. Ambient cars drive the avenue and driveway, brake for a walker on a
+crossing, and keep their distance from each other.
+
+- Walkers are created once from distinct spawn nodes, with randomized stencil,
+  colours, speed, dwell time, and destination, and they keep that identity for
+  the session.
+- Routes are planned over the waypoint graph, so walkers stay on paved ground,
+  face the direction they travel, and cross roads only on painted crossings.
+  They stop at the curb before stepping off.
+- On arrival they stand, or sit if the destination is a bench, before choosing a
+  new weighted destination such as Coin Park, Crypto Plaza, the Token Garden,
+  the Token Wheel, or the Coin Coaster.
+- Personal space is handled by a cheap separation pass that stays inside the
+  lane, so a crowded sidewalk cannot freeze a walker or push one onto a road.
+- Nothing here changes the News District, delivery routes, Council, or News
+  Reader behaviour.
+
+The park, its attractions, the sidewalks, the signs, the traffic, and the
+fairground are documented in [SWARMEX World of Fun](world-of-fun.md).
+
 ## Events and behavior
 
 - Characters share one incoming event feed. Each character responds to events for its backing agent; building-wide events can affect all characters.
