@@ -11,7 +11,11 @@ import {
   type SelectedWallet,
   tessNoTrade,
 } from "./portfolio-manager";
-import { reviewRecommendation, reviewRequired } from "./risk-review";
+import {
+  reviewRecommendationWithOutcome,
+  reviewRequired,
+  type WardReviewOutcome,
+} from "./risk-review";
 import {
   type DebateLine,
   type DebateOptions,
@@ -20,6 +24,7 @@ import {
   noTrade,
   type TradeSignalHandoff,
 } from "./trade-debate";
+import type { WardSwapSession } from "./ward-swap";
 
 export const councilSeatingTimeoutMs = 30_000;
 export const councilBriefingDurationMs = 5_000;
@@ -38,11 +43,13 @@ type DebateState = {
 
 type PortfolioState = {
   phase: "portfolio";
+  accountId: string;
   cancel: AbortController;
   stopWalletWatch: () => void;
   turn: "recommending" | "recommendation" | "reviewing" | "verdict";
   remainingMs: number;
   recommendation?: PortfolioRecommendation;
+  wardSession?: WardSwapSession;
 };
 
 type WalletCouncilOptions = PortfolioManagerOptions &
@@ -65,6 +72,7 @@ export type CouncilOptions = Readonly<{
   portfolio?: WalletCouncilOptions;
   onHandoff?: (signal: TradeSignalHandoff) => void;
   onRecommendation?: (recommendation: PortfolioRecommendation) => void;
+  onWardReview?: (review: WardReviewOutcome) => void;
 }>;
 
 type PendingMove = Readonly<{
@@ -102,6 +110,7 @@ export class Council {
   readonly #onRecommendation:
     | ((recommendation: PortfolioRecommendation) => void)
     | undefined;
+  readonly #onWardReview: ((review: WardReviewOutcome) => void) | undefined;
   #events: Pick<AppEvent, "addEventListener" | "dispatchEvent"> | undefined;
   #state: CouncilState = { phase: "idle" };
 
@@ -112,11 +121,13 @@ export class Council {
     portfolio,
     onHandoff,
     onRecommendation,
+    onWardReview,
   }: CouncilOptions) {
     this.#debate = debate;
     this.#portfolio = portfolio;
     this.#onHandoff = onHandoff;
     this.#onRecommendation = onRecommendation;
+    this.#onWardReview = onWardReview;
     this.#roster = roster;
     this.#brieferAgentId = brieferAgentId;
   }
@@ -276,13 +287,20 @@ export class Council {
           this.#startRiskReview(portfolio, portfolio.recommendation);
         else this.#endCouncil();
         break;
-      case "reviewing":
+      case "reviewing": {
+        const liveQuote = portfolio.wardSession?.liveQuote();
         portfolio.cancel.abort();
-        this.#showVerdict(
-          portfolio,
-          reviewRequired("The Council timed out waiting for Ward."),
-        );
+        portfolio.wardSession?.close();
+        const reason = "The Council timed out waiting for Ward.";
+        this.#showVerdict(portfolio, {
+          accountId: portfolio.accountId,
+          verdict: "REVIEW_REQUIRED",
+          rationale: reason,
+          text: reviewRequired(reason),
+          ...(liveQuote ? { quote: liveQuote } : {}),
+        });
         break;
+      }
       case "verdict":
         this.#endCouncil();
         break;
@@ -331,6 +349,7 @@ export class Council {
     const accountId = selectedWallet.current().accountId.trim();
     const portfolio: PortfolioState = {
       phase: "portfolio",
+      accountId,
       cancel,
       stopWalletWatch: () => {},
       turn: "recommending",
@@ -353,7 +372,12 @@ export class Council {
           ),
         );
       } else if (portfolio.turn === "reviewing") {
-        this.#showVerdict(portfolio, reviewRequired(walletChanged));
+        this.#showVerdict(portfolio, {
+          accountId: portfolio.accountId,
+          verdict: "REVIEW_REQUIRED",
+          rationale: walletChanged,
+          text: reviewRequired(walletChanged),
+        });
       }
     });
     void recommendTrade(options, accountId, handoff, cancel.signal).then(
@@ -396,19 +420,38 @@ export class Council {
     portfolio.remainingMs = debateTurnTimeoutMs;
     const { signal } = portfolio.cancel;
     if (signal.aborted) {
-      this.#showVerdict(portfolio, reviewRequired(walletChanged));
+      this.#showVerdict(portfolio, {
+        accountId: portfolio.accountId,
+        verdict: "REVIEW_REQUIRED",
+        rationale: walletChanged,
+        text: reviewRequired(walletChanged),
+      });
       return;
     }
-    void reviewRecommendation(
+    void reviewRecommendationWithOutcome(
       options.completion,
       options.wardMemory,
       recommendation,
+      portfolio.accountId,
       options.quoteSwap,
       options.now ?? Date.now,
       signal,
+      (session) => {
+        if (this.#state === portfolio && portfolio.turn === "reviewing") {
+          portfolio.wardSession = session;
+        }
+      },
     )
-      .catch(() => reviewRequired("Ward could not complete the review."))
-      .then((text) => {
+      .catch((): WardReviewOutcome => {
+        const reason = "Ward could not complete the review.";
+        return {
+          accountId: portfolio.accountId,
+          verdict: "REVIEW_REQUIRED",
+          rationale: reason,
+          text: reviewRequired(reason),
+        };
+      })
+      .then((outcome) => {
         if (
           this.#state !== portfolio ||
           signal.aborted ||
@@ -416,15 +459,16 @@ export class Council {
         ) {
           return;
         }
-        this.#showVerdict(portfolio, text);
+        this.#showVerdict(portfolio, outcome);
       });
   }
 
-  #showVerdict(portfolio: PortfolioState, text: string): void {
+  #showVerdict(portfolio: PortfolioState, outcome: WardReviewOutcome): void {
     if (portfolio.turn !== "reviewing") return;
     portfolio.turn = "verdict";
     portfolio.remainingMs = councilBriefingDurationMs;
-    this.#speak("ward", text);
+    this.#speak("ward", outcome.text);
+    this.#onWardReview?.(outcome);
   }
 
   #startBriefing(meeting: CouncilStart): void {

@@ -1,4 +1,5 @@
 import * as t from "@sinclair/typebox";
+import type { SwapQuote } from "@swarmex/saucerswap";
 import {
   normalizeMemoryNote,
   type ReadonlyCouncilMemory,
@@ -10,7 +11,21 @@ import type {
 } from "./portfolio-manager";
 import { requestRoleOutput } from "./role-completion";
 import { raceAbort } from "./swap-quote";
-import { createWardSwapHandler, createWardSwapSession } from "./ward-swap";
+import {
+  createWardSwapHandler,
+  createWardSwapSession,
+  type WardSwapSession,
+} from "./ward-swap";
+
+export type WardVerdict = "PASS" | "REVIEW_REQUIRED" | "REJECT";
+
+export type WardReviewOutcome = Readonly<{
+  accountId: string;
+  verdict: WardVerdict;
+  rationale: string;
+  text: string;
+  quote?: SwapQuote & { mode: "exact-in" };
+}>;
 
 const reviewSchema = t.Object(
   {
@@ -47,19 +62,29 @@ export function rejectTrade(reason: string): string {
   return `REJECT: ${reason}`;
 }
 
-export async function reviewRecommendation(
+export async function reviewRecommendationWithOutcome(
   completion: ChatCompletion,
   memory: ReadonlyCouncilMemory | undefined,
   recommendation: PortfolioRecommendation,
+  accountId: string,
   quoteSwap: PortfolioManagerOptions["quoteSwap"],
   now: () => number,
   signal: AbortSignal,
-): Promise<string> {
+  onSession?: (session: WardSwapSession) => void,
+): Promise<WardReviewOutcome> {
   const { tickerFrom, tickerTo, amount, inputBalanceSharePct } = recommendation;
 
   const rules = normalizeMemoryNote(memory?.read());
   signal.throwIfAborted();
-  if (!rules) return reviewRequired("No Ward review rules are configured.");
+  if (!rules) {
+    const reason = "No Ward review rules are configured.";
+    return {
+      accountId,
+      verdict: "REVIEW_REQUIRED",
+      rationale: reason,
+      text: reviewRequired(reason),
+    };
+  }
 
   const wardSession = createWardSwapSession({
     from: tickerFrom,
@@ -69,6 +94,7 @@ export async function reviewRecommendation(
     now,
     signal,
   });
+  onSession?.(wardSession);
   const onAbort = () => wardSession.close();
   signal.addEventListener("abort", onAbort, { once: true });
 
@@ -94,23 +120,82 @@ export async function reviewRecommendation(
 
     const freshQuote = wardSession.liveQuote();
     if (!freshQuote) {
-      return reviewRequired(
+      const reason =
         wardSession.failureReason() ??
-          "Ward did not obtain a fresh usable quote.",
-      );
+        "Ward did not obtain a fresh usable quote.";
+      return {
+        accountId,
+        verdict: "REVIEW_REQUIRED",
+        rationale: reason,
+        text: reviewRequired(reason),
+      };
     }
     if (!review) {
-      return reviewRequired("Ward could not produce a usable review.");
+      const reason = "Ward could not produce a usable review.";
+      return {
+        accountId,
+        verdict: "REVIEW_REQUIRED",
+        rationale: reason,
+        text: reviewRequired(reason),
+        quote: freshQuote,
+      };
     }
     const rationale = review.rationale.trim();
-    if (!review.informationSufficient) return reviewRequired(rationale);
-    if (review.verdict === "REJECT") return rejectTrade(rationale);
-    if (review.verdict === "PASS") {
-      return `PASS: ${rationale} No concern found under the rules; this is not authorization to trade.`;
+    if (!review.informationSufficient) {
+      return {
+        accountId,
+        verdict: "REVIEW_REQUIRED",
+        rationale,
+        text: reviewRequired(rationale),
+        quote: freshQuote,
+      };
     }
-    return reviewRequired(rationale);
+    if (review.verdict === "REJECT") {
+      return {
+        accountId,
+        verdict: "REJECT",
+        rationale,
+        text: rejectTrade(rationale),
+      };
+    }
+    if (review.verdict === "PASS") {
+      return {
+        accountId,
+        verdict: "PASS",
+        rationale,
+        text: `PASS: ${rationale} No concern found under the rules; this is not authorization to trade.`,
+        quote: freshQuote,
+      };
+    }
+    return {
+      accountId,
+      verdict: "REVIEW_REQUIRED",
+      rationale,
+      text: reviewRequired(rationale),
+      quote: freshQuote,
+    };
   } finally {
     signal.removeEventListener("abort", onAbort);
     wardSession.close();
   }
+}
+
+export async function reviewRecommendation(
+  completion: ChatCompletion,
+  memory: ReadonlyCouncilMemory | undefined,
+  recommendation: PortfolioRecommendation,
+  quoteSwap: PortfolioManagerOptions["quoteSwap"],
+  now: () => number,
+  signal: AbortSignal,
+): Promise<string> {
+  const outcome = await reviewRecommendationWithOutcome(
+    completion,
+    memory,
+    recommendation,
+    "",
+    quoteSwap,
+    now,
+    signal,
+  );
+  return outcome.text;
 }

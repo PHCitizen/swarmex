@@ -1,8 +1,15 @@
 import { test as base, expect } from "@playwright/test";
 import type { Events } from "@swarmex/events";
 import { dayMs, type MarketSnapshot, utcDay } from "@swarmex/market-data";
-import type { SwapQuote, SwapRequest } from "@swarmex/saucerswap";
+import {
+  createSaucerSwap,
+  type SigningCredentials,
+  type SwapQuote,
+  type SwapRequest,
+} from "@swarmex/saucerswap";
 import { CouncilChatSession } from "../src/chat/council-chat-session";
+import { presentChatSwap } from "../src/chat/swap/chat-swap-view";
+import { prepareChatSwap } from "../src/chat/swap/swap-tools";
 import type {
   ChatCompletionOptions,
   ChatMessage,
@@ -11,6 +18,7 @@ import type { PortfolioRecommendation } from "../src/game/council/portfolio-mana
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { Game } from "../src/game/game";
 import { AppSettings } from "../src/settings/app-settings";
+import { SwapEntries } from "../src/swap/swap-entries";
 import { createSwapSession } from "../src/swap/swap-session";
 import { SigningSession } from "../src/swap-settings/signing-session";
 import type { TestnetBalances } from "../src/wallet/testnet-balances";
@@ -1252,6 +1260,38 @@ function openPortfolioCouncil(options?: {
   let quoteResponder:
     | ((request: SwapRequest, signal: AbortSignal) => Promise<SwapQuote>)
     | undefined;
+  const executions: { quote: SwapQuote; credentials: SigningCredentials }[] =
+    [];
+  const swapEntries = new SwapEntries({
+    signing,
+    now: () => currentTimeMs,
+    autoRefreshMs: false,
+    client: {
+      ...createSaucerSwap({ network: "testnet" }),
+      quoteSwap: async (request) => {
+        if (quoteResponder) {
+          return quoteResponder(request, new AbortController().signal);
+        }
+        return {
+          from: request.from as SwapQuote["from"],
+          to: request.to as SwapQuote["to"],
+          amountIn: request.amount,
+          amountOut: "100",
+          mode: "exact-in",
+          minAmountOut: "99.5",
+          route: [
+            request.from as SwapQuote["from"],
+            request.to as SwapQuote["to"],
+          ],
+          expiresAt: new Date(currentTimeMs + 180_000).toISOString(),
+        };
+      },
+      executeQuotedSwap: async (executedQuote, credentials) => {
+        executions.push({ quote: executedQuote, credentials });
+        return { status: "confirmed", transactions: [] };
+      },
+    },
+  });
   const recommendations: PortfolioRecommendation[] = [];
 
   const baseCouncil = openCouncil({
@@ -1306,6 +1346,9 @@ function openPortfolioCouncil(options?: {
       onRecommendation: (rec) => {
         recommendations.push(rec);
       },
+      onWardReview: (review) => {
+        swapEntries.addWardReview(review);
+      },
       tessMemory: options?.tessMemory,
       wardMemory: options?.wardMemory,
       now: () => currentTimeMs,
@@ -1344,6 +1387,8 @@ function openPortfolioCouncil(options?: {
   return {
     ...baseCouncil,
     swapSession,
+    swapEntries,
+    executions,
     balanceRequests,
     quoteRequests,
     recommendations,
@@ -1373,6 +1418,7 @@ function openPortfolioCouncil(options?: {
       quoteResponder = fn;
     },
     close() {
+      swapEntries.dispose();
       swapSession.dispose();
       baseCouncil.close();
     },
@@ -3572,3 +3618,335 @@ test("Tess's notes cannot override Council gates or balance checks", async () =>
     council.close();
   }
 });
+
+for (const path of ["PASS", "REVIEW_REQUIRED"] as const) {
+  test(`Ward ${path} quote enters chat swap entries with manual confirmation and executes the fresh quote`, async () => {
+    const council = openPortfolioCouncil({
+      wardMemory: { read: () => "Ask for approval above 2 HBAR." },
+    });
+    try {
+      let quoteCount = 0;
+      let freshQuote!: SwapQuote;
+      council.setQuoteResponder(async (req) => {
+        quoteCount++;
+        const next: SwapQuote = {
+          from: req.from as SwapQuote["from"],
+          to: req.to as SwapQuote["to"],
+          amountIn: req.amount,
+          amountOut: quoteCount === 1 ? "100" : "95",
+          mode: "exact-in",
+          minAmountOut: quoteCount === 1 ? "99.5" : "94.5",
+          route: [req.from as SwapQuote["from"], req.to as SwapQuote["to"]],
+          expiresAt:
+            quoteCount === 1
+              ? "2026-12-06T03:03:00.000Z"
+              : "2026-12-06T03:05:00.000Z",
+        };
+        if (quoteCount === 2) freshQuote = next;
+        return next;
+      });
+
+      await recommendHbarSale(council, path === "PASS" ? "1.5" : "4");
+      await council.roleInput(6, "ward");
+      await council.wardQuote(6, {
+        from: "HBAR",
+        to: "USDC",
+        amount: path === "PASS" ? "1.5" : "4",
+      });
+      const rationale =
+        path === "PASS"
+          ? "1.5 HBAR is below the approval threshold."
+          : "4 HBAR exceeds 2 HBAR and requires user approval.";
+      council.reply(6, {
+        verdict: path,
+        informationSufficient: true,
+        rationale,
+      });
+      await council.finish();
+
+      // Neither verdict submits without a click.
+      expect(council.executions).toEqual([]);
+      expect(council.swapEntries.current().entries).toHaveLength(1);
+      const entry = council.swapEntries.current().selected;
+      if (!entry) throw new Error("Expected selected swap entry");
+      expect(entry.state.activeQuote).toBe(freshQuote);
+      expect(presentChatSwap(entry)).toEqual({
+        review: { verdict: path, rationale },
+        swapStatus: "Manual confirmation required",
+        canReview: true,
+        canConfirm: false,
+      });
+
+      const confirmation = council.swapEntries.confirm(entry.id);
+      expect(confirmation).toEqual({
+        accountId: "0.0.4242",
+        quote: freshQuote,
+      });
+      expect(await council.swapEntries.execute(entry.id, confirmation)).toBe(
+        true,
+      );
+      expect(council.executions).toEqual([
+        {
+          quote: freshQuote,
+          credentials: {
+            accountId: "0.0.4242",
+            privateKey: "test-signing-key",
+          },
+        },
+      ]);
+      expect(council.executions[0].quote).toBe(freshQuote);
+      const completedEntry = council.swapEntries.current().selected;
+      if (!completedEntry) throw new Error("Expected completed swap entry");
+      expect(presentChatSwap(completedEntry)).toMatchObject({
+        review: { verdict: path, rationale },
+        swapStatus: "Swap confirmed",
+        canReview: false,
+        canConfirm: false,
+      });
+    } finally {
+      council.close();
+    }
+  });
+}
+
+for (const fallback of [
+  "invalid output",
+  "insufficient information",
+  "timeout",
+] as const) {
+  test(`fallback REVIEW_REQUIRED on ${fallback} with a live fresh quote can be confirmed manually`, async () => {
+    const council = openPortfolioCouncil({
+      wardMemory: { read: () => "Flag sales above 50% of HBAR." },
+    });
+    try {
+      let quoteCount = 0;
+      let freshQuote!: SwapQuote;
+      council.setQuoteResponder(async (req) => {
+        quoteCount++;
+        const next: SwapQuote = {
+          from: req.from as SwapQuote["from"],
+          to: req.to as SwapQuote["to"],
+          amountIn: req.amount,
+          amountOut: quoteCount === 1 ? "100" : "92",
+          mode: "exact-in",
+          minAmountOut: quoteCount === 1 ? "99.5" : "91.5",
+          route: [req.from as SwapQuote["from"], req.to as SwapQuote["to"]],
+          expiresAt: "2026-12-06T03:05:00.000Z",
+        };
+        if (quoteCount === 2) freshQuote = next;
+        return next;
+      });
+
+      await recommendHbarSale(council);
+      await council.roleInput(6, "ward");
+      await council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
+
+      if (fallback === "invalid output") {
+        council.reply(6, {
+          verdict: "APPROVED",
+          informationSufficient: true,
+          rationale: "Auto-approve.",
+        });
+      } else if (fallback === "insufficient information") {
+        council.reply(6, {
+          verdict: "PASS",
+          informationSufficient: false,
+          rationale: "Missing secondary balance check.",
+        });
+      } else {
+        await council.tick(45_000);
+      }
+      await council.finish();
+
+      expect(council.executions).toEqual([]);
+      expect(council.swapEntries.current().entries).toHaveLength(1);
+      const entry = council.swapEntries.current().selected;
+      if (!entry) throw new Error("Expected selected swap entry");
+      expect(entry.state.activeQuote).toBe(freshQuote);
+      expect(presentChatSwap(entry)).toMatchObject({
+        review: { verdict: "REVIEW_REQUIRED" },
+        swapStatus: "Manual confirmation required",
+        canReview: true,
+        canConfirm: false,
+      });
+
+      const confirmation = council.swapEntries.confirm(entry.id);
+      expect(confirmation?.quote).toBe(freshQuote);
+      expect(await council.swapEntries.execute(entry.id, confirmation)).toBe(
+        true,
+      );
+      expect(council.executions[0].quote).toBe(freshQuote);
+    } finally {
+      council.close();
+    }
+  });
+}
+
+test("Ward REJECT leaves dialogue visible and pre-existing manual swap untouched; Council entry coexists with manual review", async () => {
+  const council = openPortfolioCouncil({
+    wardMemory: {
+      read: () => "Prohibit selling HBAR for USDC. Allow buying HBAR.",
+    },
+  });
+  try {
+    const manual = await prepareChatSwap(council.swapEntries, {
+      from: "HBAR",
+      to: "SAUCE",
+      amount: "0.5",
+    });
+    const manualConfirmation = council.swapEntries.confirm(manual.entryId);
+    expect(manualConfirmation).toBeDefined();
+
+    await recommendHbarSale(council);
+    await council.roleInput(6, "ward");
+    await council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
+    council.reply(6, {
+      verdict: "REJECT",
+      informationSufficient: true,
+      rationale: "Selling HBAR for USDC is prohibited.",
+    });
+    await council.finish();
+
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "ward",
+      text: "REJECT: Selling HBAR for USDC is prohibited.",
+    });
+    expect(council.swapEntries.current().entries).toHaveLength(1);
+    expect(council.swapEntries.current().selected?.id).toBe(manual.entryId);
+    expect(council.swapEntries.current().selected?.state.confirmation).toBe(
+      manualConfirmation,
+    );
+    expect(council.executions).toEqual([]);
+  } finally {
+    council.close();
+  }
+
+  const coexisting = openPortfolioCouncil({
+    wardMemory: { read: () => "Allow sales up to 50% of HBAR." },
+  });
+  try {
+    const manual = await prepareChatSwap(coexisting.swapEntries, {
+      from: "HBAR",
+      to: "SAUCE",
+      amount: "0.5",
+    });
+    const manualConfirmation = coexisting.swapEntries.confirm(manual.entryId);
+    expect(manualConfirmation).toBeDefined();
+
+    await recommendHbarSale(coexisting);
+    await coexisting.roleInput(6, "ward");
+    await coexisting.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
+    coexisting.reply(6, {
+      verdict: "PASS",
+      informationSufficient: true,
+      rationale: "Within 50% limit.",
+    });
+    await coexisting.finish();
+
+    expect(coexisting.swapEntries.current().entries).toHaveLength(2);
+    // Selection and pending confirmation on the manual entry are undisturbed.
+    expect(coexisting.swapEntries.current().selected?.id).toBe(manual.entryId);
+    expect(coexisting.swapEntries.current().selected?.state.confirmation).toBe(
+      manualConfirmation,
+    );
+    expect(coexisting.executions).toEqual([]);
+
+    expect(
+      await coexisting.swapEntries.execute(manual.entryId, manualConfirmation),
+    ).toBe(true);
+    expect(coexisting.executions.map(({ quote }) => quote.to)).toEqual([
+      "SAUCE",
+    ]);
+
+    const councilEntry = coexisting.swapEntries
+      .current()
+      .entries.find(({ id }) => id !== manual.entryId);
+    if (!councilEntry) throw new Error("Expected coexisting council entry");
+    coexisting.swapEntries.select(councilEntry.id);
+    const councilConfirmation = coexisting.swapEntries.confirm(councilEntry.id);
+    expect(councilConfirmation?.quote.amountIn).toBe("4");
+    expect(
+      await coexisting.swapEntries.execute(
+        councilEntry.id,
+        councilConfirmation,
+      ),
+    ).toBe(true);
+    expect(coexisting.executions.map(({ quote }) => quote.to)).toEqual([
+      "SAUCE",
+      "USDC",
+    ]);
+  } finally {
+    coexisting.close();
+  }
+});
+
+for (const unusable of [
+  "missing rules",
+  "skipped tool",
+  "failed quote",
+  "expired fresh quote",
+  "wallet switch",
+] as const) {
+  test(`unusable Ward quote (${unusable}) creates no actionable entry in chat swap list`, async () => {
+    const council = openPortfolioCouncil({
+      wardMemory: {
+        read: () => (unusable === "missing rules" ? " " : "Flag sales > 50%."),
+      },
+    });
+    try {
+      let quoteCount = 0;
+      council.setQuoteResponder(async (req) => {
+        quoteCount++;
+        if (quoteCount === 2 && unusable === "failed quote") {
+          throw new Error("SaucerSwap unavailable");
+        }
+        return {
+          from: req.from as SwapQuote["from"],
+          to: req.to as SwapQuote["to"],
+          amountIn: req.amount,
+          amountOut: "95",
+          mode: "exact-in",
+          minAmountOut: "94.5",
+          route: [req.from as SwapQuote["from"], req.to as SwapQuote["to"]],
+          expiresAt:
+            quoteCount === 2 && unusable === "expired fresh quote"
+              ? "2026-12-06T03:00:30.000Z"
+              : "2026-12-06T03:05:00.000Z",
+        };
+      });
+
+      await recommendHbarSale(council);
+      if (unusable !== "missing rules") await council.roleInput(6, "ward");
+      if (unusable === "failed quote") {
+        await expect(
+          council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" }),
+        ).rejects.toThrow("Fresh quote request failed");
+      } else if (unusable === "expired fresh quote") {
+        await council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
+        council.advanceClock(35_000);
+      } else if (unusable === "wallet switch") {
+        await council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
+        council.setWallet("0.0.5252");
+        council.setWallet("0.0.4242");
+      }
+
+      if (unusable !== "missing rules" && unusable !== "wallet switch") {
+        council.reply(6, {
+          verdict: "PASS",
+          informationSufficient: true,
+          rationale: "Would pass if usable.",
+        });
+      }
+      await council.finish();
+
+      expect(council.speeches.at(-1)).toEqual({
+        agentId: "ward",
+        text: expect.stringMatching(/^REVIEW_REQUIRED: \S/),
+      });
+      expect(council.swapEntries.current().entries).toEqual([]);
+      expect(council.executions).toEqual([]);
+    } finally {
+      council.close();
+    }
+  });
+}

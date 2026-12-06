@@ -37,6 +37,8 @@ export type SwapSessionOptions = Readonly<{
   now?: () => number;
   /** Interval in ms to auto-refresh an active quote, or false to disable polling. */
   autoRefreshMs?: number | false;
+  /** Pre-quoted Council review bound to a specific wallet account without auto-refresh. */
+  reviewed?: Readonly<{ accountId: string; quote: SwapQuote }>;
 }>;
 
 export type SwapSessionState = Readonly<{
@@ -45,6 +47,7 @@ export type SwapSessionState = Readonly<{
   refreshing: boolean;
   accountId: string;
   hasKey: boolean;
+  walletInvalidated?: boolean;
   confirmation?: Confirmation;
   attempt?: Attempt;
   canConfirm: boolean;
@@ -75,6 +78,7 @@ function sameState(a: SwapSessionState, b: SwapSessionState) {
     a.refreshing === b.refreshing &&
     a.accountId === b.accountId &&
     a.hasKey === b.hasKey &&
+    Boolean(a.walletInvalidated) === Boolean(b.walletInvalidated) &&
     a.confirmation === b.confirmation &&
     a.attempt === b.attempt &&
     a.canConfirm === b.canConfirm &&
@@ -98,6 +102,8 @@ export class SwapSession {
   readonly #listeners = new Set<() => void>();
 
   #signingView: SigningSessionView;
+  readonly #boundAccountId?: string;
+  #walletInvalidated = false;
   #confirmation?: Confirmation;
   #attempt?: Attempt;
   #active?: AbortController;
@@ -119,7 +125,14 @@ export class SwapSession {
     this.#signing = options.signing ?? new SigningSession();
     this.#signingView = this.#signing.current();
     this.#quotes = new SwapQuoteSession(this.#client.quoteSwap);
+    if (options.reviewed) {
+      this.#boundAccountId = options.reviewed.accountId.trim();
+      this.#walletInvalidated =
+        this.#signingView.accountId.trim() !== this.#boundAccountId;
+      this.#quotes.seedQuote(options.reviewed.quote, this.#now());
+    }
     this.#snapshot = this.#buildState();
+    if (options.reviewed) this.#scheduleTimers();
   }
 
   #canConfirm(
@@ -128,6 +141,7 @@ export class SwapSession {
   ): quote is SwapQuote {
     return (
       !!quote &&
+      !this.#walletInvalidated &&
       this.#now() < Date.parse(quote.expiresAt) &&
       !this.#used.has(quote) &&
       !this.#active &&
@@ -141,6 +155,12 @@ export class SwapSession {
     if (signingView !== this.#signingView) {
       this.#signingView = signingView;
       this.#confirmation = undefined;
+    }
+    if (
+      this.#boundAccountId !== undefined &&
+      signingView.accountId.trim() !== this.#boundAccountId
+    ) {
+      this.#walletInvalidated = true;
     }
 
     const quoteState = this.#quotes.current();
@@ -158,6 +178,7 @@ export class SwapSession {
       refreshing: this.#refreshing,
       accountId: signingView.accountId,
       hasKey: signingView.hasKey,
+      ...(this.#walletInvalidated ? { walletInvalidated: true } : {}),
       confirmation,
       attempt: this.#attempt,
       canConfirm,

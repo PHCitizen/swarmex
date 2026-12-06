@@ -160,6 +160,9 @@ function App() {
         quoteSwap: (request) => councilQuoter.quoteSwap(request),
         tessMemory: tessMemoryReader,
         wardMemory: wardMemoryReader,
+        onWardReview: (review) => {
+          swap.addWardReview(review);
+        },
         isCompletionConfigured: () =>
           isCompleteSettings(completionSettings.current()),
         newsReaderCooldownMs: () =>

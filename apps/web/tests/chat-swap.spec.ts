@@ -8,6 +8,7 @@ import {
   type SwapRequest,
 } from "@swarmex/saucerswap";
 import { createSwapTool } from "../src/agent-tools";
+import { presentChatSwap } from "../src/chat/swap/chat-swap-view";
 import {
   createChatSwapHandler,
   prepareChatSwap,
@@ -376,6 +377,215 @@ test("createChatSwapHandler adapts SwapSession for createSwapTool", async () => 
     expect(parsed.quote.from).toBe("HBAR");
     expect(parsed.quote.to).toBe("USDC");
     expect(parsed.quote.amountIn).toBe("0.25");
+  } finally {
+    session.dispose();
+  }
+});
+
+test("Ward-reviewed PASS quote enters as a separate manual swap without disturbing an existing manual review", async () => {
+  const { session, requests, executions } = setup(
+    {},
+    { autoRefreshMs: 5, now: () => Date.parse("2029-12-31T23:59:00Z") },
+  );
+  try {
+    const manual = await prepareChatSwap(session, {
+      from: "HBAR",
+      to: "USDC",
+      amount: "0.01",
+    });
+    const manualConfirmation = session.confirm(manual.entryId);
+    expect(manualConfirmation).toBeDefined();
+
+    const wardQuote: SwapQuote = {
+      from: "HBAR",
+      to: "USDC",
+      mode: "exact-in",
+      amountIn: "4",
+      amountOut: "95",
+      minAmountOut: "94.5",
+      route: ["HBAR", "USDC"],
+      expiresAt: "2030-01-01T00:00:00Z",
+    };
+
+    const councilEntryId = session.addWardReview({
+      accountId: "0.0.42",
+      verdict: "PASS",
+      rationale: "40% is within the rules.",
+      quote: wardQuote,
+    });
+    if (!councilEntryId) throw new Error("Expected council entry ID");
+    expect(session.current().entries).toHaveLength(2);
+    expect(session.current().selected?.id).toBe(manual.entryId);
+    expect(session.current().selected?.state.confirmation).toBe(
+      manualConfirmation,
+    );
+
+    session.select(councilEntryId);
+    const selected = session.current().selected;
+    if (!selected) throw new Error("Expected selected council entry");
+    expect(selected.state.activeQuote).toBe(wardQuote);
+    expect(presentChatSwap(selected)).toEqual({
+      review: {
+        verdict: "PASS",
+        rationale: "40% is within the rules.",
+      },
+      swapStatus: "Manual confirmation required",
+      canReview: true,
+      canConfirm: false,
+    });
+
+    // Wait past autoRefreshMs; Council quotes never auto-refresh.
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    expect(requests).toHaveLength(1);
+    expect(session.current().selected?.state.activeQuote).toBe(wardQuote);
+    expect(executions).toEqual([]);
+
+    const councilConfirmation = session.confirm(councilEntryId);
+    expect(councilConfirmation).toEqual({
+      accountId: "0.0.42",
+      quote: wardQuote,
+    });
+    const reviewingSelected = session.current().selected;
+    if (!reviewingSelected) throw new Error("Expected selected entry");
+    expect(presentChatSwap(reviewingSelected)).toMatchObject({
+      review: {
+        verdict: "PASS",
+        rationale: "40% is within the rules.",
+      },
+      swapStatus: "Manual confirmation required",
+      canReview: false,
+      canConfirm: true,
+    });
+    expect(await session.execute(councilEntryId, councilConfirmation)).toBe(
+      true,
+    );
+    expect(executions).toHaveLength(1);
+    expect(executions[0].quote).toBe(wardQuote);
+    const completedSelected = session.current().selected;
+    if (!completedSelected) throw new Error("Expected selected entry");
+    expect(presentChatSwap(completedSelected)).toMatchObject({
+      review: {
+        verdict: "PASS",
+        rationale: "40% is within the rules.",
+      },
+      swapStatus: "Swap confirmed",
+      canReview: false,
+      canConfirm: false,
+    });
+  } finally {
+    session.dispose();
+  }
+});
+
+test("Ward-reviewed quote ignores REJECT/missing quotes, expires without refreshing, and invalidates on wallet switch", async () => {
+  let clock = Date.parse("2029-12-31T23:59:00.000Z");
+  const { session, signing, requests, executions } = setup(
+    {},
+    { autoRefreshMs: 5, now: () => clock },
+  );
+  try {
+    expect(
+      session.addWardReview({
+        accountId: "0.0.42",
+        verdict: "REJECT",
+        rationale: "Prohibited pair.",
+        quote,
+      }),
+    ).toBeUndefined();
+    expect(
+      session.addWardReview({
+        accountId: "0.0.42",
+        verdict: "REVIEW_REQUIRED",
+        rationale: "Missing fresh quote.",
+      }),
+    ).toBeUndefined();
+    expect(session.current().entries).toEqual([]);
+
+    const expiringQuote: SwapQuote = {
+      ...quote,
+      amountIn: "4",
+      expiresAt: new Date(clock + 30).toISOString(),
+    };
+    const expiringId = session.addWardReview({
+      accountId: "0.0.42",
+      verdict: "REVIEW_REQUIRED",
+      rationale: "Needs user approval.",
+      quote: expiringQuote,
+    });
+    if (!expiringId) throw new Error("Expected expiring entry ID");
+    const expiringSelected = session.current().selected;
+    if (!expiringSelected) throw new Error("Expected selected expiring entry");
+    expect(presentChatSwap(expiringSelected)).toEqual({
+      review: {
+        verdict: "REVIEW_REQUIRED",
+        rationale: "Needs user approval.",
+      },
+      swapStatus: "Manual confirmation required",
+      canReview: true,
+      canConfirm: false,
+    });
+
+    clock += 35;
+    await expect
+      .poll(() => session.current().selected?.state.quoteState.status)
+      .toBe("expired");
+    expect(session.current().selected?.state.canConfirm).toBe(false);
+    expect(session.confirm(expiringId)).toBeUndefined();
+    const expiredSelected = session.current().selected;
+    if (!expiredSelected) throw new Error("Expected selected expired entry");
+    expect(presentChatSwap(expiredSelected)).toEqual({
+      review: {
+        verdict: "REVIEW_REQUIRED",
+        rationale: "Needs user approval.",
+      },
+      swapStatus: "Quote expired",
+      canReview: false,
+      canConfirm: false,
+      notice:
+        "Council quote expired. Council quotes are not refreshed automatically.",
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(requests).toEqual([]);
+
+    const secondQuote: SwapQuote = {
+      ...quote,
+      amountIn: "5",
+      expiresAt: new Date(clock + 60_000).toISOString(),
+    };
+    const secondId = session.addWardReview({
+      accountId: "0.0.42",
+      verdict: "PASS",
+      rationale: "Within rules.",
+      quote: secondQuote,
+    });
+    if (!secondId) throw new Error("Expected second entry ID");
+    session.select(secondId);
+    const pendingReview = session.confirm(secondId);
+    expect(pendingReview).toBeDefined();
+
+    // Switching wallet away and back invalidates the Ward-reviewed entry permanently.
+    signing.update("0.0.99", "other-key");
+    signing.update("0.0.42", "page-only-secret");
+    expect(session.current().selected?.state.walletInvalidated).toBe(true);
+    expect(session.current().selected?.state.canConfirm).toBe(false);
+    expect(session.confirm(secondId)).toBeUndefined();
+    expect(await session.execute(secondId, pendingReview)).toBe(false);
+    const invalidatedSelected = session.current().selected;
+    if (!invalidatedSelected) {
+      throw new Error("Expected selected invalidated entry");
+    }
+    expect(presentChatSwap(invalidatedSelected)).toEqual({
+      review: {
+        verdict: "PASS",
+        rationale: "Within rules.",
+      },
+      swapStatus: "Wallet changed",
+      canReview: false,
+      canConfirm: false,
+      notice:
+        "The selected wallet changed since Ward's review. Confirmation is disabled.",
+    });
+    expect(executions).toEqual([]);
   } finally {
     session.dispose();
   }

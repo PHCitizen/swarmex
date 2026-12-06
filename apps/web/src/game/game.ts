@@ -31,6 +31,7 @@ export type GameOptions = Readonly<{
   isCompletionConfigured?: () => boolean;
   onHandoff?: CouncilOptions["onHandoff"];
   onRecommendation?: CouncilOptions["onRecommendation"];
+  onWardReview?: CouncilOptions["onWardReview"];
   newsReaderCooldownMs?: () => number;
 }>;
 
@@ -96,6 +97,7 @@ export class Game {
       brieferAgentId: newsReaderAgentId,
       onHandoff: options.onHandoff,
       onRecommendation: options.onRecommendation,
+      onWardReview: options.onWardReview,
       debate:
         options.completion && options.readMarketSnapshot
           ? {
