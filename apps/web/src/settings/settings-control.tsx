@@ -264,15 +264,6 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 />{" "}
                 Allow agent to auto-spend based on rules
               </label>
-              <small id={`${title}-auto-spend-help`}>
-                Off by default and scoped to the selected Hedera testnet wallet.
-                When enabled, a live Council PASS verdict submits automatically
-                using this wallet&apos;s signing credentials, while
-                REVIEW_REQUIRED still requires manual confirmation. Ward remains
-                the sole interpreter of your rules, without a separate spend
-                cap. Signing credentials and model tools cannot enable this
-                setting.
-              </small>
             </div>
           </fieldset>
           <label>

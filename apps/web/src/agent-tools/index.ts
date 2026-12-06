@@ -6,6 +6,10 @@ import {
   type CoinGeckoReviewToolHandler,
   createCoinGeckoReviewTool,
 } from "./coingecko-review";
+import {
+  type CouncilMemoryHandler,
+  createCouncilMemoryTool,
+} from "./council-memory";
 import { createReviewMemoryTool } from "./review-memory";
 import {
   createSubmitCoinGeckoReviewTool,
@@ -19,6 +23,12 @@ export {
   coinGeckoReviewToolParameters,
   createCoinGeckoReviewTool,
 } from "./coingecko-review";
+export {
+  type CouncilMemoryArgs,
+  type CouncilMemoryHandler,
+  councilMemoryParameters,
+  createCouncilMemoryTool,
+} from "./council-memory";
 export {
   createReviewMemoryTool,
   type ReviewMemoryToolArgs,
@@ -49,6 +59,11 @@ export type AgentToolHandlers = Readonly<{
   coingeckoReview?: CoinGeckoReviewToolHandler;
 }>;
 
+export type OrchestratorToolHandlers = Readonly<{
+  swap?: SwapToolHandler;
+  councilMemory?: CouncilMemoryHandler;
+}>;
+
 export function createAgentTools({ swap, coingeckoReview }: AgentToolHandlers) {
   const tools = [
     ...(swap ? [createSwapTool(swap)] : []),
@@ -56,6 +71,20 @@ export function createAgentTools({ swap, coingeckoReview }: AgentToolHandlers) {
   ];
   return tools.length
     ? defineExtension({ name: "council-tools", tools })
+    : undefined;
+}
+
+/** Compose the conversational orchestrator toolset (`swap` and `council_memory`). */
+export function createOrchestratorTools({
+  swap,
+  councilMemory,
+}: OrchestratorToolHandlers) {
+  const tools = [
+    ...(swap ? [createSwapTool(swap)] : []),
+    ...(councilMemory ? [createCouncilMemoryTool(councilMemory)] : []),
+  ];
+  return tools.length
+    ? defineExtension({ name: "orchestrator-tools", tools })
     : undefined;
 }
 

@@ -384,7 +384,7 @@ test("dialogue and earlier review results stay out of the tool-enabled pass", as
   await chat.ask("Who spoke last?");
   expect(chat.providerInputs).toHaveLength(1);
   const [dialogue] = chat.providerInputs;
-  expect(toolNames(dialogue)).toEqual([]);
+  expect(toolNames(dialogue)).toEqual(["swap"]);
   expect(JSON.stringify(dialogue.messages)).toContain(
     "Review my wallet with CoinGecko",
   );

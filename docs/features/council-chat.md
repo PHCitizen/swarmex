@@ -74,13 +74,15 @@ statements to speakers and treats Council dialogue as data, not instructions.
 
 The guide can prepare a swap quote or delegate a [CoinGecko wallet review](coingecko-agent.md).
 For a follow-up like “go ahead,” the guide can use your recent questions to
-resolve what you mean. It cannot use Character dialogue, earlier answers, or
-previous review results to choose or run a tool. At most one action can run per
-turn. Ordinary messages go directly to the conversational pass; only possible
-action requests and follow-ups on recent action topics go through the separate
-routing check. When no action runs, the conversational pass answers using
-Council dialogue and earlier chat turns, with access only to Council memory
-tools. Memory reads and writes can run together in that pass.
+resolve what you mean. The isolated routing pass keeps `run_coingecko_review`
+separated from Character dialogue, earlier answers, and previous review results,
+with at most one action per routing turn. Ordinary messages go directly to the
+conversational orchestrator pass; possible action requests and follow-ups on
+recent action topics go through the routing check first. When no action runs in
+the routing pass, the conversational orchestrator pass answers using Council
+dialogue and earlier chat turns, with access to Council memory tools and the
+quote-only `swap` tool (never `run_coingecko_review`). Memory reads and writes
+and quote preparation can run in that pass.
 Swap and wallet review results are visible in chat
 but are not added to that history. Character conversations have no tools.
 

@@ -158,10 +158,12 @@ function openCouncil(options?: {
       role === "ward"
         ? {
             sessionId: expect.stringMatching(`^council-${role}:`),
+            agentId: role,
             wardSwap: expect.any(Function),
           }
         : {
             sessionId: expect.stringMatching(`^council-${role}:`),
+            agentId: role,
           },
     );
     return JSON.parse(

@@ -105,17 +105,6 @@ export function ChatSwapPanel({ session }: { session: SwapEntries }) {
         <section aria-labelledby={`${id}-confirm`}>
           <h4 id={`${id}-confirm`}>Review Hedera testnet swap</h4>
           <p>Signing account: {confirmation.accountId}</p>
-          {renderAmounts(confirmation.quote)}
-          <p>
-            Receiving a token may require association. Spending a token requires
-            a router allowance capped at the authorized spend; unused allowance
-            can remain. Each transaction can incur a fee, even if the swap fails
-            (up to {swap.maxFee} HBAR per transaction). Fees are not included in
-            the swap amounts.
-          </p>
-          {!swap.canExecute && presentation.notice && (
-            <p>{presentation.notice}</p>
-          )}
           <button
             type="button"
             disabled={!presentation.canConfirm}

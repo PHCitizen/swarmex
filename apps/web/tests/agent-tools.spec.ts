@@ -9,6 +9,7 @@ import {
   coinGeckoReviewToolParameters,
   createAgentTools,
   createCoinGeckoReviewTool,
+  createOrchestratorTools,
   createReviewMemoryTool,
   createSubmitCoinGeckoReviewTool,
   createSwapTool,
@@ -87,6 +88,26 @@ test("createAgentTools installs configured tools into a registry and omits empty
   const installed = registry.snapshot().tools();
   expect(installed).toHaveLength(1);
   expect(installed[0].tool.name).toBe("swap");
+});
+
+test("createOrchestratorTools composes configured swap and council_memory tools and omits empty extensions", () => {
+  expect(createOrchestratorTools({})).toBeUndefined();
+
+  const extension = createOrchestratorTools({
+    swap: async () => "quoted",
+    councilMemory: async () => "memory",
+  });
+  expect(extension?.name).toBe("orchestrator-tools");
+  if (!extension) throw new Error("Expected extension");
+
+  const registry = createRegistry();
+  registry.install(extension);
+  expect(
+    registry
+      .snapshot()
+      .tools()
+      .map(({ tool }) => tool.name),
+  ).toEqual(["swap", "council_memory"]);
 });
 
 test("the CoinGecko tool delegates without accepting model-supplied wallet input", async () => {
