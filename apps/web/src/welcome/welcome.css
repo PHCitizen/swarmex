@@ -1,0 +1,345 @@
+/* SWARMEX front door: a pixel-art main menu over the live city. */
+
+.welcome {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vw, 3rem);
+  color: #f4e6c9;
+  font-family: system-ui, sans-serif;
+  cursor: default;
+  animation: welcome-in 420ms ease-out both;
+}
+
+.welcome-leaving {
+  pointer-events: none;
+  animation: welcome-out 620ms ease-in both;
+}
+
+@keyframes welcome-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes welcome-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.03);
+  }
+}
+
+/* The live city stays visible through the middle band of the screen. */
+.welcome-scrim {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(
+      120% 90% at 50% 45%,
+      rgba(24, 43, 53, 0.35) 0%,
+      rgba(18, 34, 42, 0.86) 62%,
+      rgba(12, 22, 27, 0.97) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(12, 22, 27, 0.96) 0%,
+      rgba(24, 43, 53, 0.55) 42%,
+      rgba(12, 22, 27, 0.98) 100%
+    );
+}
+
+.welcome-scanlines {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(8, 16, 20, 0.22) 0 1px,
+    rgba(8, 16, 20, 0) 1px 3px
+  );
+  opacity: 0.7;
+}
+
+.welcome-skyline {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: clamp(72px, 17vh, 168px);
+  opacity: 0.9;
+}
+
+.welcome-skyline svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.welcome-skyline-far {
+  fill: #0e1d23;
+}
+
+.welcome-skyline-windows {
+  fill: #74ead8;
+  opacity: 0.55;
+  animation: welcome-wink 4s steps(1, end) infinite;
+}
+
+@keyframes welcome-wink {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  47% {
+    opacity: 0.55;
+  }
+  48% {
+    opacity: 0.2;
+  }
+  52% {
+    opacity: 0.55;
+  }
+}
+
+/* Drifting currency glyphs, the park's confetti. */
+.welcome-drift {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.welcome-drift span {
+  position: absolute;
+  color: #74ead8;
+  font-family: ui-monospace, "Courier New", monospace;
+  font-size: clamp(1rem, 2vw, 1.75rem);
+  opacity: 0.22;
+  animation: welcome-drift 14s linear infinite;
+}
+
+.welcome-drift span:nth-child(1) {
+  left: 8%;
+  animation-delay: 0s;
+}
+.welcome-drift span:nth-child(2) {
+  left: 24%;
+  color: #ffbf53;
+  animation-delay: -3s;
+}
+.welcome-drift span:nth-child(3) {
+  left: 44%;
+  animation-delay: -6s;
+}
+.welcome-drift span:nth-child(4) {
+  left: 63%;
+  color: #f47b68;
+  animation-delay: -9s;
+}
+.welcome-drift span:nth-child(5) {
+  left: 79%;
+  animation-delay: -11s;
+}
+.welcome-drift span:nth-child(6) {
+  left: 92%;
+  color: #ffbf53;
+  animation-delay: -13s;
+}
+
+@keyframes welcome-drift {
+  from {
+    transform: translateY(105vh) rotate(0deg);
+  }
+  to {
+    transform: translateY(-15vh) rotate(24deg);
+  }
+}
+
+.welcome-card {
+  position: relative;
+  box-sizing: border-box;
+  width: min(48rem, 100%);
+  padding: clamp(1.5rem, 4vw, 3rem);
+  background: rgba(21, 38, 46, 0.94);
+  border: 3px solid #0c161b;
+  box-shadow:
+    0 0 0 3px rgba(116, 234, 216, 0.24),
+    8px 8px 0 rgba(8, 16, 20, 0.7);
+  text-align: center;
+}
+
+.welcome-kicker {
+  margin: 0 0 0.5rem;
+  color: #74ead8;
+  font-family: ui-monospace, "Courier New", monospace;
+  font-size: clamp(0.7rem, 1.6vw, 0.9rem);
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+}
+
+.welcome-wordmark {
+  margin: 0;
+  font-size: clamp(2.75rem, 11vw, 6rem);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  color: #f4e6c9;
+  text-shadow:
+    0.045em 0.045em 0 #0c161b,
+    0.09em 0.09em 0 rgba(116, 234, 216, 0.35),
+    0 0 1.4em rgba(116, 234, 216, 0.35);
+}
+
+.welcome-tagline {
+  margin: 0.85rem 0 0;
+  color: #ffbf53;
+  font-family: ui-monospace, "Courier New", monospace;
+  font-size: clamp(0.8rem, 2vw, 1rem);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.welcome-copy {
+  max-width: 58ch;
+  margin: 1.15rem auto 0;
+  color: rgba(244, 230, 201, 0.82);
+  font-size: clamp(0.9rem, 1.7vw, 1rem);
+  line-height: 1.65;
+}
+
+.welcome-explore {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin: clamp(1.25rem, 3vw, 1.9rem) 0 0;
+  padding: 0.9rem 2.1rem;
+  border: 3px solid #0c161b;
+  background: #74ead8;
+  color: #0a2229;
+  font: inherit;
+  font-size: clamp(0.85rem, 1.9vw, 1rem);
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 5px 5px 0 rgba(8, 16, 20, 0.85);
+  transition:
+    transform 120ms steps(2, end),
+    box-shadow 120ms steps(2, end),
+    background-color 120ms linear;
+}
+
+.welcome-explore:hover {
+  background: #8ff3e3;
+  transform: translate(-1px, -1px);
+  box-shadow: 7px 7px 0 rgba(8, 16, 20, 0.85);
+}
+
+.welcome-explore:active {
+  transform: translate(3px, 3px);
+  box-shadow: 2px 2px 0 rgba(8, 16, 20, 0.85);
+}
+
+.welcome-explore:focus-visible {
+  outline: 3px solid #ffbf53;
+  outline-offset: 4px;
+}
+
+.welcome-arrow {
+  font-size: 0.8em;
+  animation: welcome-blink 1.2s steps(1, end) infinite;
+}
+
+@keyframes welcome-blink {
+  0%,
+  60% {
+    opacity: 1;
+  }
+  61%,
+  100% {
+    opacity: 0.25;
+  }
+}
+
+.welcome-footer {
+  position: absolute;
+  inset: auto 0 clamp(0.6rem, 2vh, 1.4rem) 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.6rem;
+  color: rgba(244, 230, 201, 0.5);
+  font-family: ui-monospace, "Courier New", monospace;
+  font-size: 0.66rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+.welcome-badge {
+  padding: 0.15rem 0.4rem;
+  border: 1px solid rgba(116, 234, 216, 0.45);
+  color: #74ead8;
+}
+
+/* The city wakes up: while the front door is open the world sits slightly
+   zoomed in, then settles as the overlay leaves. */
+main .floor {
+  transition: transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+main.welcome-open .floor {
+  transform: scale(1.05);
+}
+
+@media (max-width: 640px) {
+  .welcome {
+    padding: 0.75rem;
+  }
+
+  .welcome-card {
+    padding: 1.25rem 1rem 1.5rem;
+  }
+
+  .welcome-wordmark {
+    letter-spacing: 0.08em;
+  }
+
+  .welcome-footer {
+    display: none;
+  }
+}
+
+@media (max-height: 620px) {
+  .welcome-skyline {
+    display: none;
+  }
+
+  .welcome-copy {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome,
+  .welcome-leaving,
+  .welcome-arrow,
+  .welcome-drift span,
+  .welcome-skyline-windows {
+    animation: none;
+  }
+
+  main .floor {
+    transition: none;
+  }
+
+  main.welcome-open .floor {
+    transform: none;
+  }
+}

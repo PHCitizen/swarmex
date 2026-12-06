@@ -20,6 +20,8 @@ import { SettingsControl } from "./settings/settings-control";
 import { createSwapSession } from "./swap/swap-session";
 import { PortfolioSession } from "./treasury/portfolio-session";
 import { readTestnetBalances } from "./wallet/testnet-balances";
+import { rememberEntry, shouldShowWelcome } from "./welcome/welcome-gate";
+import { WelcomeScreen } from "./welcome/welcome-screen";
 import "./style.css";
 
 const DevDebugger = import.meta.env.DEV
@@ -61,6 +63,11 @@ function App() {
   );
   const [ready, setReady] = useState(false);
   const [chat, setChat] = useState<CouncilChatSession | null>(null);
+  // The front door is an overlay only: the city mounts exactly as before.
+  const [welcome, setWelcome] = useState(() =>
+    shouldShowWelcome(localStorage, window.location.search),
+  );
+  const [leavingWelcome, setLeavingWelcome] = useState(false);
 
   useEffect(() => {
     const restorePage = (event: PageTransitionEvent) => {
@@ -186,8 +193,19 @@ function App() {
     };
   }, [spotPrices]);
 
+  const exploreCity = () => {
+    rememberEntry(localStorage, window.location.search);
+    setLeavingWelcome(true);
+  };
+
+  useEffect(() => {
+    if (!leavingWelcome) return;
+    const handover = window.setTimeout(() => setWelcome(false), 620);
+    return () => window.clearTimeout(handover);
+  }, [leavingWelcome]);
+
   return (
-    <main>
+    <main className={welcome ? "welcome-open" : undefined}>
       <div className="app-controls">
         {DevDebugger && (
           <Suspense fallback={null}>
@@ -206,6 +224,9 @@ function App() {
       <BuildingViewport host={host} view={floorView} />
       {chat && (
         <CouncilChat session={chat} settings={completionSettings} swap={swap} />
+      )}
+      {welcome && (
+        <WelcomeScreen leaving={leavingWelcome} onExplore={exploreCity} />
       )}
     </main>
   );
