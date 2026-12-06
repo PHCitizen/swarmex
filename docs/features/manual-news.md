@@ -17,7 +17,7 @@ Manual submission is off by default. Use a separate test API and SQLite file; ne
 }
 ```
 
-Select that config with `SWARMEX_API_CONFIG`. Add [feed entries](news.md#enable-ingestion-in-the-api-host) if the test also needs polled News Items.
+Select that config with `SWARMEX_API_CONFIG`. If the test API runs on a different address from the default `http://127.0.0.1:8787`, set `SWARMEX_API_URL` when starting the web app so both the game and the manual page use the same test instance. Add [feed entries](news.md#enable-ingestion-in-the-api-host) if the test also needs polled News Items.
 
 ## Send an item
 
