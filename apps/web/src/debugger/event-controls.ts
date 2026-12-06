@@ -15,6 +15,7 @@ type CommandEventType = Exclude<
   | "council:end"
   | "character:move-succeeded"
   | "character:move-failed"
+  | "character:thinking"
   | "chat:completion-request"
   | "chat:completion-succeeded"
   | "chat:completion-failed"

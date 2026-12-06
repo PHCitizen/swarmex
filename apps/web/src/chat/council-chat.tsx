@@ -4,6 +4,7 @@ import {
   isCompleteSettings,
 } from "../completion-settings/settings";
 import type { SwapEntries } from "../swap/swap-entries";
+import { CharacterAvatar } from "./character-avatar";
 import type { CouncilChatSession } from "./council-chat-session";
 import { ChatSwapPanel } from "./swap/chat-swap-panel";
 import "./style.css";
@@ -91,7 +92,10 @@ export function CouncilChat({
                   {view.dialogue.map((line, index) => (
                     // biome-ignore lint/suspicious/noArrayIndexKey: A bounded, read-only transcript has no per-line state.
                     <li key={index}>
-                      <strong>{line.agentId}</strong>
+                      <div className="council-dialogue-speaker">
+                        <CharacterAvatar name={line.agentId} />
+                        <strong>{line.agentId}</strong>
+                      </div>
                       <p>{line.text}</p>
                     </li>
                   ))}

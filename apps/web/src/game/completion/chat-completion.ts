@@ -11,6 +11,7 @@ export type WardSwapToolHandler = (args: {
 
 export type ChatCompletionOptions = Readonly<{
   sessionId: string;
+  agentId?: string;
   councilQuestion?: string;
   councilDialogueOffset?: number;
   intent?: "coingecko-review" | "swap";

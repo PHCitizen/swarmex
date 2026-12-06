@@ -28,6 +28,7 @@ export async function requestRoleOutput<T extends t.TSchema>(
       ],
       {
         sessionId: `council-${agentId}:${createCompletionRequestId()}`,
+        agentId,
         ...(options?.wardSwap ? { wardSwap: options.wardSwap } : {}),
       },
     );
