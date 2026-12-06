@@ -102,9 +102,6 @@ export function WelcomeScreen({
 
       <footer className="welcome-footer">
         <span className="welcome-badge">SWARMEX</span>
-        <span className="welcome-footer-note">
-          Crypto entertainment city · pixel art · live
-        </span>
       </footer>
     </section>
   );

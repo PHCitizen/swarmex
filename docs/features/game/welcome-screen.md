@@ -14,7 +14,7 @@ only removes a layer. Nothing is rebuilt, re-fetched, or re-initialised.
 | Tagline | "A city where crypto meets entertainment." |
 | Copy | The Web3 / attractions / establishments introduction |
 | Action | `EXPLORE THE CITY` - a mint pixel button with a hard ink shadow |
-| Footer | `SWARMEX` badge plus a one-line description |
+| Footer | A small `SWARMEX` badge |
 
 Behind the panel the real city is visible through a teal scrim, kept slightly
 zoomed in (`main.welcome-open .floor`) so entering settles the world into place.
