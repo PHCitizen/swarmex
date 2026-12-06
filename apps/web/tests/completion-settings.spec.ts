@@ -371,3 +371,58 @@ test("rejects Tess memory without a valid wallet and rolls back other settings i
   expect(rollbackApp.council.current()).toEqual({ sleepSeconds: 30 });
   expect(rollbackApp.completion.current()).toEqual(defaultCompletionSettings);
 });
+
+test("scopes auto-spend per wallet, defaults to off, ignores credentials, and rolls back storage failures", () => {
+  const storage = memoryStorage();
+  const app = new AppSettings(storage);
+
+  expect(app.isAutoSpendEnabled("")).toBe(false);
+  expect(app.isAutoSpendEnabled("0.0.1")).toBe(false);
+
+  app.signing.update("0.0.1", "secret-key");
+  expect(app.isAutoSpendEnabled("0.0.1")).toBe(false);
+
+  app.save(settings, "0.0.1", "secret-key", false, {
+    sleepSeconds: 30,
+    autoSpend: true,
+  });
+  expect(app.isAutoSpendEnabled("0.0.1")).toBe(true);
+  expect(app.isAutoSpendEnabled("0.0.99")).toBe(false);
+
+  const reloaded = new AppSettings(storage);
+  expect(reloaded.isAutoSpendEnabled("0.0.1")).toBe(true);
+  expect(reloaded.isAutoSpendEnabled("0.0.99")).toBe(false);
+
+  let notifications = 0;
+  const stop = reloaded.subscribe(() => {
+    notifications++;
+  });
+  reloaded.save(settings, "0.0.1", "secret-key", false, {
+    sleepSeconds: 30,
+    autoSpend: false,
+  });
+  expect(reloaded.isAutoSpendEnabled("0.0.1")).toBe(false);
+  expect(notifications).toBe(1);
+  reloaded.writeCouncilMemory("ward", "0.0.1", "Flag > 2 HBAR.");
+  expect(notifications).toBe(2);
+  stop();
+
+  expect(() =>
+    reloaded.save(settings, "", "", false, {
+      sleepSeconds: 30,
+      autoSpend: true,
+    }),
+  ).toThrow(/account ID/i);
+
+  const failingAutoSpend = failingStorage("swarmex.council-auto-spend.v1:");
+  const rollbackApp = new AppSettings(failingAutoSpend);
+  expect(() =>
+    rollbackApp.save(settings, "0.0.42", "secret", false, {
+      sleepSeconds: 15,
+      autoSpend: true,
+    }),
+  ).toThrow(/Could not save settings/);
+  expect(failingAutoSpend.values.size).toBe(0);
+  expect(rollbackApp.isAutoSpendEnabled("0.0.42")).toBe(false);
+  expect(rollbackApp.council.current()).toEqual({ sleepSeconds: 30 });
+});

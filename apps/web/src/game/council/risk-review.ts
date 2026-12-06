@@ -25,6 +25,7 @@ export type WardReviewOutcome = Readonly<{
   rationale: string;
   text: string;
   quote?: SwapQuote & { mode: "exact-in" };
+  rules?: string;
 }>;
 
 const reviewSchema = t.Object(
@@ -163,6 +164,7 @@ export async function reviewRecommendation(
         rationale,
         text: `PASS: ${rationale} No concern found under the rules; this is not authorization to trade.`,
         quote: freshQuote,
+        rules,
       };
     }
     return reviewRequiredOutcome(accountId, rationale, freshQuote);

@@ -47,7 +47,13 @@ function App() {
     tessMemoryReader,
     wardMemoryReader,
   } = settings;
-  const [swap] = useState(() => new SwapEntries({ signing }));
+  const [swap] = useState(
+    () =>
+      new SwapEntries({
+        signing,
+        autoSpend: settings.autoSpendPolicy,
+      }),
+  );
   const [councilQuoter] = useState(() =>
     createSaucerSwap({ network: "testnet" }),
   );

@@ -17,8 +17,13 @@ export class SigningSession {
   };
 
   update(accountId: string, privateKey?: string) {
-    if (privateKey !== undefined) this.#key = privateKey.trim();
-    this.#view = { accountId: accountId.trim(), hasKey: this.#key.length > 0 };
+    const nextAccountId = accountId.trim();
+    const nextKey = privateKey !== undefined ? privateKey.trim() : this.#key;
+    if (nextAccountId === this.#view.accountId && nextKey === this.#key) {
+      return;
+    }
+    this.#key = nextKey;
+    this.#view = { accountId: nextAccountId, hasKey: this.#key.length > 0 };
     for (const listener of this.#listeners) listener();
   }
 

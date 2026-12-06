@@ -235,6 +235,7 @@ test("Council runtime exposes swap only to active Ward review, once, and evaluat
   expect(result.verdict.text).toBe(
     "PASS: Fresh quote 95 USDC is within rules. No concern found under the rules; this is not authorization to trade.",
   );
+  expect(result.verdict.rules).toBe("Flag sales above 50% of balance.");
   expect(result.quoteRequests).toEqual([
     { from: "HBAR", to: "USDC", amount: "4", mode: "exact-in" },
   ]);

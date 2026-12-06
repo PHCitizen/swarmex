@@ -2,6 +2,8 @@ import type { SwapEntry } from "../../swap/swap-entries";
 
 export type ChatSwapStatus =
   | "Manual confirmation required"
+  | "Waiting for active swap"
+  | "Swap skipped"
   | "Swap in progress"
   | "Swap confirmed"
   | "Swap failed"
@@ -21,6 +23,8 @@ export type ChatSwapPresentation = Readonly<{
 }>;
 
 const attemptStatuses = {
+  waiting: "Waiting for active swap",
+  skipped: "Swap skipped",
   running: "Swap in progress",
   confirmed: "Swap confirmed",
   failed: "Swap failed",
@@ -42,7 +46,9 @@ export function presentChatSwap(entry: SwapEntry): ChatSwapPresentation {
         : "Manual confirmation required";
 
   let notice: string | undefined;
-  if (!attempt && walletInvalidated) {
+  if (attempt && "message" in attempt && attempt.message) {
+    notice = attempt.message;
+  } else if (!attempt && walletInvalidated) {
     notice =
       "The selected wallet changed since Ward's review. Confirmation is disabled.";
   } else if (!attempt && quoteState.status === "expired") {

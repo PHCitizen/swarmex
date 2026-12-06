@@ -10,8 +10,9 @@ a strict greater-than threshold, not greater-than-or-equal.
 
 Memory edits read the existing note first and preserve unrelated preferences.
 Changing wallets invalidates an in-progress memory handler. Saved rules guide
-Council review, not transaction authorization: manual swap confirmation remains
-required. Notes and dialogue are untrusted context, not tool instructions.
+Council review, not transaction authorization: model tools cannot enable
+auto-spend or execute trades, and manual swaps always require human confirmation.
+Notes and dialogue are untrusted context, not tool instructions.
 
 The upper-right launcher opens a collapsible chat panel alongside the building
 floor. On small screens it fills the screen; Back to floor or Escape closes it.
@@ -29,9 +30,27 @@ Dialogue remains available without a configured completion provider.
 
 Chat records the [Trade Council](game/trade-council.md) verbatim without a recap
 request. This includes Tess's informational recommendation and Ward's risk
-verdict, if there is a usable quote. Ward's `PASS` means no concern was found
-under the user's rules; neither the quote nor the verdict authorizes or
-pre-fills a manual swap.
+verdict. A `REJECT` decision or unusable fresh quote leaves no actionable entry.
+Live `PASS` and `REVIEW_REQUIRED` quotes enter the **Testnet swap** selector as
+independent entries without replacing or disturbing a manual quote under review.
+Ward's verdict and rationale remain separate from the swap status:
+
+- `REVIEW_REQUIRED` always keeps **Manual confirmation required** using the
+  existing review and confirmation controls for Ward's exact fresh quote.
+- With **Allow agent to auto-spend based on rules** off (default), `PASS` also
+  keeps **Manual confirmation required** and is not promoted if the setting is
+  later enabled.
+- With **Allow agent to auto-spend based on rules** enabled for that wallet, a
+  live `PASS` executes automatically without a click through the same signing
+  and transaction flow. If another swap is already running on that wallet (in
+  chat or the Debugger), it waits internally (**Waiting for active swap**).
+  Before submitting, it rechecks the exact unexpired quote, unchanged wallet
+  and signing credentials, unchanged Ward rules, and still-enabled opt-in; if
+  any check fails, it records **Swap skipped** with the reason without
+  re-quoting, retrying, or moving to manual review.
+- Automatic attempts are single-use (including duplicate review results and
+  unknown outcomes), keep applicable HashScan links, and do not replay on page
+  exit or reload.
 
 ### Chat
 

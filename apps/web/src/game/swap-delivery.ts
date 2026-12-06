@@ -106,7 +106,10 @@ export class SwapDelivery {
         ...(findFloorPath(this.#guardPosition, { x: 80, y: 174 }) ?? []),
       ];
     }
-    this.#preview = dismissed ? undefined : selected?.state.activeQuote;
+    this.#preview =
+      dismissed || selected?.state.attempt
+        ? undefined
+        : selected?.state.activeQuote;
   }
 
   #syncAttempt(id: string, state: SwapSessionState, previous?: Attempt) {
@@ -141,6 +144,8 @@ export class SwapDelivery {
   ) {
     if (
       state.attempt?.status === "running" ||
+      state.attempt?.status === "waiting" ||
+      state.attempt?.status === "skipped" ||
       (previous?.confirmation && !state.confirmation) ||
       (previous?.activeQuote && !state.activeQuote)
     ) {

@@ -333,3 +333,27 @@ test("closing the depiction disconnects from the swap session", () => {
   delivery.close();
   expect(listeners.size).toBe(0);
 });
+
+test("waiting and skipped automatic entries do not await approval, while auto-running starts delivery", () => {
+  const { delivery, update, until } = fixture();
+  update({
+    activeQuote: quote,
+    quoteState: { status: "quoted", quote },
+    attempt: { status: "waiting", message: "Waiting for another swap." },
+  });
+  expect(delivery.current().guardItem).toBeUndefined();
+  expect(delivery.current().status).toBe("");
+
+  update({
+    attempt: { status: "skipped", message: "Auto-spend disabled." },
+  });
+  expect(delivery.current().guardItem).toBeUndefined();
+  expect(delivery.current().status).toBe("");
+
+  update({
+    attempt: { status: "running", transactions: [] },
+  });
+  expect(delivery.current().status).toBe("Guard → courier");
+  update({ attempt: { status: "confirmed", transactions: [] } });
+  until("SAUCE received by guard");
+});

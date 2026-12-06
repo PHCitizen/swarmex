@@ -13,8 +13,13 @@ import {
   createChatSwapHandler,
   prepareChatSwap,
 } from "../src/chat/swap/swap-tools";
+import { AppSettings } from "../src/settings/app-settings";
 import { SwapEntries } from "../src/swap/swap-entries";
-import type { SwapClient, SwapSessionOptions } from "../src/swap/swap-session";
+import {
+  createSwapSession,
+  type SwapClient,
+  type SwapSessionOptions,
+} from "../src/swap/swap-session";
 import { SigningSession } from "../src/swap-settings/signing-session";
 
 const quote: SwapQuote = {
@@ -594,6 +599,502 @@ test("Ward-reviewed quote ignores REJECT/missing quotes, expires without refresh
         "The selected wallet changed since Ward's review. Confirmation is disabled.",
     });
     expect(executions).toEqual([]);
+  } finally {
+    session.dispose();
+  }
+});
+
+test("auto-spend executes a live PASS without disturbing manual reviews, ignores duplicates, and does not promote prior PASS or REVIEW_REQUIRED", async () => {
+  const settings = new AppSettings();
+  const completionConfig = {
+    baseUrl: "https://api.example.com/v1",
+    model: "test-model",
+    apiKey: "api-key",
+  };
+  settings.save(completionConfig, "0.0.42", "page-only-secret", false, {
+    sleepSeconds: 30,
+    wardMemory: "Allow swaps up to 5 HBAR.",
+    autoSpend: false,
+  });
+
+  const executions: { quote: SwapQuote; credentials: SigningCredentials }[] =
+    [];
+  const session = new SwapEntries({
+    signing: settings.signing,
+    autoSpend: settings.autoSpendPolicy,
+    now: () => Date.parse("2029-12-31T23:59:00.000Z"),
+    autoRefreshMs: false,
+    client: {
+      ...createSaucerSwap({ network: "testnet" }),
+      quoteSwap: async (request) => ({
+        ...quote,
+        amountIn: request.amount,
+      }),
+      executeQuotedSwap: async (executedQuote, credentials) => {
+        executions.push({ quote: executedQuote, credentials });
+        return {
+          status: "confirmed",
+          transactions: [
+            {
+              step: "swap",
+              status: "confirmed",
+              id: "0.0.42@1700000000.000000001",
+              hashscan:
+                "https://hashscan.io/testnet/transaction/0.0.42@1700000000.000000001",
+            },
+          ],
+        };
+      },
+    },
+  });
+
+  try {
+    // 1. Pre-existing manual review stays selected and untouched.
+    const manual = await prepareChatSwap(session, {
+      from: "HBAR",
+      to: "USDC",
+      amount: "0.01",
+    });
+    const manualConfirmation = session.confirm(manual.entryId);
+
+    // 2. PASS while auto-spend is OFF enters manual flow and is NOT promoted later.
+    const passWhenOffQuote: SwapQuote = { ...quote, amountIn: "2" };
+    const passWhenOffId = session.addWardReview({
+      accountId: "0.0.42",
+      verdict: "PASS",
+      rationale: "Within 5 HBAR rule.",
+      quote: passWhenOffQuote,
+      rules: "Allow swaps up to 5 HBAR.",
+    });
+    expect(passWhenOffId).toBeDefined();
+    expect(executions).toEqual([]);
+
+    // Enable auto-spend for 0.0.42 now.
+    settings.save(completionConfig, "0.0.42", "page-only-secret", false, {
+      sleepSeconds: 30,
+      wardMemory: "Allow swaps up to 5 HBAR.",
+      autoSpend: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(executions).toEqual([]);
+    const offEntry = session
+      .current()
+      .entries.find(({ id }) => id === passWhenOffId);
+    if (!offEntry) throw new Error("Expected PASS-when-off entry");
+    expect(presentChatSwap(offEntry).swapStatus).toBe(
+      "Manual confirmation required",
+    );
+
+    // 3. REVIEW_REQUIRED and REJECT with auto-spend ON never auto-execute.
+    const reviewId = session.addWardReview({
+      accountId: "0.0.42",
+      verdict: "REVIEW_REQUIRED",
+      rationale: "Needs user check.",
+      quote: { ...quote, amountIn: "6" },
+      rules: "Allow swaps up to 5 HBAR.",
+    });
+    expect(reviewId).toBeDefined();
+    expect(
+      session.addWardReview({
+        accountId: "0.0.42",
+        verdict: "REJECT",
+        rationale: "Prohibited.",
+        quote: { ...quote, amountIn: "9" },
+        rules: "Allow swaps up to 5 HBAR.",
+      }),
+    ).toBeUndefined();
+    expect(executions).toEqual([]);
+
+    // 4. Live PASS with auto-spend ON executes immediately without changing selection.
+    const autoQuote: SwapQuote = { ...quote, amountIn: "4" };
+    const autoId = session.addWardReview({
+      accountId: "0.0.42",
+      verdict: "PASS",
+      rationale: "4 HBAR is within rules.",
+      quote: autoQuote,
+      rules: "Allow swaps up to 5 HBAR.",
+    });
+    if (!autoId) throw new Error("Expected auto entry ID");
+    expect(session.current().selected?.id).toBe(manual.entryId);
+    expect(session.current().selected?.state.confirmation).toBe(
+      manualConfirmation,
+    );
+
+    await expect.poll(() => executions.length).toBe(1);
+    expect(executions[0]).toEqual({
+      quote: autoQuote,
+      credentials: { accountId: "0.0.42", privateKey: "page-only-secret" },
+    });
+    expect(executions[0].quote).toBe(autoQuote);
+
+    // Duplicate Ward review with the exact same quote does not re-create or re-submit.
+    expect(
+      session.addWardReview({
+        accountId: "0.0.42",
+        verdict: "PASS",
+        rationale: "4 HBAR is within rules.",
+        quote: autoQuote,
+        rules: "Allow swaps up to 5 HBAR.",
+      }),
+    ).toBeUndefined();
+    expect(executions).toHaveLength(1);
+
+    const autoEntry = session.current().entries.find(({ id }) => id === autoId);
+    if (!autoEntry) throw new Error("Expected auto entry");
+    expect(autoEntry.state.attempt).toMatchObject({
+      status: "confirmed",
+      transactions: [
+        {
+          id: "0.0.42@1700000000.000000001",
+          hashscan:
+            "https://hashscan.io/testnet/transaction/0.0.42@1700000000.000000001",
+        },
+      ],
+    });
+    expect(presentChatSwap(autoEntry)).toMatchObject({
+      review: { verdict: "PASS", rationale: "4 HBAR is within rules." },
+      swapStatus: "Swap confirmed",
+      canReview: false,
+      canConfirm: false,
+    });
+  } finally {
+    session.dispose();
+  }
+});
+
+test("queued automatic PASS waits behind an active swap, hands off when free, and keeps unknown outcomes single-use with HashScan links", async () => {
+  const settings = new AppSettings();
+  const completionConfig = {
+    baseUrl: "https://api.example.com/v1",
+    model: "test-model",
+    apiKey: "api-key",
+  };
+  settings.save(completionConfig, "0.0.42", "page-only-secret", false, {
+    sleepSeconds: 30,
+    wardMemory: "Allow swaps up to 5 HBAR.",
+    autoSpend: true,
+  });
+
+  let finishManual!: () => void;
+  let finishAuto!: () => void;
+  const executions: { quote: SwapQuote; credentials: SigningCredentials }[] =
+    [];
+  const debuggerSession = createSwapSession({
+    signing: settings.signing,
+    now: () => Date.parse("2029-12-31T23:59:00.000Z"),
+    autoRefreshMs: false,
+    client: {
+      ...createSaucerSwap({ network: "testnet" }),
+      quoteSwap: async (req) => ({ ...quote, amountIn: req.amount }),
+      executeQuotedSwap: async (executedQuote, credentials) => {
+        executions.push({ quote: executedQuote, credentials });
+        await new Promise<void>((resolve) => {
+          finishManual = resolve;
+        });
+        return { status: "confirmed", transactions: [] };
+      },
+    },
+  });
+
+  const session = new SwapEntries({
+    signing: settings.signing,
+    autoSpend: settings.autoSpendPolicy,
+    now: () => Date.parse("2029-12-31T23:59:00.000Z"),
+    autoRefreshMs: false,
+    client: {
+      ...createSaucerSwap({ network: "testnet" }),
+      quoteSwap: async (req) => ({ ...quote, amountIn: req.amount }),
+      executeQuotedSwap: async (executedQuote, credentials) => {
+        executions.push({ quote: executedQuote, credentials });
+        await new Promise<void>((resolve) => {
+          finishAuto = resolve;
+        });
+        return {
+          status: "unknown",
+          message: "Check HashScan before attempting another swap.",
+          transactions: [
+            {
+              step: "swap",
+              status: "unknown",
+              id: "0.0.42@1700000000.000000099",
+              hashscan:
+                "https://hashscan.io/testnet/transaction/0.0.42@1700000000.000000099",
+            },
+          ],
+        };
+      },
+    },
+  });
+
+  try {
+    // Active Debugger swap occupies the wallet's execution slot.
+    await debuggerSession.quote({ from: "HBAR", to: "USDC", amount: "0.5" });
+    const debuggerRun = debuggerSession.execute(debuggerSession.confirm());
+    await expect.poll(() => executions.length).toBe(1);
+
+    const autoQuote: SwapQuote = { ...quote, amountIn: "3" };
+    const autoId = session.addWardReview({
+      accountId: "0.0.42",
+      verdict: "PASS",
+      rationale: "3 HBAR is within rules.",
+      quote: autoQuote,
+      rules: "Allow swaps up to 5 HBAR.",
+    });
+    if (!autoId) throw new Error("Expected auto entry ID");
+    expect(executions).toHaveLength(1);
+
+    const waitingEntry = session
+      .current()
+      .entries.find(({ id }) => id === autoId);
+    if (!waitingEntry) throw new Error("Expected waiting entry");
+    expect(presentChatSwap(waitingEntry)).toEqual({
+      review: { verdict: "PASS", rationale: "3 HBAR is within rules." },
+      swapStatus: "Waiting for active swap",
+      canReview: false,
+      canConfirm: false,
+      notice: "Waiting for another swap on this account to finish.",
+    });
+
+    // Debugger swap completes -> queued automatic PASS submits without a click.
+    finishManual();
+    await debuggerRun;
+    await expect.poll(() => executions.length).toBe(2);
+    expect(executions[1].quote).toBe(autoQuote);
+
+    const runningEntry = session
+      .current()
+      .entries.find(({ id }) => id === autoId);
+    if (!runningEntry) throw new Error("Expected running entry");
+    expect(presentChatSwap(runningEntry).swapStatus).toBe("Swap in progress");
+
+    finishAuto();
+    await expect
+      .poll(
+        () =>
+          session.current().entries.find(({ id }) => id === autoId)?.state
+            .attempt?.status,
+      )
+      .toBe("unknown");
+
+    const unknownEntry = session
+      .current()
+      .entries.find(({ id }) => id === autoId);
+    if (!unknownEntry) throw new Error("Expected unknown entry");
+    expect(unknownEntry.state.attempt).toEqual({
+      status: "unknown",
+      message: "Check HashScan before attempting another swap.",
+      transactions: [
+        {
+          step: "swap",
+          status: "unknown",
+          id: "0.0.42@1700000000.000000099",
+          hashscan:
+            "https://hashscan.io/testnet/transaction/0.0.42@1700000000.000000099",
+        },
+      ],
+    });
+    expect(presentChatSwap(unknownEntry)).toEqual({
+      review: { verdict: "PASS", rationale: "3 HBAR is within rules." },
+      swapStatus: "Outcome unknown",
+      canReview: false,
+      canConfirm: false,
+      notice: "Check HashScan before attempting another swap.",
+    });
+    expect(executions).toHaveLength(2);
+    expect(session.confirm(autoId)).toBeUndefined();
+  } finally {
+    finishManual?.();
+    finishAuto?.();
+    debuggerSession.dispose();
+    session.dispose();
+  }
+});
+
+for (const reason of [
+  "expiry",
+  "rule-change",
+  "opt-in-revoked",
+  "wallet-switch",
+  "credential-change",
+  "page-exit",
+] as const) {
+  test(`waiting automatic PASS skips without manual fallback on ${reason}`, async () => {
+    const settings = new AppSettings();
+    const completionConfig = {
+      baseUrl: "https://api.example.com/v1",
+      model: "test-model",
+      apiKey: "api-key",
+    };
+    settings.save(completionConfig, "0.0.42", "page-only-secret", false, {
+      sleepSeconds: 30,
+      wardMemory: "Allow swaps up to 5 HBAR.",
+      autoSpend: true,
+    });
+
+    let clock = Date.parse("2029-12-31T23:59:00.000Z");
+    let finishFirst!: () => void;
+    const executions: SwapQuote[] = [];
+    const session = new SwapEntries({
+      signing: settings.signing,
+      autoSpend: settings.autoSpendPolicy,
+      now: () => clock,
+      autoRefreshMs: false,
+      client: {
+        ...createSaucerSwap({ network: "testnet" }),
+        quoteSwap: async (req) => ({
+          ...quote,
+          amountIn: req.amount,
+          expiresAt: new Date(clock + 180_000).toISOString(),
+        }),
+        executeQuotedSwap: async (executedQuote) => {
+          executions.push(executedQuote);
+          if (executions.length === 1) {
+            await new Promise<void>((resolve) => {
+              finishFirst = resolve;
+            });
+          }
+          return { status: "confirmed", transactions: [] };
+        },
+      },
+    });
+
+    try {
+      const manual = await prepareChatSwap(session, {
+        from: "HBAR",
+        to: "USDC",
+        amount: "0.01",
+      });
+      const firstRun = session.execute(
+        manual.entryId,
+        session.confirm(manual.entryId),
+      );
+      await expect.poll(() => executions.length).toBe(1);
+
+      const autoQuote: SwapQuote = {
+        ...quote,
+        amountIn: "3",
+        expiresAt: new Date(clock + 50).toISOString(),
+      };
+      const autoId = session.addWardReview({
+        accountId: "0.0.42",
+        verdict: "PASS",
+        rationale: "3 HBAR is within rules.",
+        quote: autoQuote,
+        rules: "Allow swaps up to 5 HBAR.",
+      });
+      if (!autoId) throw new Error("Expected auto entry ID");
+      session.select(autoId);
+      const waitingSelected = session.current().selected;
+      if (!waitingSelected) throw new Error("Expected waiting entry");
+      expect(presentChatSwap(waitingSelected).swapStatus).toBe(
+        "Waiting for active swap",
+      );
+
+      switch (reason) {
+        case "expiry":
+          clock += 100;
+          break;
+        case "rule-change":
+          settings.writeCouncilMemory(
+            "ward",
+            "0.0.42",
+            "Ask for approval above 1 HBAR.",
+          );
+          break;
+        case "opt-in-revoked":
+          settings.save(completionConfig, "0.0.42", "page-only-secret", false, {
+            sleepSeconds: 30,
+            wardMemory: "Allow swaps up to 5 HBAR.",
+            autoSpend: false,
+          });
+          break;
+        case "wallet-switch":
+          settings.signing.update("0.0.99", "other-key");
+          settings.signing.update("0.0.42", "page-only-secret");
+          break;
+        case "credential-change":
+          settings.signing.update("0.0.42", "rotated-secret");
+          break;
+        case "page-exit":
+          session.leavePage();
+          settings.restoreSigningKey();
+          session.resume();
+          break;
+      }
+
+      finishFirst();
+      await firstRun;
+      await new Promise((resolve) => setTimeout(resolve, 15));
+
+      expect(executions).toHaveLength(1);
+      const entry = session.current().selected;
+      if (!entry) throw new Error("Expected selected entry");
+      const presented = presentChatSwap(entry);
+      expect(presented).toMatchObject({
+        review: { verdict: "PASS", rationale: "3 HBAR is within rules." },
+        swapStatus: "Swap skipped",
+        canReview: false,
+        canConfirm: false,
+      });
+      expect(presented.notice).toBeTruthy();
+      expect(session.confirm(autoId)).toBeUndefined();
+    } finally {
+      finishFirst?.();
+      session.dispose();
+    }
+  });
+}
+
+test("automatic PASS skips immediately when signing key is missing", async () => {
+  const settings = new AppSettings();
+  settings.save(
+    {
+      baseUrl: "https://api.example.com/v1",
+      model: "test-model",
+      apiKey: "api-key",
+    },
+    "0.0.42",
+    "",
+    false,
+    {
+      sleepSeconds: 30,
+      wardMemory: "Allow swaps up to 5 HBAR.",
+      autoSpend: true,
+    },
+  );
+  const executions: SwapQuote[] = [];
+  const session = new SwapEntries({
+    signing: settings.signing,
+    autoSpend: settings.autoSpendPolicy,
+    now: () => Date.parse("2029-12-31T23:59:00.000Z"),
+    autoRefreshMs: false,
+    client: {
+      ...createSaucerSwap({ network: "testnet" }),
+      executeQuotedSwap: async (q) => {
+        executions.push(q);
+        return { status: "confirmed", transactions: [] };
+      },
+    },
+  });
+  try {
+    const id = session.addWardReview({
+      accountId: "0.0.42",
+      verdict: "PASS",
+      rationale: "Within rules.",
+      quote,
+      rules: "Allow swaps up to 5 HBAR.",
+    });
+    if (!id) throw new Error("Expected entry ID");
+    expect(executions).toEqual([]);
+    const skippedSelected = session.current().selected;
+    if (!skippedSelected) throw new Error("Expected skipped entry");
+    expect(presentChatSwap(skippedSelected)).toMatchObject({
+      swapStatus: "Swap skipped",
+      canReview: false,
+      canConfirm: false,
+      notice: "Signing key is missing for this wallet.",
+    });
+    expect(session.confirm(id)).toBeUndefined();
   } finally {
     session.dispose();
   }

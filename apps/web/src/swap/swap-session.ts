@@ -22,6 +22,10 @@ export type Attempt =
   | Readonly<{
       status: "running";
       transactions: readonly SwapTransaction[];
+    }>
+  | Readonly<{
+      status: "waiting" | "skipped";
+      message: string;
     }>;
 
 export type SwapClient = Pick<
@@ -48,6 +52,7 @@ export type SwapSessionState = Readonly<{
   accountId: string;
   hasKey: boolean;
   walletInvalidated?: boolean;
+  credentialsInvalidated?: boolean;
   confirmation?: Confirmation;
   attempt?: Attempt;
   canConfirm: boolean;
@@ -59,6 +64,15 @@ export type SwapSessionState = Readonly<{
 // All SwapSessions in this page use Hedera testnet, including the Debugger.
 const executingWallets = new Set<string>();
 const executionListeners = new Set<() => void>();
+
+export function isWalletExecuting(accountId: string): boolean {
+  return executingWallets.has(accountId.trim());
+}
+
+export function subscribeWalletExecution(listener: () => void): () => void {
+  executionListeners.add(listener);
+  return () => executionListeners.delete(listener);
+}
 
 function notifyWalletExecutionChanged() {
   for (const listener of executionListeners) listener();
@@ -79,6 +93,7 @@ function sameState(a: SwapSessionState, b: SwapSessionState) {
     a.accountId === b.accountId &&
     a.hasKey === b.hasKey &&
     Boolean(a.walletInvalidated) === Boolean(b.walletInvalidated) &&
+    Boolean(a.credentialsInvalidated) === Boolean(b.credentialsInvalidated) &&
     a.confirmation === b.confirmation &&
     a.attempt === b.attempt &&
     a.canConfirm === b.canConfirm &&
@@ -103,7 +118,9 @@ export class SwapSession {
 
   #signingView: SigningSessionView;
   readonly #boundAccountId?: string;
+  readonly #expectedPrivateKey?: string;
   #walletInvalidated = false;
+  #credentialsInvalidated = false;
   #confirmation?: Confirmation;
   #attempt?: Attempt;
   #active?: AbortController;
@@ -129,6 +146,10 @@ export class SwapSession {
       this.#boundAccountId = options.reviewed.accountId.trim();
       this.#walletInvalidated =
         this.#signingView.accountId.trim() !== this.#boundAccountId;
+      const credentials = this.#signing.credentials();
+      if (!this.#walletInvalidated && this.#signingView.hasKey) {
+        this.#expectedPrivateKey = credentials.privateKey;
+      }
       this.#quotes.seedQuote(options.reviewed.quote, this.#now());
     }
     this.#snapshot = this.#buildState();
@@ -142,6 +163,8 @@ export class SwapSession {
     return (
       !!quote &&
       !this.#walletInvalidated &&
+      this.#attempt?.status !== "waiting" &&
+      this.#attempt?.status !== "skipped" &&
       this.#now() < Date.parse(quote.expiresAt) &&
       !this.#used.has(quote) &&
       !this.#active &&
@@ -156,11 +179,18 @@ export class SwapSession {
       this.#signingView = signingView;
       this.#confirmation = undefined;
     }
-    if (
-      this.#boundAccountId !== undefined &&
-      signingView.accountId.trim() !== this.#boundAccountId
-    ) {
-      this.#walletInvalidated = true;
+    if (this.#boundAccountId !== undefined) {
+      if (signingView.accountId.trim() !== this.#boundAccountId) {
+        this.#walletInvalidated = true;
+      }
+      if (
+        !this.#walletInvalidated &&
+        this.#expectedPrivateKey !== undefined &&
+        (!signingView.hasKey ||
+          this.#signing.credentials().privateKey !== this.#expectedPrivateKey)
+      ) {
+        this.#credentialsInvalidated = true;
+      }
     }
 
     const quoteState = this.#quotes.current();
@@ -179,6 +209,7 @@ export class SwapSession {
       accountId: signingView.accountId,
       hasKey: signingView.hasKey,
       ...(this.#walletInvalidated ? { walletInvalidated: true } : {}),
+      ...(this.#credentialsInvalidated ? { credentialsInvalidated: true } : {}),
       confirmation,
       attempt: this.#attempt,
       canConfirm,
@@ -419,6 +450,73 @@ export class SwapSession {
     this.#scheduleTimers();
   };
 
+  /** Record that an automatic entry is waiting for the wallet's execution slot. */
+  setWaiting = (message: string) => {
+    if (this.#attempt && this.#attempt.status !== "waiting") return;
+    if (
+      this.#attempt?.status === "waiting" &&
+      this.#attempt.message === message
+    ) {
+      return;
+    }
+    this.#attempt = { status: "waiting", message };
+    this.#sync(true);
+  };
+
+  /** Record that an automatic entry was skipped without submitting or falling back to manual review. */
+  skip = (message: string) => {
+    if (this.#attempt && this.#attempt.status !== "waiting") return;
+    this.#clearTimers();
+    const activeQuote = this.current().activeQuote;
+    if (activeQuote) this.#used.add(activeQuote);
+    this.#confirmation = undefined;
+    this.#attempt = { status: "skipped", message };
+    this.#sync(true);
+  };
+
+  /** Return why a reviewed session cannot auto-submit, or undefined when session invariants hold. */
+  reviewedInvalidReason = (): string | undefined => {
+    const state = this.current();
+    if (
+      this.#boundAccountId === undefined ||
+      this.#walletInvalidated ||
+      state.accountId.trim() !== this.#boundAccountId
+    ) {
+      return "The selected wallet changed since Ward's review.";
+    }
+    if (this.#credentialsInvalidated) {
+      return "Signing credentials changed since Ward's review.";
+    }
+    if (!state.hasKey) {
+      return "Signing key is missing for this wallet.";
+    }
+    if (!isNumericTestnetAccountId(this.#boundAccountId)) {
+      return "The selected wallet is not a valid Hedera testnet account.";
+    }
+    const quote = state.activeQuote;
+    const expiresAtMs = quote ? Date.parse(quote.expiresAt) : Number.NaN;
+    if (
+      state.quoteState.status !== "quoted" ||
+      !quote ||
+      !Number.isFinite(expiresAtMs) ||
+      this.#now() >= expiresAtMs ||
+      this.#used.has(quote)
+    ) {
+      return "Council quote expired before submission.";
+    }
+    return undefined;
+  };
+
+  /** Execute an eligible automatic Council PASS quote without human confirmation. */
+  executeAutomatic = async (): Promise<boolean> => {
+    if (this.#attempt && this.#attempt.status !== "waiting") return false;
+    if (this.reviewedInvalidReason() || this.#active) return false;
+    const state = this.current();
+    const quote = state.activeQuote;
+    if (!quote || executingWallets.has(state.accountId)) return false;
+    return this.#runExecution(quote);
+  };
+
   /** Execute a confirmed swap attempt once. */
   execute = async (confirmation?: Confirmation): Promise<boolean> => {
     const state = this.current();
@@ -426,7 +524,10 @@ export class SwapSession {
     if (!state.canExecute || !target || target !== state.confirmation) {
       return false;
     }
+    return this.#runExecution(target.quote);
+  };
 
+  async #runExecution(quote: SwapQuote): Promise<boolean> {
     const credentials: SigningCredentials = this.#signing.credentials();
     const active = new AbortController();
     this.#clearTimers();
@@ -434,7 +535,7 @@ export class SwapSession {
     this.#refreshToken++;
     this.#refreshing = false;
     this.#active = active;
-    this.#used.add(target.quote);
+    this.#used.add(quote);
     this.#confirmation = undefined;
     this.#attempt = { status: "running", transactions: [] };
     executingWallets.add(credentials.accountId);
@@ -443,22 +544,18 @@ export class SwapSession {
     try {
       this.#sync(true);
       notifyWalletExecutionChanged();
-      this.#attempt = await this.#client.executeQuotedSwap(
-        target.quote,
-        credentials,
-        {
-          signal: active.signal,
-          onTransaction: (update) => {
-            if (this.#active !== active) return;
-            transactions = [
-              ...transactions.filter(({ id }) => id !== update.id),
-              update,
-            ];
-            this.#attempt = { status: "running", transactions };
-            this.#sync(true);
-          },
+      this.#attempt = await this.#client.executeQuotedSwap(quote, credentials, {
+        signal: active.signal,
+        onTransaction: (update) => {
+          if (this.#active !== active) return;
+          transactions = [
+            ...transactions.filter(({ id }) => id !== update.id),
+            update,
+          ];
+          this.#attempt = { status: "running", transactions };
+          this.#sync(true);
         },
-      );
+      });
     } catch {
       const uncertain = transactions.some(
         ({ status }) => status === "submitting" || status === "unknown",
@@ -477,7 +574,7 @@ export class SwapSession {
       notifyWalletExecutionChanged();
     }
     return true;
-  };
+  }
 
   setAccount = (accountId: string) => {
     this.#signing.update(accountId);

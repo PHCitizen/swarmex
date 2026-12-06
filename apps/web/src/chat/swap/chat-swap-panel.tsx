@@ -78,7 +78,9 @@ export function ChatSwapPanel({ session }: { session: SwapEntries }) {
       {quoteState.status === "error" && (
         <p>Quote unavailable: {quoteState.message}</p>
       )}
-      {!confirmation && presentation.notice && <p>{presentation.notice}</p>}
+      {!confirmation && !attempt && presentation.notice && (
+        <p>{presentation.notice}</p>
+      )}
 
       {activeQuote && (
         <>
@@ -133,20 +135,11 @@ export function ChatSwapPanel({ session }: { session: SwapEntries }) {
       <div aria-live="polite">
         {attempt && (
           <>
-            <h4>
-              {
-                {
-                  running: "Swap in progress",
-                  confirmed: "Swap confirmed",
-                  failed: "Swap failed",
-                  unknown: "Outcome unknown",
-                }[attempt.status]
-              }
-            </h4>
+            <h4>{presentation.swapStatus}</h4>
             {"message" in attempt && attempt.message && (
               <p>{attempt.message}</p>
             )}
-            {attempt.transactions.length > 0 && (
+            {"transactions" in attempt && attempt.transactions.length > 0 && (
               <ul>
                 {attempt.transactions.map(({ step, status, id, hashscan }) => (
                   <li key={id}>

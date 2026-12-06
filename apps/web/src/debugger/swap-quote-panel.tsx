@@ -252,6 +252,8 @@ export function SwapQuotePanel({ signing }: { signing: SigningSession }) {
             <h4>
               {
                 {
+                  waiting: "Waiting for active swap",
+                  skipped: "Swap skipped",
                   running: "Swap in progress",
                   confirmed: "Swap confirmed",
                   failed: "Swap failed",
@@ -262,7 +264,7 @@ export function SwapQuotePanel({ signing }: { signing: SigningSession }) {
             {"message" in attempt && attempt.message && (
               <p>{attempt.message}</p>
             )}
-            {attempt.transactions.length > 0 && (
+            {"transactions" in attempt && attempt.transactions.length > 0 && (
               <ul>
                 {attempt.transactions.map(({ step, status, id, hashscan }) => (
                   <li key={id}>

@@ -36,7 +36,7 @@ export function createSwapTool(handler: SwapToolHandler) {
 
 ## Register tools
 
-Compose tool builders in `apps/web/src/agent-tools/index.ts`. Export `AgentToolHandlers` and `createAgentTools(handlers)`, returning `undefined` when empty so runtimes install nothing for unconfigured toolsets. The Council guide gets the configured swap and review tools together in an isolated routing pass. `createCoinGeckoReviewerTools` composes the separate child toolset with handlers bound to that run.
+Compose tool builders in `apps/web/src/agent-tools/index.ts`. Export `AgentToolHandlers` and `createAgentTools(handlers)`, returning `undefined` when empty so runtimes install nothing for unconfigured toolsets. The Council guide gets the configured swap and review tools together in an isolated routing pass. `createCoinGeckoReviewerTools` composes the separate child toolset with handlers bound to that run. `createWardTools` (`apps/web/src/agent-tools/ward-swap.ts`) builds the single-use, quote-only `swap` tool exposed exclusively to an active `council-ward:*` review, bound to Tess's pair and exact input amount without signing or auto-spend access. `createCouncilMemoryTool` (`apps/web/src/agent-tools/council-memory.ts`) reads and updates only per-wallet Tess and Ward notes and cannot toggle **Allow agent to auto-spend based on rules**.
 
 ## Adapt and wire in the consumer
 
