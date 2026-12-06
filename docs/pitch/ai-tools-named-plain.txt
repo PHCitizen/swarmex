@@ -1,0 +1,19 @@
+We built SWARMEX with a terminal AI coding agent (the free-pi CLI), configured by files we wrote, and with a set of agent skills pinned in the repo. Being specific about tools and where each went:
+
+THE HARNESS. One agent in the terminal that could read and edit the repo, run pnpm and Playwright, and drive git. It was steered by three things we committed: AGENTS.md (our rules - no code dumps, test logic not layout, read the event conventions before touching events), docs/agents/*.md (domain layout, issue tracker, triage labels), and .agents/skills/ with 30 skills whose versions and hashes are pinned in skills-lock.json (from mattpocock/skills plus free-pi's own set). The agent worked from the same written standards as the humans.
+
+WHICH SKILL DID WHICH PART.
+- tdd - every behaviour in the city. The 330 Playwright specs were written first: the walk graph, crossings, camera bounds, deliveries, the chat review. No untested module shipped.
+- event-conventions - the typed event bus. packages/events holds the contracts, and this skill kept the seams honest: news to News District, market request to courier van, chat to Council panel.
+- codebase-design - the module seams. game/pedestrians, game/traffic, game/park, game/fair and game/districts each expose a small interface and keep their layout data inside, which is why the art and the navigation can share one source of truth.
+- domain-modeling - docs/contexts/game/GLOSSARY.md and docs/contexts/news/GLOSSARY.md. We settled what "delivery", "outlet", "signal" and "verdict" mean before writing code for them.
+- diagnosing-bugs - the failures that only showed up at one junction, like pedestrians leaving the pavement on a diagonal edge, and the crossing tests that kept the fix honest.
+- elysiajs - the API: news SSE at /api/news/events, the CoinGecko module, and the provider proxy with its allowlist. The skill carried the framework idioms so the agent stopped inventing plugin syntax.
+- research, perfect-docs, writing-for-agents - docs/features/*.md, AGENTS.md itself, and the skill files.
+- code-review - before each merge, two parallel sub-agent reviews: one against our coding standards, one against the originating issue or spec.
+- pr - the pull request bodies.
+- prototype, wizard and the ux-* skills - fast UI sketches, one-off setup scripts, and the pass over the welcome screen.
+
+THE SPEC PIPELINE. Bigger features went through to-questionnaire, to-spec and to-tickets, tracked in .scratch/<feature>/ with a spec, a map and an issues/ list. For example .scratch/coingecko-agent/spec.md states the problem in user stories (read-only review, no CLI, no model-chosen amounts, discard an in-flight review when the account changes), and the agent implemented it ticket by ticket. The same pattern produced the Council chat completion and the news city.
+
+WHAT THE HUMANS KEPT. Art direction and palette, which districts exist, what the agent is allowed to decide, every prompt, and the final read of every diff. The loop was always spec, then test, then let the agent implement, then verify with tsc, Biome and a production build before merge. Anything that touched prompt injection, untrusted model output or wallet actions got its test named after the risk.
