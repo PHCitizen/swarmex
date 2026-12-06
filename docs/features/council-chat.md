@@ -9,6 +9,16 @@ speaker's Agent ID, even while closed. This is a record of emitted dialogue,
 not an acknowledgement that a Character has finished speaking.
 Dialogue remains available without a configured completion provider.
 
+### News-driven Trade Council
+
+Chat records the [Trade Council](game/trade-council.md) verbatim without a recap
+request. This includes Tess's informational recommendation and Ward's risk
+verdict, if there is a usable quote. Ward's `PASS` means no concern was found
+under the user's rules; neither the quote nor the verdict authorizes or
+pre-fills a manual swap.
+
+### Ask a question
+
 In **Settings → Completion Settings**, paste the provider's **API base URL**
 (for example, `https://api.openai.com/v1`, without `/chat/completions`), then
 enter the model and API key. See [Browser Settings](browser-settings.md) to

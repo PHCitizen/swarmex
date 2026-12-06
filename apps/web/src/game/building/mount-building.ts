@@ -282,6 +282,7 @@ export function mountBuilding(
     drawTraffic(graphics, game.traffic.snapshot);
     drawPedestrians(graphics, game.pedestrians.snapshot);
     drawNewsCity(graphics, game.news.snapshot, elapsedMs);
+    drawNewsCity(graphics, game.market.snapshot, elapsedMs, true);
     const delivered = game.news.delivered;
     if (delivered) {
       const title =
@@ -311,6 +312,10 @@ export function mountBuilding(
     scene: {
       preload(this: Phaser.Scene) {
         preloadTokenLogos(this);
+        this.load.image(
+          "provider-coingecko",
+          `${import.meta.env.BASE_URL}logos/coingecko.png`,
+        );
       },
       create(this: Phaser.Scene) {
         const canvas = this.game.canvas;
@@ -360,6 +365,18 @@ export function mountBuilding(
         drawFair(this);
 
         graphics = this.add.graphics().setDepth(2);
+        const marketArea = game.market.outlet.area;
+        this.add
+          .image(
+            marketArea.x + marketArea.width / 2,
+            marketArea.y +
+              Math.round(marketArea.height / 2) +
+              19 +
+              (game.market.outlet.signOffsetY ?? 0),
+            "provider-coingecko",
+          )
+          .setDisplaySize(22, 22)
+          .setDepth(2.1);
         heldTokenLogos = Array.from({ length: 4 }, () =>
           drawTokenLogo(this, "HBAR", 0, 0, 6).setDepth(2).setVisible(false),
         );

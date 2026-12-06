@@ -1,5 +1,6 @@
 import type { Position } from "../building/building";
 import type { DeliveryRoute } from "./city-layout";
+import type { DeliveryTraffic } from "./delivery-traffic";
 
 export type DeliveryVehicleOptions = Readonly<{
   id: number;
@@ -10,6 +11,7 @@ export type DeliveryVehicleOptions = Readonly<{
   startDelayMs?: number;
   speed?: number;
   dwellMs?: number;
+  traffic?: DeliveryTraffic;
 }>;
 
 const defaultSpeed = 0.085; // world units per millisecond
@@ -41,6 +43,7 @@ export class DeliveryVehicle {
   readonly #dwellIndex: number;
   readonly #speed: number;
   readonly #dwellMs: number;
+  readonly #reservation?: ReturnType<DeliveryTraffic["reserve"]>;
 
   #next = 1;
   #progress = 0;
@@ -61,6 +64,7 @@ export class DeliveryVehicle {
     this.#dwellIndex = options.route.dwellIndex;
     this.#speed = options.speed ?? defaultSpeed;
     this.#dwellMs = options.dwellMs ?? defaultDwellMs;
+    this.#reservation = options.traffic?.reserve();
     this.#waitMs = options.startDelayMs ?? 0;
     this.#position = this.#waypoints[0];
     this.#segmentLength = distance(
@@ -89,12 +93,17 @@ export class DeliveryVehicle {
     return this.#done;
   }
 
+  get waiting(): boolean {
+    return this.#waitMs > 0 || !(this.#reservation?.isActive() ?? true);
+  }
+
   /**
    * Advances the loop. Returns true on the single tick the vehicle reaches the
    * mailbox, so the city can publish the delivered headline exactly once.
    */
   advance(elapsedMs: number): boolean {
     if (this.#done) return false;
+    if (!(this.#reservation?.isActive() ?? true)) return false;
     if (this.#waitMs > 0) {
       this.#waitMs = Math.max(0, this.#waitMs - elapsedMs);
       return false;
@@ -136,6 +145,7 @@ export class DeliveryVehicle {
       }
       if (this.#next >= this.#waypoints.length - 1) {
         this.#done = true;
+        this.#reservation?.release();
         return false;
       }
       this.#beginNextSegment();

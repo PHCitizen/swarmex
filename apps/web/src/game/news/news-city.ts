@@ -1,7 +1,8 @@
 import type { Events } from "@swarmex/events";
 import type { AppEvent } from "../../app-event";
 import type { Area, Position } from "../building/building";
-import { deliveryRoute, type OutletSlot, outletSlots } from "./city-layout";
+import { deliveryRoute, newsOutletSlots, type OutletSlot } from "./city-layout";
+import { DeliveryTraffic } from "./delivery-traffic";
 import { DeliveryVehicle } from "./delivery-vehicle";
 import { Mailbox, type MailboxItem } from "./mailbox";
 import { type OutletAppearance, outletAppearance } from "./outlet-appearance";
@@ -14,6 +15,7 @@ export type NewsOutlet = Readonly<{
   slot: OutletSlot;
   appearance: OutletAppearance;
   area: Area;
+  signOffsetY?: number;
 }>;
 
 export type VehicleState = Readonly<{
@@ -23,6 +25,7 @@ export type VehicleState = Readonly<{
   position: Position;
   heading: Position;
   delivering: boolean;
+  waiting?: boolean;
 }>;
 
 export type DeliveredNews = Readonly<{
@@ -64,6 +67,8 @@ export function outletArea(
  * spawn a second vehicle, even if a transport retries a frame.
  */
 export class NewsCity {
+  constructor(private readonly traffic = new DeliveryTraffic()) {}
+
   readonly mailbox = new Mailbox();
   readonly #outlets = new Map<string, NewsOutlet>();
   readonly #seen = new Set<string>();
@@ -129,6 +134,7 @@ export class NewsCity {
       position: vehicle.position,
       heading: vehicle.heading,
       delivering: vehicle.delivering,
+      waiting: vehicle.waiting,
     }));
   }
 
@@ -152,13 +158,8 @@ export class NewsCity {
     const outlet = this.#outletFor(event.sourceUrl, event.sourceDisplayName);
     if (!outlet) return;
     const id = this.#nextVehicleId++;
-    this.#pendingItems.set(id, {
-      sourceUrl: event.sourceUrl,
-      sourceDisplayName: event.sourceDisplayName,
-      identity: event.identity,
-      title: event.title,
-      cursor: event.cursor,
-    });
+    const { type: _, ...item } = event;
+    this.#pendingItems.set(id, item);
     this.#vehicles.push(
       new DeliveryVehicle({
         id,
@@ -166,9 +167,7 @@ export class NewsCity {
         title: event.title,
         accent: outlet.appearance.accent,
         route: deliveryRoute(outlet.slot),
-        // A first-poll batch can contain several items; stagger departures so
-        // queued vehicles do not stack on top of each other at the bay.
-        startDelayMs: Math.min(this.#vehicles.length, 5) * 450,
+        traffic: this.traffic,
       }),
     );
   }
@@ -183,7 +182,7 @@ export class NewsCity {
       displayName.trim().toLowerCase(),
     );
     if (pairIndex >= 0 && !this.#providerPairSlots) {
-      const available = outletSlots.filter(({ index }) => !used.has(index));
+      const available = newsOutletSlots.filter(({ index }) => !used.has(index));
       if (available.length >= 2)
         this.#providerPairSlots = available.slice(0, 2);
     }
@@ -191,7 +190,7 @@ export class NewsCity {
     const slot =
       preferred && !used.has(preferred.index)
         ? preferred
-        : outletSlots.find(
+        : newsOutletSlots.find(
             ({ index }) =>
               !used.has(index) &&
               !this.#providerPairSlots?.some(

@@ -2,13 +2,7 @@ import type Phaser from "phaser";
 import { type Area, worldSize } from "../building/building";
 import { pixelLettering } from "../building/pixel-lettering";
 import { newsRoadInView, worldBounds } from "../building/world-layout";
-import {
-  avenue,
-  deliveryPoint,
-  mailbox,
-  outboundLaneY,
-  returnLaneY,
-} from "./city-layout";
+import { avenue, mailbox, outboundLaneY, returnLaneY } from "./city-layout";
 import type { NewsCitySnapshot, NewsOutlet, VehicleState } from "./news-city";
 
 const ink = 0x101d2a;
@@ -127,7 +121,7 @@ export function drawOutlet(
 
   const bandWidth = width - 10;
   const bandX = x + 5;
-  const bandY = y + Math.round(height / 2) - 6;
+  const bandY = y + Math.round(height / 2) - 6 + (outlet.signOffsetY ?? 0);
   const sign = signLettering(outlet.displayName, bandWidth - 4);
   graphics.fillStyle(signInk).fillRect(bandX, bandY, bandWidth, 13);
   graphics.fillStyle(appearance.accent).fillRect(bandX, bandY, bandWidth, 1);
@@ -156,15 +150,17 @@ export function drawOutlet(
 function drawVehicle(
   graphics: Phaser.GameObjects.Graphics,
   vehicle: VehicleState,
+  highlighted: boolean,
 ) {
   const { x, y } = vehicle.position;
   graphics.fillStyle(0x0a1215, 0.4).fillEllipse(x, y + 5, 20, 7);
+  const body = highlighted ? 0x9cff39 : 0xd8e6e2;
 
   if (vehicle.heading.x !== 0) {
     const left = Math.round(x) - 9;
     const facing = vehicle.heading.x;
     graphics.fillStyle(ink).fillRect(left - 1, y - 6, 20, 12);
-    graphics.fillStyle(0xd8e6e2).fillRect(left, y - 5, 18, 10);
+    graphics.fillStyle(body).fillRect(left, y - 5, 18, 10);
     graphics.fillStyle(vehicle.accent).fillRect(left, y - 5, 18, 3);
     graphics
       .fillStyle(0x2d4650)
@@ -181,7 +177,7 @@ function drawVehicle(
     const top = Math.round(y) - 9;
     const facing = vehicle.heading.y;
     graphics.fillStyle(ink).fillRect(x - 6, top - 1, 12, 20);
-    graphics.fillStyle(0xd8e6e2).fillRect(x - 5, top, 10, 18);
+    graphics.fillStyle(body).fillRect(x - 5, top, 10, 18);
     graphics.fillStyle(vehicle.accent).fillRect(x - 5, top, 3, 18);
     graphics
       .fillStyle(0x2d4650)
@@ -206,28 +202,31 @@ function drawDeliveryBurst(
   graphics: Phaser.GameObjects.Graphics,
   accent: number,
   elapsedMs: number,
+  position: VehicleState["position"],
 ) {
   const pulse = 1 + Math.sin(elapsedMs / 80) * 0.4;
   graphics
     .lineStyle(1, accent, 0.85)
-    .strokeCircle(deliveryPoint.x, deliveryPoint.y - 14, 5 * pulse);
-  graphics.strokeCircle(deliveryPoint.x, deliveryPoint.y - 14, 9 * pulse);
+    .strokeCircle(position.x, position.y - 14, 5 * pulse);
+  graphics.strokeCircle(position.x, position.y - 14, 9 * pulse);
 }
 
 export function drawNewsCity(
   graphics: Phaser.GameObjects.Graphics,
   snapshot: NewsCitySnapshot,
   elapsedMs: number,
+  highlightVehicles = false,
 ) {
   for (const outlet of snapshot.outlets) {
     drawOutlet(graphics, outlet, elapsedMs);
   }
   for (const vehicle of snapshot.vehicles) {
-    drawVehicle(graphics, vehicle);
+    if (vehicle.waiting) continue;
+    drawVehicle(graphics, vehicle, highlightVehicles);
   }
   for (const vehicle of snapshot.vehicles) {
-    if (vehicle.delivering) {
-      drawDeliveryBurst(graphics, vehicle.accent, elapsedMs);
+    if (!vehicle.waiting && vehicle.delivering) {
+      drawDeliveryBurst(graphics, vehicle.accent, elapsedMs, vehicle.position);
     }
   }
 }

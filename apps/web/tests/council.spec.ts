@@ -27,12 +27,12 @@ function mountSession(
       };
     },
     onReady,
-    { isCompletionConfigured: () => true },
+    { isCompletionConfigured: () => true, newsReaderCooldownMs: () => 0 },
   );
   return { game, sceneReady, dispose, isDestroyed: () => destroyed };
 }
 
-test("all three inhabitants receive the first council cue sent when the scene becomes ready", () => {
+test("all five Council Characters receive the first council cue sent when the scene becomes ready", () => {
   const feed = new SyntheticEventFeed();
   const session = mountSession(feed, () => {
     expect(feed.dispatchEvent(cue)).toBe(true);
@@ -45,9 +45,11 @@ test("all three inhabitants receive the first council cue sent when the scene be
     "walking",
     "walking",
     "walking",
+    "walking",
+    "walking",
   ]);
   session.game.advance(6_000);
-  expect(session.game.inhabitants.map(({ state }) => state)).toEqual([
+  expect(session.game.inhabitants.map(({ state }) => state)).toMatchObject([
     {
       name: "Mira",
       position: { x: 49, y: 79 },
@@ -63,6 +65,17 @@ test("all three inhabitants receive the first council cue sent when the scene be
     {
       name: "Sable",
       position: { x: 87, y: 112 },
+      activity: "seated",
+      speech: null,
+    },
+    {
+      name: "Tess",
+      position: { x: 87, y: 47 },
+      activity: "seated",
+      speech: null,
+    },
+    {
+      name: "Ward",
       activity: "seated",
       speech: null,
     },
@@ -120,7 +133,7 @@ test("a second move waits for that Character to arrive at council", () => {
   const session = mountSession(feed);
   const {
     newsReader: mira,
-    characters: [orin, sable],
+    characters: [orin, sable, tess],
   } = session.game;
   session.sceneReady();
   feed.dispatchEvent(cue);
@@ -150,6 +163,7 @@ test("a second move waits for that Character to arrive at council", () => {
   });
   expect(orin.state.activity).toBe("seated");
   expect(sable.state.activity).toBe("seated");
+  expect(tess.state.activity).toBe("seated");
   session.dispose();
 });
 

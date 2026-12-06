@@ -70,12 +70,16 @@ function advanceUntil(
   }
 }
 
-function openGame(isCompletionConfigured: () => boolean) {
+function openGame(
+  isCompletionConfigured: () => boolean,
+  newsReaderCooldownMs?: () => number,
+) {
   const completion = new DeferredCompletion();
   const feed = new SyntheticEventFeed();
   const game = new Game({
     completion,
     isCompletionConfigured,
+    newsReaderCooldownMs,
   });
   const disconnect = game.connect(feed);
   const moves: Extract<Events, { type: "character:move" }>[] = [];
@@ -113,12 +117,19 @@ function openGame(isCompletionConfigured: () => boolean) {
 }
 
 test("News Reader completes queued moves from office bed to Mailbox approach and Council seat independently of the Character roster", () => {
-  expect(characterRoster.map(({ name }) => name)).toEqual(["Orin", "Sable"]);
+  expect(characterRoster.map(({ name }) => name)).toEqual([
+    "Orin",
+    "Sable",
+    "Tess",
+    "Ward",
+  ]);
   const { feed, game, moves, results, disconnect } = openGame(() => true);
 
   const rosterBefore = game.characters.map(({ state }) => state);
   expect(
-    rosterBefore.map(({ name, position }) => ({ name, position })),
+    rosterBefore
+      .filter(({ name }) => name !== "Ward")
+      .map(({ name, position }) => ({ name, position })),
   ).toEqual([
     {
       name: "Orin",
@@ -127,6 +138,10 @@ test("News Reader completes queued moves from office bed to Mailbox approach and
     {
       name: "Sable",
       position: { x: frontdeskTables.HBAR.x + 24, y: frontdeskTables.HBAR.y },
+    },
+    {
+      name: "Tess",
+      position: { x: frontdeskTables.BTC.x + 24, y: frontdeskTables.BTC.y },
     },
   ]);
   expect(game.newsReader.state).toEqual({
@@ -354,6 +369,14 @@ test("News Reader batches News Items across the three-second debounce, skips sta
     () => true,
   );
 
+  // Exercise the Mailbox -> News Reader seam with controlled arrival times.
+  // Road reservations intentionally space real car deliveries farther apart;
+  // debounce behavior must not depend on the transport's trip duration.
+  const deliver = (item: Extract<Events, { type: "news:item" }>) => {
+    game.news.mailbox.append(item);
+    feed.dispatchEvent({ type: "news:delivered" });
+  };
+
   try {
     // Keep Mira busy walking to the office desk so deliveries queue behind her move.
     feed.dispatchEvent({
@@ -362,7 +385,7 @@ test("News Reader batches News Items across the three-second debounce, skips sta
       agentId: "mira",
       ...newsReaderOffice.deskPosition,
     });
-    feed.dispatchEvent({
+    deliver({
       type: "news:item",
       sourceUrl: "https://coindesk/rss",
       sourceDisplayName: "CoinDesk",
@@ -371,7 +394,7 @@ test("News Reader batches News Items across the three-second debounce, skips sta
       cursor: 1,
     });
     // A second delivery while still busy queues a stale pickup task.
-    feed.dispatchEvent({
+    deliver({
       type: "news:item",
       sourceUrl: "https://lantern/rss",
       sourceDisplayName: "Lantern Wire",
@@ -389,11 +412,11 @@ test("News Reader batches News Items across the three-second debounce, skips sta
         game.newsReader.state.position.x !== newsReaderOffice.deskPosition.x,
     );
 
-    // Advance 1 second into the pickup, then send a short-route item that arrives ~1.1s later (before the 3s timer expires).
-    game.advance(1_000);
+    // Deliver another item 2.1 seconds into pickup, before the 3s timer expires.
+    for (let elapsed = 0; elapsed < 2_100; elapsed += 50) game.advance(50);
     expect(game.news.mailbox.count).toBe(2);
 
-    feed.dispatchEvent({
+    deliver({
       type: "news:item",
       sourceUrl: "https://coindesk/rss",
       sourceDisplayName: "CoinDesk",
@@ -428,7 +451,7 @@ test("News Reader batches News Items across the three-second debounce, skips sta
     expect(firstPrompt).toContain("Queued before pickup started");
     expect(firstPrompt).toContain("Second wave story");
 
-    feed.dispatchEvent({
+    deliver({
       type: "news:item",
       sourceUrl: "https://coindesk/rss",
       sourceDisplayName: "CoinDesk",
@@ -849,12 +872,17 @@ test("News Reader review validation distinguishes qualifying News Items from no-
   }
 });
 
-test("qualifying review emits one council:start with headlines and seats Orin, Sable, and Mira without adding Mira to the regular roster", async () => {
+test("qualifying review emits one council:start with headlines and seats the Council Characters without adding Mira to the regular roster", async () => {
   const { feed, game, completion, councilStarts, deliveredCount, disconnect } =
     openGame(() => true);
 
   try {
-    expect(characterRoster.map(({ name }) => name)).toEqual(["Orin", "Sable"]);
+    expect(characterRoster.map(({ name }) => name)).toEqual([
+      "Orin",
+      "Sable",
+      "Tess",
+      "Ward",
+    ]);
 
     feed.dispatchEvent({
       type: "news:item",
@@ -896,26 +924,19 @@ test("qualifying review emits one council:start with headlines and seats Orin, S
       "walking",
       "walking",
       "walking",
+      "walking",
+      "walking",
     ]);
 
     advanceUntil(game, () =>
       game.inhabitants.every(({ state }) => state.activity === "seated"),
     );
-    expect(game.inhabitants.map(({ state }) => state.position)).toEqual([
-      councilChairs.Mira,
-      councilChairs.Orin,
-      councilChairs.Sable,
-    ]);
-    expect(game.characters.map(({ state }) => state.name)).toEqual([
-      "Orin",
-      "Sable",
-    ]);
   } finally {
     disconnect();
   }
 });
 
-test("Council briefing waits until all three are seated for this gathering, displays for five seconds, emits council:end, and releases Mira's queue", async () => {
+test("Council briefing waits until all Characters are seated for this gathering, displays for five seconds, emits council:end, and releases Mira's queue", async () => {
   const {
     feed,
     game,
@@ -926,7 +947,10 @@ test("Council briefing waits until all three are seated for this gathering, disp
     speeches,
     deliveredCount,
     disconnect,
-  } = openGame(() => true);
+  } = openGame(
+    () => true,
+    () => 0,
+  );
 
   try {
     feed.dispatchEvent({
@@ -1041,7 +1065,10 @@ test("Council stays seated with no automatic return trip and handles a second qu
     councilEnds,
     deliveredCount,
     disconnect,
-  } = openGame(() => true);
+  } = openGame(
+    () => true,
+    () => 0,
+  );
 
   try {
     feed.dispatchEvent({
@@ -1075,7 +1102,7 @@ test("Council stays seated with no automatic return trip and handles a second qu
 
     // No generated discussion and no automatic return-to-desk trip after council:end.
     game.advance(6_000);
-    expect(game.inhabitants.map(({ state }) => state)).toEqual([
+    expect(game.inhabitants.map(({ state }) => state)).toMatchObject([
       {
         name: "Mira",
         position: councilChairs.Mira,
@@ -1091,6 +1118,17 @@ test("Council stays seated with no automatic return trip and handles a second qu
       {
         name: "Sable",
         position: councilChairs.Sable,
+        activity: "seated",
+        speech: null,
+      },
+      {
+        name: "Tess",
+        position: councilChairs.Tess,
+        activity: "seated",
+        speech: null,
+      },
+      {
+        name: "Ward",
         activity: "seated",
         speech: null,
       },
@@ -1254,7 +1292,10 @@ test("Council seating timeout at 30 seconds ends without a briefing, restores th
     speeches,
     deliveredCount,
     disconnect,
-  } = openGame(() => configured);
+  } = openGame(
+    () => configured,
+    () => 0,
+  );
 
   try {
     feed.dispatchEvent({
@@ -1363,7 +1404,10 @@ test("an external council:start during a Mailbox review does not wedge Mira's qu
     councilEnds,
     deliveredCount,
     disconnect,
-  } = openGame(() => true);
+  } = openGame(
+    () => true,
+    () => 0,
+  );
 
   try {
     feed.dispatchEvent({

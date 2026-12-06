@@ -1,3 +1,4 @@
+import { createSaucerSwap } from "@swarmex/saucerswap";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createCoinGeckoReview } from "./agents/coingecko/review";
@@ -12,11 +13,13 @@ import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
 import { startNewsStream } from "./game/news/news-stream";
 import { mountGame } from "./game-session";
-import { SpotPricesSession } from "./market/spot-prices";
+import { readMarketSnapshot } from "./market/read-market-snapshot";
+import { readSpotPrices, SpotPricesSession } from "./market/spot-prices";
 import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
 import { createSwapSession } from "./swap/swap-session";
 import { PortfolioSession } from "./treasury/portfolio-session";
+import { readTestnetBalances } from "./wallet/testnet-balances";
 import "./style.css";
 
 const DevDebugger = import.meta.env.DEV
@@ -33,10 +36,29 @@ function App() {
   const showObstacles = useRef(false);
   const [feed] = useState(() => new SyntheticEventFeed());
   const [settings] = useState(() => new AppSettings());
-  const { completion: completionSettings, signing } = settings;
+  const {
+    completion: completionSettings,
+    signing,
+    council: councilSettings,
+    tessMemoryReader,
+    wardMemoryReader,
+  } = settings;
   const [swap] = useState(() => createSwapSession({ signing }));
+  const [councilQuoter] = useState(() =>
+    createSaucerSwap({ network: "testnet" }),
+  );
   const [treasury] = useState(() => new PortfolioSession());
-  const [spotPrices] = useState(() => new SpotPricesSession());
+  const [spotPrices] = useState(
+    () =>
+      new SpotPricesSession((signal) =>
+        readSpotPrices(signal, fetch, () =>
+          feed.dispatchEvent({
+            type: "market:requested",
+            provider: "coingecko",
+          }),
+        ),
+      ),
+  );
   const [ready, setReady] = useState(false);
   const [chat, setChat] = useState<CouncilChatSession | null>(null);
 
@@ -73,17 +95,6 @@ function App() {
   }, [signing, treasury]);
 
   useEffect(() => {
-    void spotPrices.load();
-    const refresh = window.setInterval(() => {
-      void spotPrices.load();
-    }, 60_000);
-    return () => {
-      window.clearInterval(refresh);
-      spotPrices.cancel();
-    };
-  }, [spotPrices]);
-
-  useEffect(() => {
     const parent = host.current;
     if (!parent) return;
 
@@ -94,7 +105,13 @@ function App() {
       events: feed,
       settings: () => completionSettings.current(),
       swap,
-      coingeckoReview: createCoinGeckoReview(signing),
+      coingeckoReview: createCoinGeckoReview(signing, {
+        onMarketRequest: () =>
+          feed.dispatchEvent({
+            type: "market:requested",
+            provider: "coingecko",
+          }),
+      }),
     });
     let disposed = false;
     let stopNewsStream: (() => void) | undefined;
@@ -115,12 +132,24 @@ function App() {
       () => {
         if (disposed) return;
         stopNewsStream = startNewsStream(feed);
+        void spotPrices.load();
         if (import.meta.env.DEV) setReady(true);
       },
       {
         completion,
+        readMarketSnapshot,
+        selectedWallet: {
+          current: () => ({ accountId: signing.current().accountId }),
+          subscribe: signing.subscribe,
+        },
+        readWalletBalances: readTestnetBalances,
+        quoteSwap: (request) => councilQuoter.quoteSwap(request),
+        tessMemory: tessMemoryReader,
+        wardMemory: wardMemoryReader,
         isCompletionConfigured: () =>
           isCompleteSettings(completionSettings.current()),
+        newsReaderCooldownMs: () =>
+          councilSettings.current().sleepSeconds * 1_000,
       },
     );
 
@@ -133,7 +162,29 @@ function App() {
       completion.close();
       setReady(false);
     };
-  }, [feed, completionSettings, signing, treasury, swap, spotPrices]);
+  }, [
+    feed,
+    completionSettings,
+    councilSettings,
+    tessMemoryReader,
+    wardMemoryReader,
+    councilQuoter,
+    signing,
+    treasury,
+    swap,
+    spotPrices,
+  ]);
+
+  // The first load runs when the scene and event feed are ready.
+  useEffect(() => {
+    const refresh = window.setInterval(() => {
+      void spotPrices.load();
+    }, 60_000);
+    return () => {
+      window.clearInterval(refresh);
+      spotPrices.cancel();
+    };
+  }, [spotPrices]);
 
   return (
     <main>

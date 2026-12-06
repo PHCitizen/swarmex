@@ -13,6 +13,10 @@ import {
   eventValidation as councilValidation,
 } from "./council";
 import {
+  type Events as MarketEvents,
+  eventValidation as marketValidation,
+} from "./market";
+import {
   type Events as NewsEvents,
   eventValidation as newsValidation,
 } from "./news";
@@ -22,9 +26,11 @@ export const eventValidation = t.Union([
   characterValidation,
   chatCompletionValidation,
   newsValidation,
+  marketValidation,
 ]);
 export type Events =
   | CouncilEvents
   | CharacterEvents
   | ChatCompletionEvents
-  | NewsEvents;
+  | NewsEvents
+  | MarketEvents;

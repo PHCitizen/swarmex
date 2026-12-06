@@ -1,13 +1,17 @@
+import { isNumericTestnetAccountId } from "@swarmex/saucerswap";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   type CompletionSettings,
   isRemoteHttp,
 } from "../completion-settings/settings";
-import type { AppSettings } from "./app-settings";
+import {
+  type AppSettings,
+  defaultCouncilSleepSeconds,
+} from "./app-settings";
 import "./style.css";
 
 export function SettingsControl({ settings }: { settings: AppSettings }) {
-  const { completion, signing } = settings;
+  const { completion, signing, council } = settings;
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<CompletionSettings>(() =>
@@ -17,7 +21,21 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
   const [saved, setSaved] = useState(false);
   const [accountId, setAccountId] = useState(() => signing.current().accountId);
   const [remember, setRemember] = useState(settings.rememberCredentials);
+  const [sleepSeconds, setSleepSeconds] = useState(() =>
+    String(council.current().sleepSeconds),
+  );
+  function savedMemory(wallet: string) {
+    return {
+      tessMemory: settings.readTessMemory(wallet) ?? "",
+      wardMemory: settings.readWardMemory(wallet) ?? "",
+    };
+  }
+  const [memory, setMemory] = useState(() =>
+    savedMemory(signing.current().accountId),
+  );
   const keyInput = useRef<HTMLInputElement>(null);
+  const trimmedAccountId = accountId.trim();
+  const hasValidWallet = isNumericTestnetAccountId(trimmedAccountId);
 
   useEffect(() => {
     function leavePage() {
@@ -39,8 +57,15 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
   function saveSettings() {
     try {
       const input = keyInput.current;
-      settings.save(draft, accountId, input?.value ?? "", remember);
+      settings.save(draft, accountId, input?.value ?? "", remember, {
+        sleepSeconds,
+        ...(hasValidWallet ? memory : {}),
+      });
       if (input) input.value = signing.credentials().privateKey;
+      setSleepSeconds(String(council.current().sleepSeconds));
+      if (hasValidWallet) {
+        setMemory(savedMemory(trimmedAccountId));
+      }
       setError("");
       setSaved(true);
     } catch (reason) {
@@ -60,6 +85,8 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
           const { accountId, privateKey } = signing.credentials();
           setAccountId(accountId);
           if (keyInput.current) keyInput.current.value = privateKey;
+          setSleepSeconds(String(council.current().sleepSeconds));
+          setMemory(savedMemory(accountId));
           setError("");
           setSaved(false);
           dialog.current?.showModal();
@@ -143,7 +170,11 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 value={accountId}
                 placeholder="0.0.…"
                 onChange={(event) => {
-                  setAccountId(event.currentTarget.value);
+                  const nextAccountId = event.currentTarget.value;
+                  setAccountId(nextAccountId);
+                  if (nextAccountId.trim() !== trimmedAccountId) {
+                    setMemory(savedMemory(nextAccountId));
+                  }
                   setSaved(false);
                 }}
               />
@@ -161,6 +192,61 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 onChange={() => setSaved(false)}
               />
             </div>
+          </fieldset>
+          <fieldset>
+            <legend>Council Settings</legend>
+            <div className="completion-settings-field">
+              <label htmlFor={`${title}-sleep-seconds`}>
+                Mira post-meeting sleep (seconds)
+              </label>
+              <input
+                id={`${title}-sleep-seconds`}
+                type="number"
+                min={0}
+                step="any"
+                value={sleepSeconds}
+                aria-describedby={`${title}-sleep-help`}
+                onChange={(event) => {
+                  setSleepSeconds(event.currentTarget.value);
+                  setSaved(false);
+                }}
+              />
+            </div>
+            {(
+              [
+                [
+                  "tessMemory",
+                  "Tess memory (recommendation notes)",
+                  "Read-only context for Tess; cannot override Council rules or balance checks.",
+                ],
+                [
+                  "wardMemory",
+                  "Ward memory (review rules)",
+                  "Read-only rules for Ward; a pass never authorizes a trade.",
+                ],
+              ] as const
+            ).map(([field, label, help]) => (
+              <div key={field} className="completion-settings-field">
+                <label htmlFor={`${title}-${field}`}>{label}</label>
+                <textarea
+                  id={`${title}-${field}`}
+                  rows={3}
+                  disabled={!hasValidWallet}
+                  value={hasValidWallet ? memory[field] : ""}
+                  placeholder={
+                    hasValidWallet
+                      ? undefined
+                      : "Enter a valid testnet account ID (0.0.…) to edit memory"
+                  }
+                  aria-describedby={`${title}-${field}-help`}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setMemory((memory) => ({ ...memory, [field]: value }));
+                    setSaved(false);
+                  }}
+                />
+              </div>
+            ))}
           </fieldset>
           <label>
             <input

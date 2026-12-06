@@ -342,7 +342,7 @@ function drawStatue(
     .fillStyle(statue.accentColor)
     .fillCircle(x, my, statue.medallionRadius - 1.5);
   graphics
-    .fillStyle(0x172530)
+    .fillStyle(statue.logoSymbol === "HBAR" ? 0xffffff : 0x172530)
     .fillCircle(x, my, Math.max(2, statue.medallionRadius - 3));
 }
 

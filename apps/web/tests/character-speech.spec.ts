@@ -17,7 +17,7 @@ test("only the Character backed by the addressed Agent shows the line", () => {
   const { game, speak, speech } = startGame();
   expect(speak("orin", "Ready.")).toBe(true);
   game.advance(16);
-  expect(speech()).toEqual([null, "Ready.", null]);
+  expect(speech()).toEqual([null, "Ready.", null, null, null]);
 });
 
 test("queued speech waits for the walk and the previous bubble to clear", () => {
@@ -55,5 +55,5 @@ test("different Characters can show speech at the same time", () => {
   game.advance(16);
   speak("sable", "Hi.");
   game.advance(16);
-  expect(speech()).toEqual(["Hello.", null, "Hi."]);
+  expect(speech()).toEqual(["Hello.", null, "Hi.", null, null]);
 });

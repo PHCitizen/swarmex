@@ -11,10 +11,12 @@ import {
   buildNewsReviewMessages,
   formatCouncilHeadlines,
   parseNewsReviewResponse,
+  selectEligibleNews,
 } from "./news-review";
 
 export const newsReaderAgentId = "mira";
 const debounceMs = 3_000;
+const defaultCooldownMs = 30_000;
 const bed = newsReaderOffice.bedPosition;
 const desk = newsReaderOffice.deskPosition;
 
@@ -23,6 +25,8 @@ type CharacterTask = {
   action: CharacterQueuedAction;
   started: boolean;
 };
+
+type CouncilStart = Extract<Events, { type: "council:start" }>;
 
 type PickupTask = {
   type: "pickup";
@@ -36,7 +40,7 @@ type PickupTask = {
     | "council";
   debounceRemainingMs: number;
   batch: readonly MailboxItem[];
-  headlines?: string;
+  meeting?: CouncilStart;
   stopDelivery?: () => void;
 };
 
@@ -69,6 +73,7 @@ export type NewsReaderOptions = Readonly<{
   isCompletionConfigured: () => boolean;
   mailbox?: Mailbox;
   completion?: ChatCompletion;
+  cooldownMs?: () => number;
 }>;
 
 function isSeatMove(
@@ -91,8 +96,11 @@ export class NewsReader {
   readonly #isCompletionConfigured: () => boolean;
   readonly #mailbox: Mailbox;
   readonly #completion: ChatCompletion | undefined;
+  readonly #cooldownMs: () => number;
   readonly #queue: NewsReaderTask[] = [];
   #configured: boolean;
+  #cooldownRemainingMs = 0;
+  #pendingMailCheck = false;
   #events: Pick<AppEvent, "addEventListener" | "dispatchEvent"> | undefined;
   #generation = 0;
   #activeCouncil: ActiveCouncil | undefined;
@@ -101,17 +109,19 @@ export class NewsReader {
     isCompletionConfigured,
     mailbox = new Mailbox(),
     completion,
+    cooldownMs = () => defaultCooldownMs,
   }: NewsReaderOptions) {
     this.#isCompletionConfigured = isCompletionConfigured;
     this.#mailbox = mailbox;
     this.#completion = completion;
+    this.#cooldownMs = cooldownMs;
     this.#configured = isCompletionConfigured();
   }
 
   get state() {
     const state = this.#character.state;
     if (
-      !this.#configured &&
+      this.#shouldSleep &&
       this.#atBed &&
       state.activity !== "walking" &&
       state.speech === null
@@ -163,6 +173,8 @@ export class NewsReader {
       "council:start",
       ({ headlines }) => {
         if (this.#activeCouncil) return;
+        this.#cooldownRemainingMs = 0;
+        this.#deferPendingPickups();
         const task: CouncilTask = {
           type: "council",
           started: false,
@@ -182,30 +194,40 @@ export class NewsReader {
     const stopCouncilEnd = events.addEventListener("council:end", () => {
       const active = this.#activeCouncil;
       this.#activeCouncil = undefined;
-      if (active?.kind === "pickup") {
+      if (!active) return;
+
+      let startsFollowupCouncil = false;
+      if (active.kind === "pickup") {
         if (active.briefed) {
           this.#completePickup(active.task);
         } else {
           this.#failPickup(active.task);
         }
-        return;
-      }
-      if (active?.kind === "external") {
+      } else {
         active.task.ended = true;
         const head = this.#queue[0];
         if (
           head?.type === "pickup" &&
           head.phase === "awaiting-council" &&
-          head.headlines
+          head.meeting
         ) {
-          this.#startPickupCouncil(head, head.headlines);
+          this.#startPickupCouncil(head, head.meeting);
+          startsFollowupCouncil = true;
         }
+      }
+
+      if (!startsFollowupCouncil) {
+        this.#enterCooldown();
       }
     });
 
     const stopDelivered = events.addEventListener("news:delivered", () => {
-      // Deliveries while unconfigured stay unread in the Mailbox until wake-up.
+      // Deliveries while unconfigured, in a meeting, or cooling down stay in the Mailbox.
       // Deliveries during active collection reset the debounce via the temporary subscription.
+      if (this.#activeCouncil || this.#cooldownRemainingMs > 0) {
+        this.#pendingMailCheck = true;
+        return;
+      }
       if (this.#configured && !this.#isCollecting) {
         this.#enqueuePickup();
       }
@@ -215,6 +237,8 @@ export class NewsReader {
       if (this.#generation === generation) this.#generation += 1;
       this.#teardownTasks();
       this.#activeCouncil = undefined;
+      this.#cooldownRemainingMs = 0;
+      this.#pendingMailCheck = false;
       if (this.#events === events) this.#events = undefined;
       stopDelivered();
       stopCouncilEnd();
@@ -229,9 +253,77 @@ export class NewsReader {
     const wasConfigured = this.#configured;
     this.#configured = this.#isCompletionConfigured();
     if (!wasConfigured && this.#configured && this.#mailbox.hasUnread()) {
-      if (!this.#hasPendingPickup()) this.#enqueuePickup();
+      if (this.#activeCouncil || this.#cooldownRemainingMs > 0) {
+        this.#pendingMailCheck = true;
+      } else if (!this.#hasPendingPickup()) {
+        this.#enqueuePickup();
+      }
     }
 
+    if (this.#cooldownRemainingMs > 0) {
+      this.#cooldownRemainingMs = Math.min(
+        this.#cooldownRemainingMs,
+        this.#readCooldownMs(),
+      );
+      if (this.#cooldownRemainingMs === 0) {
+        this.#wakeFromCooldown();
+      } else {
+        const cooldownStep = Math.min(elapsedMs, this.#cooldownRemainingMs);
+        this.#cooldownRemainingMs -= cooldownStep;
+        this.#advanceTasks(cooldownStep);
+        const remainingMs = elapsedMs - cooldownStep;
+        if (this.#cooldownRemainingMs === 0) {
+          this.#wakeFromCooldown();
+          if (remainingMs > 0 || this.#queue[0]?.type === "pickup") {
+            this.#advanceTasks(remainingMs);
+          }
+        }
+        return;
+      }
+    }
+
+    this.#advanceTasks(elapsedMs);
+  }
+
+  get #shouldSleep(): boolean {
+    return !this.#configured || this.#cooldownRemainingMs > 0;
+  }
+
+  #readCooldownMs(): number {
+    const ms = this.#cooldownMs();
+    return Number.isFinite(ms) && ms > 0 ? ms : 0;
+  }
+
+  #deferPendingPickups(): void {
+    for (let i = this.#queue.length - 1; i >= 0; i--) {
+      const task = this.#queue[i];
+      if (task.type === "pickup" && task.phase === "pending") {
+        this.#queue.splice(i, 1);
+        this.#pendingMailCheck = true;
+      }
+    }
+  }
+
+  #enterCooldown(): void {
+    const cooldownMs = this.#readCooldownMs();
+    if (cooldownMs === 0) {
+      this.#cooldownRemainingMs = 0;
+      this.#wakeFromCooldown();
+      return;
+    }
+    this.#cooldownRemainingMs = cooldownMs;
+    this.#deferPendingPickups();
+  }
+
+  #wakeFromCooldown(): void {
+    if (!this.#configured || !this.#pendingMailCheck) return;
+    this.#pendingMailCheck = false;
+    if (this.#mailbox.hasUnread() && !this.#hasPendingPickup()) {
+      this.#enqueuePickup();
+    }
+  }
+
+  #advanceTasks(elapsedMs: number): void {
     while (this.#queue.length > 0) {
       const task = this.#queue[0];
       const done =
@@ -243,7 +335,7 @@ export class NewsReader {
       if (!done) return;
     }
 
-    if (!this.#configured && !this.#atBed && this.#character.idle) {
+    if (this.#shouldSleep && !this.#atBed && this.#character.idle) {
       this.#character.walkWhenIdle(bed);
     }
     this.#character.advance(elapsedMs);
@@ -403,19 +495,24 @@ export class NewsReader {
             return;
           }
           if (result.status === "qualifying") {
-            const headlines = formatCouncilHeadlines(
-              result.qualifyingHeadlines,
-            );
+            const meeting: CouncilStart = {
+              type: "council:start",
+              headlines: formatCouncilHeadlines(result.qualifyingHeadlines),
+              eligibleNews: selectEligibleNews(
+                task.batch,
+                result.qualifyingHeadlines,
+              ),
+            };
             if (!this.#events) {
               this.#failPickup(task);
               return;
             }
             if (this.#activeCouncil) {
               task.phase = "awaiting-council";
-              task.headlines = headlines;
+              task.meeting = meeting;
               return;
             }
-            this.#startPickupCouncil(task, headlines);
+            this.#startPickupCouncil(task, meeting);
             return;
           }
           this.#completePickup(task);
@@ -428,21 +525,21 @@ export class NewsReader {
       );
   }
 
-  #startPickupCouncil(task: PickupTask, headlines: string): void {
+  #startPickupCouncil(task: PickupTask, meeting: CouncilStart): void {
     if (!this.#events) {
       this.#failPickup(task);
       return;
     }
     task.phase = "council";
-    task.headlines = undefined;
+    task.meeting = undefined;
     this.#activeCouncil = {
       kind: "pickup",
       task,
-      headlines,
+      headlines: meeting.headlines,
       seatMoveRequested: false,
       briefed: false,
     };
-    this.#events.dispatchEvent({ type: "council:start", headlines });
+    this.#events.dispatchEvent(meeting);
   }
 
   #teardownTasks(): void {

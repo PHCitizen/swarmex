@@ -1,9 +1,14 @@
 .completion-settings-toggle,
 .completion-settings button,
 .completion-settings input,
-.completion-settings select {
+.completion-settings select,
+.completion-settings textarea {
   font: inherit;
   padding: 0.3rem 0.5rem;
+}
+
+.completion-settings textarea {
+  resize: vertical;
 }
 
 .completion-settings-field {

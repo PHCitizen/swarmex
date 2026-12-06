@@ -10,6 +10,13 @@ const item = t.Object({
   identity: t.String({ minLength: 1 }),
   title: t.String(),
   cursor: t.Integer({ minimum: 1 }),
+  verificationStatus: t.Optional(
+    t.Union([
+      t.Literal("CONFIRMED"),
+      t.Literal("UNCONFIRMED"),
+      t.Literal("FALSE"),
+    ]),
+  ),
 });
 
 export const eventValidation = t.Union([added, delivered, item]);

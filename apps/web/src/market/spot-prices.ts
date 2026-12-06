@@ -82,9 +82,12 @@ async function readSymbolFromCoinbase(
 export async function readSpotPrices(
   signal: AbortSignal,
   request: typeof fetch = fetch,
+  onCoinGeckoRequest?: () => void,
 ): Promise<SpotPrices> {
   const prices: Partial<Record<TopCoinSymbol, number>> = {};
   try {
+    signal.throwIfAborted();
+    onCoinGeckoRequest?.();
     Object.assign(prices, await readFromCoinGecko(signal, request));
   } catch (error) {
     if (signal.aborted) throw error;
