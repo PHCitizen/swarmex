@@ -53,7 +53,7 @@ export function CouncilChat({
         aria-controls="council-chat-panel"
         onClick={() => (open ? close() : setOpen(true))}
       >
-        Ask the Council
+        Chat
       </button>
       {open && (
         <aside
@@ -66,12 +66,8 @@ export function CouncilChat({
         >
           <header>
             <div>
-              <h2 id="council-chat-title">Ask the Council</h2>
-              <small>Your guide to the conversation</small>
+              <h2 id="council-chat-title">SwarmEx Chat</h2>
             </div>
-            <button type="button" onClick={close}>
-              Back to floor
-            </button>
           </header>
           <div className="council-chat-scroll">
             <section aria-labelledby="council-dialogue-title">
@@ -91,9 +87,11 @@ export function CouncilChat({
               )}
             </section>
             <section aria-label="Your conversation">
-              <h3>Questions &amp; answers</h3>
               {view.messages.length === 0 && (
-                <p>Try asking: “What did I miss?”</p>
+                <>
+                  <p>Ask about the dialogue, request a wallet review, or request a swap</p>
+                  <p>Try “Review my wallet with CoinGecko” for a read-only Hedera testnet wallet review.</p>
+                </>
               )}
               <div role="log" aria-label="Chat messages" aria-live="polite">
                 {view.messages.map((message, index) => (
@@ -133,13 +131,6 @@ export function CouncilChat({
                 questions. Dialogue is available without one.
               </p>
             )}
-            <label htmlFor="council-question">
-              Ask about the dialogue, request a wallet review, or request a swap
-            </label>
-            <p id="council-review-disclosure">
-              Try “Review my wallet with CoinGecko” for a read-only Hedera
-              testnet wallet review.
-            </p>
             <textarea
               aria-describedby="council-review-disclosure"
               ref={input}
