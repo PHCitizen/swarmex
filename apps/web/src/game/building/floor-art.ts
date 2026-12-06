@@ -20,6 +20,7 @@ import {
   vault,
 } from "./building";
 import { coinParkRoad } from "./coin-park";
+import { drawCouncilProjection } from "./council-projection-art";
 import { pixelLettering } from "./pixel-lettering";
 import { drawTokenLogo } from "./token-logos";
 import { swapStationVisible } from "./world-layout";
@@ -167,13 +168,7 @@ export function drawFloor(scene: Phaser.Scene) {
     disc(x, y, 22, 0x233848);
     disc(x, y, 18, 0x43898e);
     disc(x, y, 17, 0x193744);
-    // Orbital projection inset in the conference table.
-    art
-      .lineStyle(1, 0x68bebd)
-      .strokeEllipse(x, y, 26, 10)
-      .strokeEllipse(x, y, 11, 23);
-    disc(x, y, 5, 0x6ad7c4);
-    disc(x + 12, y - 2, 2, amber);
+    drawCouncilProjection(scene, { x, y });
   }
   drawCouncil();
 
