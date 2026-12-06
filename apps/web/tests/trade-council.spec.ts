@@ -1300,12 +1300,16 @@ function openPortfolioCouncil(options?: {
 
   async function surviveDebate(direction: "BUY" | "SELL" = "BUY") {
     await baseCouncil.brief();
+    expect(balanceRequests).toHaveLength(0);
+    expect(quoteRequests).toHaveLength(0);
     await baseCouncil.roleInput(1, "orin");
     expect(balanceRequests).toHaveLength(0);
+    expect(quoteRequests).toHaveLength(0);
     baseCouncil.reply(1, { signals: [{ ...proposal, direction }] });
 
     await baseCouncil.roleInput(2, "sable");
     expect(balanceRequests).toHaveLength(0);
+    expect(quoteRequests).toHaveLength(0);
     baseCouncil.reply(2, {
       verdict: "NO_OBJECTION",
       strongest_counterargument,
@@ -1313,6 +1317,7 @@ function openPortfolioCouncil(options?: {
 
     await baseCouncil.roleInput(3, "orin");
     expect(balanceRequests).toHaveLength(0);
+    expect(quoteRequests).toHaveLength(0);
     baseCouncil.reply(3, {
       action: "SELECT",
       candidate_id: 1,
@@ -1400,11 +1405,15 @@ for (const orientation of [
       ]);
 
       council.reply(4, {
-        action: orientation.direction,
-        tickerFrom: orientation.tickerFrom,
-        tickerTo: orientation.tickerTo,
-        amount: orientation.amount,
-        rationale: "Fits wallet liquidity.",
+        alternatives: [
+          {
+            action: orientation.direction,
+            tickerFrom: orientation.tickerFrom,
+            tickerTo: orientation.tickerTo,
+            amount: orientation.amount,
+            rationale: "Fits wallet liquidity.",
+          },
+        ],
       });
 
       const tessConfirm = await council.roleInput(5, "tess");
@@ -1415,17 +1424,30 @@ for (const orientation of [
         amount: orientation.amount,
         mode: "exact-in",
       });
-      expect(tessConfirm.quote).toMatchObject({
-        from: orientation.tickerFrom,
-        to: orientation.tickerTo,
-        amountIn: orientation.amount,
-        amountOut: orientation.amountOut,
-        expiresAt,
-      });
+      expect(tessConfirm.candidates).toEqual([
+        {
+          candidate_id: 1,
+          proposal: {
+            action: orientation.direction,
+            tickerFrom: orientation.tickerFrom,
+            tickerTo: orientation.tickerTo,
+            amount: orientation.amount,
+            rationale: "Fits wallet liquidity.",
+          },
+          quote: expect.objectContaining({
+            from: orientation.tickerFrom,
+            to: orientation.tickerTo,
+            amountIn: orientation.amount,
+            amountOut: orientation.amountOut,
+            expiresAt,
+          }),
+        },
+      ]);
       expect(JSON.stringify(tessConfirm)).not.toContain("0.0.4242");
 
       council.reply(5, {
-        action: "RECOMMEND",
+        action: "SELECT",
+        candidate_id: 1,
         rationale: "Execution looks reasonable for portfolio fit.",
       });
 
@@ -1605,7 +1627,7 @@ for (const invalid of [
     try {
       await council.surviveDebate(invalid.direction);
       await council.roleInput(4, "tess");
-      council.reply(4, invalid.proposal);
+      council.reply(4, { alternatives: [invalid.proposal] });
       await council.finish();
       expect(council.quoteRequests).toHaveLength(0);
       expect(council.recommendations).toEqual([]);
@@ -1623,17 +1645,22 @@ test("Tess allows an input amount one smallest unit below the wallet balance", a
     await council.surviveDebate("SELL");
     await council.roleInput(4, "tess");
     council.reply(4, {
-      action: "SELL",
-      tickerFrom: "HBAR",
-      tickerTo: "USDC",
-      amount: "9.99999999",
-      rationale: "One tinybar below full balance.",
+      alternatives: [
+        {
+          action: "SELL",
+          tickerFrom: "HBAR",
+          tickerTo: "USDC",
+          amount: "9.99999999",
+          rationale: "One tinybar below full balance.",
+        },
+      ],
     });
     await council.roleInput(5, "tess");
     expect(council.quoteRequests).toHaveLength(1);
     expect(council.quoteRequests[0].request.amount).toBe("9.99999999");
     council.reply(5, {
-      action: "RECOMMEND",
+      action: "SELECT",
+      candidate_id: 1,
       rationale: "Accepted.",
     });
     await council.finish();
@@ -1721,11 +1748,15 @@ test("Tess speaks NO_TRADE when she declines at proposal or after reviewing a li
     await declinedQuote.surviveDebate("BUY");
     await declinedQuote.roleInput(4, "tess");
     declinedQuote.reply(4, {
-      action: "BUY",
-      tickerFrom: "USDC",
-      tickerTo: "HBAR",
-      amount: "25",
-      rationale: "Try USDC pair.",
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "25",
+          rationale: "Try USDC pair.",
+        },
+      ],
     });
     await declinedQuote.roleInput(5, "tess");
     declinedQuote.reply(5, {
@@ -1806,11 +1837,15 @@ for (const badQuote of [
       await council.surviveDebate("BUY");
       await council.roleInput(4, "tess");
       council.reply(4, {
-        action: "BUY",
-        tickerFrom: "USDC",
-        tickerTo: "HBAR",
-        amount: "40",
-        rationale: "Try USDC.",
+        alternatives: [
+          {
+            action: "BUY",
+            tickerFrom: "USDC",
+            tickerTo: "HBAR",
+            amount: "40",
+            rationale: "Try USDC.",
+          },
+        ],
       });
       await council.finish();
       expect(council.calls).toHaveLength(5);
@@ -1842,16 +1877,21 @@ test("Tess rejects a quote that expires while she finalizes her recommendation",
     await council.surviveDebate("BUY");
     await council.roleInput(4, "tess");
     council.reply(4, {
-      action: "BUY",
-      tickerFrom: "USDC",
-      tickerTo: "HBAR",
-      amount: "40",
-      rationale: "Try USDC.",
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Try USDC.",
+        },
+      ],
     });
     await council.roleInput(5, "tess");
     council.advanceClock(10_001);
     council.reply(5, {
-      action: "RECOMMEND",
+      action: "SELECT",
+      candidate_id: 1,
       rationale: "Accepting.",
     });
     await council.finish();
@@ -1885,11 +1925,15 @@ test("wallet switch away and back discards Tess's pending completion and ignores
 
     // Late completion resolution after wallet switch must be ignored completely.
     council.reply(4, {
-      action: "BUY",
-      tickerFrom: "USDC",
-      tickerTo: "HBAR",
-      amount: "40",
-      rationale: "Late proposal.",
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Late proposal.",
+        },
+      ],
     });
     await council.tick(10_000);
     expect(council.quoteRequests).toHaveLength(0);
@@ -1913,11 +1957,15 @@ test("wallet switch away and back during quoteSwap ignores late quote responses"
     await council.surviveDebate("BUY");
     await council.roleInput(4, "tess");
     council.reply(4, {
-      action: "BUY",
-      tickerFrom: "USDC",
-      tickerTo: "HBAR",
-      amount: "40",
-      rationale: "Propose USDC.",
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Propose USDC.",
+        },
+      ],
     });
     await council.until(() => council.quoteRequests.length === 1);
 
@@ -1966,11 +2014,15 @@ test("a late Tess completion cannot quote, speak, or emit a recommendation after
     await council.finish();
 
     council.reply(4, {
-      action: "BUY",
-      tickerFrom: "USDC",
-      tickerTo: "HBAR",
-      amount: "40",
-      rationale: "Too late.",
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Too late.",
+        },
+      ],
     });
     await council.tick(50_000);
     expect(council.quoteRequests).toHaveLength(0);
@@ -2038,15 +2090,20 @@ test("malformed unsupported token entries are ignored while valid supported bala
       expect.objectContaining({ symbol: "USDC", balance: "50" }),
     ]);
     council.reply(4, {
-      action: "BUY",
-      tickerFrom: "USDC",
-      tickerTo: "HBAR",
-      amount: "20",
-      rationale: "Use USDC.",
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "20",
+          rationale: "Use USDC.",
+        },
+      ],
     });
     await council.roleInput(5, "tess");
     council.reply(5, {
-      action: "RECOMMEND",
+      action: "SELECT",
+      candidate_id: 1,
       rationale: "Looks good.",
     });
     await council.finish();
@@ -2069,11 +2126,15 @@ test("late quote resolution after Portfolio Manager stage timeout is ignored", a
     await council.surviveDebate("BUY");
     await council.roleInput(4, "tess");
     council.reply(4, {
-      action: "BUY",
-      tickerFrom: "USDC",
-      tickerTo: "HBAR",
-      amount: "20",
-      rationale: "Try USDC.",
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "20",
+          rationale: "Try USDC.",
+        },
+      ],
     });
     await council.until(() => council.quoteRequests.length === 1);
     await council.tick(45_000);
@@ -2093,6 +2154,683 @@ test("late quote resolution after Portfolio Manager stage timeout is ignored", a
       route: ["USDC", "HBAR"],
       expiresAt: "2026-12-06T03:05:00.000Z",
     });
+    await council.tick(10_000);
+    expect(council.calls).toHaveLength(5);
+    expect(council.recommendations).toEqual([]);
+  } finally {
+    council.close();
+  }
+});
+
+test("Tess compares multiple alternatives in one parallel batch and speaks at most one selected informational quote", async () => {
+  const nowMs = Date.parse("2026-12-06T03:00:00.000Z");
+  const council = openPortfolioCouncil({ nowMs });
+  try {
+    const expiresAt = "2026-12-06T03:03:00.000Z";
+    const pendingQuotes: Array<{
+      request: SwapRequest;
+      resolve: (quote: SwapQuote) => void;
+    }> = [];
+    council.setQuoteResponder(
+      (request) =>
+        new Promise<SwapQuote>((resolve) => {
+          pendingQuotes.push({ request, resolve });
+        }),
+    );
+
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Use USDC reserve.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "50",
+          rationale: "Rotate partial SAUCE position.",
+        },
+      ],
+    });
+
+    // Both requests must be dispatched in parallel before either resolves.
+    await council.until(() => pendingQuotes.length === 2);
+    expect(council.quoteRequests.map(({ request }) => request)).toEqual([
+      { from: "USDC", to: "HBAR", amount: "40", mode: "exact-in" },
+      { from: "SAUCE", to: "HBAR", amount: "50", mode: "exact-in" },
+    ]);
+
+    pendingQuotes[0].resolve({
+      from: "USDC",
+      to: "HBAR",
+      amountIn: "40",
+      amountOut: "330",
+      mode: "exact-in",
+      minAmountOut: "328",
+      route: ["USDC", "HBAR"],
+      expiresAt,
+    });
+    pendingQuotes[1].resolve({
+      from: "SAUCE",
+      to: "HBAR",
+      amountIn: "50",
+      amountOut: "16.5",
+      mode: "exact-in",
+      minAmountOut: "16.4",
+      route: ["SAUCE", "WHBAR", "HBAR"],
+      expiresAt,
+    });
+
+    const tessConfirm = await council.roleInput(5, "tess");
+    expect(tessConfirm.candidates).toEqual([
+      {
+        candidate_id: 1,
+        proposal: {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Use USDC reserve.",
+        },
+        quote: expect.objectContaining({
+          from: "USDC",
+          to: "HBAR",
+          amountIn: "40",
+          amountOut: "330",
+        }),
+      },
+      {
+        candidate_id: 2,
+        proposal: {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "50",
+          rationale: "Rotate partial SAUCE position.",
+        },
+        quote: expect.objectContaining({
+          from: "SAUCE",
+          to: "HBAR",
+          amountIn: "50",
+          amountOut: "16.5",
+        }),
+      },
+    ]);
+
+    council.reply(5, {
+      action: "SELECT",
+      candidate_id: 2,
+      rationale: "Preserves USDC dry powder while rotating SAUCE into HBAR.",
+    });
+
+    await council.finish();
+    expect(council.quoteRequests).toHaveLength(2);
+    expect(council.calls).toHaveLength(6);
+    expect(council.recommendations).toEqual([
+      expect.objectContaining({
+        action: "BUY",
+        tickerFrom: "SAUCE",
+        tickerTo: "HBAR",
+        amount: "50",
+        rationale: "Preserves USDC dry powder while rotating SAUCE into HBAR.",
+        quote: expect.objectContaining({
+          from: "SAUCE",
+          to: "HBAR",
+          amountIn: "50",
+          amountOut: "16.5",
+          expiresAt,
+        }),
+      }),
+    ]);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: `BUY SAUCE -> HBAR: Input 50 SAUCE (est. 16.5 HBAR, min 16.4 HBAR). Preserves USDC dry powder while rotating SAUCE into HBAR. Quote expires at ${expiresAt}.`,
+    });
+    expect(council.chat.current().dialogue).toEqual(council.speeches);
+    expect(council.swapSession.current()).toMatchObject({
+      quoteState: { status: "idle" },
+      activeQuote: undefined,
+      confirmation: undefined,
+      attempt: undefined,
+      canExecute: false,
+    });
+  } finally {
+    council.close();
+  }
+});
+
+test("Tess selects the one usable live quote from a mixed batch and ignores unusable alternatives", async () => {
+  const nowMs = Date.parse("2026-12-06T03:00:00.000Z");
+  const council = openPortfolioCouncil({ nowMs });
+  try {
+    const expiresAt = "2026-12-06T03:03:00.000Z";
+    council.setQuoteResponder(async (req) => {
+      if (req.from === "USDC" && req.amount === "40") {
+        throw new Error("Pool unavailable");
+      }
+      if (req.from === "USDC" && req.amount === "20") {
+        return {
+          from: "USDC",
+          to: "HBAR",
+          amountIn: "19",
+          amountOut: "155",
+          mode: "exact-in",
+          minAmountOut: "154",
+          route: ["USDC", "HBAR"],
+          expiresAt,
+        };
+      }
+      return {
+        from: "SAUCE",
+        to: "HBAR",
+        amountIn: req.amount,
+        amountOut: "16.5",
+        mode: "exact-in",
+        minAmountOut: "16.4",
+        route: ["SAUCE", "WHBAR", "HBAR"],
+        expiresAt,
+      };
+    });
+
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Larger USDC fill.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "20",
+          rationale: "Smaller USDC fill.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "50",
+          rationale: "Rotate SAUCE.",
+        },
+      ],
+    });
+
+    const tessConfirm = await council.roleInput(5, "tess");
+    expect(council.quoteRequests).toHaveLength(3);
+    expect(tessConfirm.candidates).toEqual([
+      {
+        candidate_id: 3,
+        proposal: {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "50",
+          rationale: "Rotate SAUCE.",
+        },
+        quote: expect.objectContaining({
+          from: "SAUCE",
+          to: "HBAR",
+          amountIn: "50",
+          amountOut: "16.5",
+          expiresAt,
+        }),
+      },
+    ]);
+    expect(tessConfirm.unusableQuotes).toHaveLength(2);
+    expect(
+      tessConfirm.unusableQuotes.map(
+        (entry: { candidate_id: number }) => entry.candidate_id,
+      ),
+    ).toEqual([1, 2]);
+
+    council.reply(5, {
+      action: "SELECT",
+      candidate_id: 3,
+      rationale: "Only live matching quote and acceptable rotation.",
+    });
+
+    await council.finish();
+    expect(council.quoteRequests).toHaveLength(3);
+    expect(council.recommendations).toEqual([
+      expect.objectContaining({
+        action: "BUY",
+        tickerFrom: "SAUCE",
+        tickerTo: "HBAR",
+        amount: "50",
+      }),
+    ]);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringContaining("BUY SAUCE -> HBAR: Input 50 SAUCE"),
+    });
+    expect(council.chat.current().dialogue).toEqual(council.speeches);
+    expect(council.swapSession.current()).toMatchObject({
+      quoteState: { status: "idle" },
+      activeQuote: undefined,
+      canExecute: false,
+    });
+  } finally {
+    council.close();
+  }
+});
+
+test("Tess cannot select an unusable quote candidate from a mixed batch", async () => {
+  const nowMs = Date.parse("2026-12-06T03:00:00.000Z");
+  const council = openPortfolioCouncil({ nowMs });
+  try {
+    const expiresAt = "2026-12-06T03:03:00.000Z";
+    council.setQuoteResponder(async (req) => {
+      if (req.from === "USDC") {
+        return {
+          from: "USDC",
+          to: "HBAR",
+          amountIn: req.amount,
+          amountOut: "330",
+          mode: "exact-in",
+          minAmountOut: "328",
+          route: ["USDC", "HBAR"],
+          expiresAt: new Date(nowMs - 1_000).toISOString(),
+        };
+      }
+      return {
+        from: "SAUCE",
+        to: "HBAR",
+        amountIn: req.amount,
+        amountOut: "16.5",
+        mode: "exact-in",
+        minAmountOut: "16.4",
+        route: ["SAUCE", "WHBAR", "HBAR"],
+        expiresAt,
+      };
+    });
+
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Try USDC.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "50",
+          rationale: "Try SAUCE.",
+        },
+      ],
+    });
+
+    await council.roleInput(5, "tess");
+    council.reply(5, {
+      action: "SELECT",
+      candidate_id: 1,
+      rationale: "Attempting to pick the expired quote.",
+    });
+
+    await council.finish();
+    expect(council.quoteRequests).toHaveLength(2);
+    expect(council.calls).toHaveLength(6);
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*without a usable live quote/),
+    });
+  } finally {
+    council.close();
+  }
+});
+
+test("Tess speaks NO_TRADE without a second batch or completion when a batch yields no usable quote", async () => {
+  const nowMs = Date.parse("2026-12-06T03:00:00.000Z");
+  const council = openPortfolioCouncil({ nowMs });
+  try {
+    council.setQuoteResponder(async (req) => {
+      if (req.from === "USDC") {
+        return {
+          from: "USDC",
+          to: "HBAR",
+          amountIn: req.amount,
+          amountOut: "330",
+          mode: "exact-in",
+          minAmountOut: "328",
+          route: ["USDC", "HBAR"],
+          expiresAt: new Date(nowMs - 1_000).toISOString(),
+        };
+      }
+      return {
+        from: "SAUCE",
+        to: "HBAR",
+        amountIn: "49",
+        amountOut: "16",
+        mode: "exact-in",
+        minAmountOut: "15.9",
+        route: ["SAUCE", "WHBAR", "HBAR"],
+        expiresAt: new Date(nowMs + 120_000).toISOString(),
+      };
+    });
+
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Try USDC.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "50",
+          rationale: "Try SAUCE.",
+        },
+      ],
+    });
+
+    await council.finish();
+    expect(council.quoteRequests).toHaveLength(2);
+    expect(council.calls).toHaveLength(5);
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*No usable live quote/),
+    });
+  } finally {
+    council.close();
+  }
+});
+
+test("Tess can reject all otherwise valid live quotes without a fixed price-impact threshold or second batch", async () => {
+  const nowMs = Date.parse("2026-12-06T03:00:00.000Z");
+  const council = openPortfolioCouncil({ nowMs });
+  try {
+    const expiresAt = "2026-12-06T03:03:00.000Z";
+    council.setQuoteResponder(async (req) => {
+      if (req.from === "USDC") {
+        return {
+          from: "USDC",
+          to: "HBAR",
+          amountIn: req.amount,
+          amountOut: "250",
+          mode: "exact-in",
+          minAmountOut: "240",
+          route: ["USDC", "HBAR"],
+          expiresAt,
+        };
+      }
+      return {
+        from: "SAUCE",
+        to: "HBAR",
+        amountIn: req.amount,
+        amountOut: "16",
+        mode: "exact-in",
+        minAmountOut: "15.5",
+        route: ["SAUCE", "WHBAR", "HBAR"],
+        expiresAt,
+      };
+    });
+
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Try USDC.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "50",
+          rationale: "Try SAUCE.",
+        },
+      ],
+    });
+
+    const tessConfirm = await council.roleInput(5, "tess");
+    expect(tessConfirm.candidates).toHaveLength(2);
+    council.reply(5, {
+      action: "NO_TRADE",
+      reason:
+        "Both routes show poor execution relative to spot and weaken portfolio balance.",
+    });
+
+    await council.finish();
+    expect(council.quoteRequests).toHaveLength(2);
+    expect(council.calls).toHaveLength(6);
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: "NO_TRADE: Both routes show poor execution relative to spot and weaken portfolio balance.",
+    });
+    expect(council.chat.current().dialogue).toEqual(council.speeches);
+  } finally {
+    council.close();
+  }
+});
+
+test("Tess rejects a batch exceeding the bound or mixing an invalid alternative before quoting", async () => {
+  const oversized = openPortfolioCouncil();
+  try {
+    await oversized.surviveDebate("BUY");
+    await oversized.roleInput(4, "tess");
+    oversized.reply(4, {
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "10",
+          rationale: "Alt 1.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "20",
+          rationale: "Alt 2.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "25",
+          rationale: "Alt 3.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "50",
+          rationale: "Alt 4.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "30",
+          rationale: "Alt 5 exceeds bound.",
+        },
+      ],
+    });
+    await oversized.finish();
+    expect(oversized.quoteRequests).toHaveLength(0);
+    expect(oversized.recommendations).toEqual([]);
+    expect(oversized.speeches.at(-1)?.text).toMatch(/^NO_TRADE:/);
+  } finally {
+    oversized.close();
+  }
+
+  const mixedInvalid = openPortfolioCouncil();
+  try {
+    await mixedInvalid.surviveDebate("SELL");
+    await mixedInvalid.roleInput(4, "tess");
+    mixedInvalid.reply(4, {
+      alternatives: [
+        {
+          action: "SELL",
+          tickerFrom: "HBAR",
+          tickerTo: "USDC",
+          amount: "4",
+          rationale: "Valid 4 HBAR.",
+        },
+        {
+          action: "SELL",
+          tickerFrom: "HBAR",
+          tickerTo: "SAUCE",
+          amount: "10",
+          rationale: "Full 10 HBAR balance.",
+        },
+      ],
+    });
+    await mixedInvalid.finish();
+    expect(mixedInvalid.quoteRequests).toHaveLength(0);
+    expect(mixedInvalid.recommendations).toEqual([]);
+    expect(mixedInvalid.speeches.at(-1)?.text).toMatch(
+      /^NO_TRADE:.*strictly below.*HBAR balance/,
+    );
+  } finally {
+    mixedInvalid.close();
+  }
+});
+
+test("Tess does not fall back to a discarded debate signal when her quote batch is rejected", async () => {
+  const council = openPortfolioCouncil();
+  try {
+    const sauceSignal = {
+      ...proposal,
+      asset: "saucerswap",
+      direction: "SELL" as const,
+      thesis: "DEX fees under pressure.",
+    };
+    await council.brief();
+    await council.roleInput(1, "orin");
+    council.reply(1, { signals: [proposal, sauceSignal] });
+    await council.roleInput(2, "sable");
+    council.reply(2, {
+      verdict: "NO_OBJECTION",
+      strongest_counterargument,
+    });
+    await council.roleInput(3, "sable");
+    council.reply(3, {
+      verdict: "BLOCK",
+      strongest_counterargument: "Liquidity risk too high.",
+    });
+    await council.roleInput(4, "orin");
+    council.reply(4, {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: proposal.asset,
+      direction: proposal.direction,
+      rationale: "Only surviving signal.",
+    });
+
+    await council.roleInput(5, "tess");
+    council.setQuoteResponder(async () => {
+      throw new Error("No quote available");
+    });
+    council.reply(5, {
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "20",
+          rationale: "Use USDC.",
+        },
+      ],
+    });
+
+    await council.finish();
+    expect(council.quoteRequests).toHaveLength(1);
+    expect(council.calls).toHaveLength(6);
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches.at(-1)?.text).toMatch(
+      /^NO_TRADE:.*No usable live quote/,
+    );
+  } finally {
+    council.close();
+  }
+});
+
+test("wallet switch aborts every in-flight quote in a parallel batch", async () => {
+  const council = openPortfolioCouncil({ accountId: "0.0.100" });
+  try {
+    const pendingResolvers: Array<(quote: SwapQuote) => void> = [];
+    council.setQuoteResponder(
+      () =>
+        new Promise<SwapQuote>((resolve) => {
+          pendingResolvers.push(resolve);
+        }),
+    );
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      alternatives: [
+        {
+          action: "BUY",
+          tickerFrom: "USDC",
+          tickerTo: "HBAR",
+          amount: "20",
+          rationale: "Try USDC.",
+        },
+        {
+          action: "BUY",
+          tickerFrom: "SAUCE",
+          tickerTo: "HBAR",
+          amount: "40",
+          rationale: "Try SAUCE.",
+        },
+      ],
+    });
+    await council.until(() => council.quoteRequests.length === 2);
+
+    council.setWallet("0.0.200");
+    expect(council.quoteRequests.every(({ signal }) => signal.aborted)).toBe(
+      true,
+    );
+
+    await council.finish();
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*wallet changed/),
+    });
+
+    for (const resolve of pendingResolvers) {
+      resolve({
+        from: "USDC",
+        to: "HBAR",
+        amountIn: "20",
+        amountOut: "160",
+        mode: "exact-in",
+        minAmountOut: "159",
+        route: ["USDC", "HBAR"],
+        expiresAt: "2026-12-06T03:05:00.000Z",
+      });
+    }
     await council.tick(10_000);
     expect(council.calls).toHaveLength(5);
     expect(council.recommendations).toEqual([]);

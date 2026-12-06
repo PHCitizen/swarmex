@@ -27,6 +27,7 @@ const supportedTokenIds = new Set<string>(
   supportedAssets.filter(({ native }) => !native).map(({ id }) => id),
 );
 const maxHederaAmount = (1n << 63n) - 1n;
+const maxBatchAlternatives = 4;
 
 export type SelectedWallet = Readonly<{
   current: () => { accountId: string };
@@ -63,14 +64,24 @@ export type PortfolioLine = Readonly<{
 }>;
 
 const nonBlank = t.String({ pattern: "\\S" });
+const candidateProposalSchema = t.Object(
+  {
+    action: t.Union([t.Literal("BUY"), t.Literal("SELL")]),
+    tickerFrom: nonBlank,
+    tickerTo: nonBlank,
+    amount: nonBlank,
+    rationale: nonBlank,
+  },
+  { additionalProperties: false },
+);
+
 const proposalSchema = t.Union([
   t.Object(
     {
-      action: t.Union([t.Literal("BUY"), t.Literal("SELL")]),
-      tickerFrom: nonBlank,
-      tickerTo: nonBlank,
-      amount: nonBlank,
-      rationale: nonBlank,
+      alternatives: t.Array(candidateProposalSchema, {
+        minItems: 1,
+        maxItems: maxBatchAlternatives,
+      }),
     },
     { additionalProperties: false },
   ),
@@ -86,7 +97,8 @@ const proposalSchema = t.Union([
 const decisionSchema = t.Union([
   t.Object(
     {
-      action: t.Literal("RECOMMEND"),
+      action: t.Literal("SELECT"),
+      candidate_id: t.Integer({ minimum: 1 }),
       rationale: nonBlank,
     },
     { additionalProperties: false },
@@ -102,17 +114,17 @@ const decisionSchema = t.Union([
 
 const proposalPrompt = [
   "You are Tess, the Council Portfolio Manager.",
-  "Evaluate the surviving trade signal against the selected wallet's supported testnet holdings (HBAR, WHBAR, SAUCE, USDC) and market prices.",
-  "Do not alter the signal's asset or direction. For BUY, tickerTo must be signal.swapAsset; for SELL, tickerFrom must be signal.swapAsset.",
-  "Choose the counterpart token from HBAR, WHBAR, SAUCE, or USDC with a distinct underlying asset (HBAR and WHBAR share the same underlying asset).",
-  "Choose a positive decimal input amount strictly below the wallet's balance of tickerFrom, within tickerFrom's decimal precision.",
-  'Return {action: "BUY" | "SELL", tickerFrom: string, tickerTo: string, amount: string, rationale: string} or {action: "NO_TRADE", reason: string}.',
+  `Evaluate the surviving trade signal against the selected wallet's supported testnet holdings (HBAR, WHBAR, SAUCE, USDC) and market prices, and propose up to ${maxBatchAlternatives} swap alternatives to quote in one batch (or NO_TRADE).`,
+  "All alternatives must satisfy the same surviving signal without altering its asset or direction. For BUY, tickerTo must be signal.swapAsset; for SELL, tickerFrom must be signal.swapAsset.",
+  "For each alternative, choose a counterpart token from HBAR, WHBAR, SAUCE, or USDC with a distinct underlying asset (HBAR and WHBAR share the same underlying asset) and a positive decimal input amount strictly below the wallet's balance of tickerFrom within tickerFrom's decimal precision.",
+  'Return {alternatives: [{action: "BUY" | "SELL", tickerFrom: string, tickerTo: string, amount: string, rationale: string}]} or {action: "NO_TRADE", reason: string}.',
 ].join(" ");
 
 const quoteReviewPrompt = [
   "You are Tess, the Council Portfolio Manager.",
-  "Review the live market swap quote for your proposed trade. Recommend it only if execution quality and portfolio fit are acceptable.",
-  'Return {action: "RECOMMEND", rationale: string} or {action: "NO_TRADE", reason: string}.',
+  "Compare the live market swap quotes returned for your batch and select at most one candidate_id, or return NO_TRADE.",
+  "Reject all candidates if execution quality or portfolio fit is unacceptable, and explain your choice.",
+  'Return {action: "SELECT", candidate_id: number, rationale: string} or {action: "NO_TRADE", reason: string}.',
 ].join(" ");
 
 export function tessNoTrade(reason: string): PortfolioLine {
@@ -185,20 +197,34 @@ function validateMarketFreshness(
   );
 }
 
+type CandidateProposal = t.Static<typeof candidateProposalSchema>;
+
+type ValidatedCandidate = Readonly<{
+  candidateId: number;
+  action: "BUY" | "SELL";
+  fromAsset: SupportedAsset;
+  toAsset: SupportedAsset;
+  amount: string;
+  amountUnits: bigint;
+  balanceUnits: bigint;
+  proposalSummary: CandidateProposal;
+}>;
+
+type QuotedCandidate = ValidatedCandidate &
+  Readonly<{ quote: SwapQuote & { mode: "exact-in" } }>;
+
+type UnusableQuoteCandidate = Readonly<{
+  candidateId: number;
+  proposal: CandidateProposal;
+  reason: string;
+}>;
+
 function validateProposal(
-  proposal: Extract<t.Static<typeof proposalSchema>, { tickerFrom: string }>,
+  candidateId: number,
+  proposal: CandidateProposal,
   handoff: TradeSignalHandoff,
   balances: Map<SupportedSwapAsset, bigint>,
-):
-  | {
-      ok: true;
-      fromAsset: SupportedAsset;
-      toAsset: SupportedAsset;
-      amount: string;
-      amountUnits: bigint;
-      balanceUnits: bigint;
-    }
-  | { ok: false; reason: string } {
+): { ok: true; candidate: ValidatedCandidate } | { ok: false; reason: string } {
   if (proposal.action !== handoff.direction) {
     return {
       ok: false,
@@ -246,14 +272,47 @@ function validateProposal(
       reason: `Input amount must be strictly below the wallet's ${fromAsset.symbol} balance.`,
     };
   }
+  const amount = formatExactUnits(amountUnits, fromAsset.decimals);
   return {
     ok: true,
-    fromAsset,
-    toAsset,
-    amount: formatExactUnits(amountUnits, fromAsset.decimals),
-    amountUnits,
-    balanceUnits: balance,
+    candidate: {
+      candidateId,
+      action: proposal.action,
+      fromAsset,
+      toAsset,
+      amount,
+      amountUnits,
+      balanceUnits: balance,
+      proposalSummary: {
+        action: proposal.action,
+        tickerFrom: fromAsset.symbol,
+        tickerTo: toAsset.symbol,
+        amount,
+        rationale: proposal.rationale,
+      },
+    },
   };
+}
+
+function validateProposalBatch(
+  alternatives: readonly CandidateProposal[],
+  handoff: TradeSignalHandoff,
+  balances: Map<SupportedSwapAsset, bigint>,
+):
+  | { ok: true; candidates: readonly ValidatedCandidate[] }
+  | { ok: false; reason: string } {
+  const candidates: ValidatedCandidate[] = [];
+  for (const [index, alternative] of alternatives.entries()) {
+    const validated = validateProposal(
+      index + 1,
+      alternative,
+      handoff,
+      balances,
+    );
+    if (!validated.ok) return validated;
+    candidates.push(validated.candidate);
+  }
+  return { ok: true, candidates };
 }
 
 function isUsableLiveQuote(
@@ -312,6 +371,66 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
       },
     );
   });
+}
+
+async function quoteCandidateBatch(
+  candidates: readonly ValidatedCandidate[],
+  quoteSwap: PortfolioManagerOptions["quoteSwap"],
+  signal: AbortSignal,
+  now: () => number,
+): Promise<{
+  usableQuotes: QuotedCandidate[];
+  unusableQuotes: UnusableQuoteCandidate[];
+}> {
+  const quoteResults = await Promise.allSettled(
+    candidates.map((candidate) =>
+      raceAbort(
+        quoteSwap(
+          {
+            from: candidate.fromAsset.symbol,
+            to: candidate.toAsset.symbol,
+            amount: candidate.amount,
+            mode: "exact-in",
+          },
+          signal,
+        ),
+        signal,
+      ),
+    ),
+  );
+
+  const quotedAtMs = now();
+  const usableQuotes: QuotedCandidate[] = [];
+  const unusableQuotes: UnusableQuoteCandidate[] = [];
+  for (const [index, candidate] of candidates.entries()) {
+    const settled = quoteResults[index];
+    if (settled.status !== "fulfilled") {
+      unusableQuotes.push({
+        candidateId: candidate.candidateId,
+        proposal: candidate.proposalSummary,
+        reason: "Quote request failed.",
+      });
+      continue;
+    }
+    if (
+      !isUsableLiveQuote(
+        settled.value,
+        candidate.fromAsset,
+        candidate.toAsset,
+        candidate.amountUnits,
+        quotedAtMs,
+      )
+    ) {
+      unusableQuotes.push({
+        candidateId: candidate.candidateId,
+        proposal: candidate.proposalSummary,
+        reason: "Quote was expired or mismatched the requested parameters.",
+      });
+      continue;
+    }
+    usableQuotes.push({ ...candidate, quote: settled.value });
+  }
+  return { usableQuotes, unusableQuotes };
 }
 
 export async function recommendTrade(
@@ -454,49 +573,32 @@ export async function recommendTrade(
     if (!proposal) {
       return tessNoTrade("Tess did not return a usable swap proposal.");
     }
-    if (proposal.action === "NO_TRADE") {
+    if ("action" in proposal) {
       return tessNoTrade(proposal.reason);
     }
 
-    const validated = validateProposal(proposal, handoff, balances);
+    const validated = validateProposalBatch(
+      proposal.alternatives,
+      handoff,
+      balances,
+    );
     if (!validated.ok) {
       return tessNoTrade(validated.reason);
     }
 
-    let quote: SwapQuote;
-    try {
-      quote = await raceAbort(
-        quoteSwap(
-          {
-            from: validated.fromAsset.symbol,
-            to: validated.toAsset.symbol,
-            amount: validated.amount,
-            mode: "exact-in",
-          },
-          stageCancel.signal,
-        ),
-        stageCancel.signal,
-      );
-    } catch {
-      return (
-        abortedLine() ??
-        tessNoTrade("Could not obtain a live market swap quote.")
-      );
-    }
+    const { usableQuotes, unusableQuotes } = await quoteCandidateBatch(
+      validated.candidates,
+      quoteSwap,
+      stageCancel.signal,
+      now,
+    );
 
     const cancelledAfterQuote = abortedLine();
     if (cancelledAfterQuote) return cancelledAfterQuote;
-    if (
-      !isUsableLiveQuote(
-        quote,
-        validated.fromAsset,
-        validated.toAsset,
-        validated.amountUnits,
-        now(),
-      )
-    ) {
+
+    if (usableQuotes.length === 0) {
       return tessNoTrade(
-        "No usable live quote matched the requested pair and input amount.",
+        "No usable live quote matched any requested alternative.",
       );
     }
 
@@ -507,14 +609,17 @@ export async function recommendTrade(
         quoteReviewPrompt,
         {
           signal: signalSummary,
-          proposal: {
-            action: proposal.action,
-            tickerFrom: validated.fromAsset.symbol,
-            tickerTo: validated.toAsset.symbol,
-            amount: validated.amount,
-            rationale: proposal.rationale,
-          },
-          quote,
+          holdings,
+          candidates: usableQuotes.map((entry) => ({
+            candidate_id: entry.candidateId,
+            proposal: entry.proposalSummary,
+            quote: entry.quote,
+          })),
+          unusableQuotes: unusableQuotes.map((entry) => ({
+            candidate_id: entry.candidateId,
+            proposal: entry.proposal,
+            reason: entry.reason,
+          })),
           market,
         },
         decisionSchema,
@@ -530,10 +635,18 @@ export async function recommendTrade(
     if (decision.action === "NO_TRADE") {
       return tessNoTrade(decision.reason);
     }
+    const selected = usableQuotes.find(
+      (entry) => entry.candidateId === decision.candidate_id,
+    );
+    if (!selected) {
+      return tessNoTrade(
+        "Tess selected a candidate without a usable live quote.",
+      );
+    }
     if (!validateMarketFreshness(handoff, now())) {
       return tessNoTrade("Market data is unavailable or stale.");
     }
-    if (Date.parse(quote.expiresAt) <= now()) {
+    if (Date.parse(selected.quote.expiresAt) <= now()) {
       return tessNoTrade(
         "The swap quote expired before Tess finalized the recommendation.",
       );
@@ -541,19 +654,19 @@ export async function recommendTrade(
 
     const recommendation: PortfolioRecommendation = {
       signal: handoff,
-      action: proposal.action,
-      tickerFrom: validated.fromAsset.symbol,
-      tickerTo: validated.toAsset.symbol,
-      amount: quote.amountIn,
-      inputAmountUnits: validated.amountUnits,
-      inputBalanceUnits: validated.balanceUnits,
-      quote,
+      action: selected.action,
+      tickerFrom: selected.fromAsset.symbol,
+      tickerTo: selected.toAsset.symbol,
+      amount: selected.quote.amountIn,
+      inputAmountUnits: selected.amountUnits,
+      inputBalanceUnits: selected.balanceUnits,
+      quote: selected.quote,
       rationale: decision.rationale,
     };
 
     return {
       agentId: "tess",
-      text: `${recommendation.action} ${quote.from} -> ${quote.to}: Input ${quote.amountIn} ${quote.from} (est. ${quote.amountOut} ${quote.to}, min ${quote.minAmountOut} ${quote.to}). ${decision.rationale} Quote expires at ${quote.expiresAt}.`,
+      text: `${recommendation.action} ${selected.quote.from} -> ${selected.quote.to}: Input ${selected.quote.amountIn} ${selected.quote.from} (est. ${selected.quote.amountOut} ${selected.quote.to}, min ${selected.quote.minAmountOut} ${selected.quote.to}). ${decision.rationale} Quote expires at ${selected.quote.expiresAt}.`,
       recommendation,
     };
   } finally {
