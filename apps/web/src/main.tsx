@@ -1,4 +1,3 @@
-import { createSaucerSwap } from "@swarmex/saucerswap";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createCoinGeckoReview } from "./agents/coingecko/review";
@@ -53,9 +52,6 @@ function App() {
         signing,
         autoSpend: settings.autoSpendPolicy,
       }),
-  );
-  const [councilQuoter] = useState(() =>
-    createSaucerSwap({ network: "testnet" }),
   );
   const [treasury] = useState(() => new PortfolioSession());
   const [spotPrices] = useState(
@@ -163,7 +159,7 @@ function App() {
           subscribe: signing.subscribe,
         },
         readWalletBalances: readTestnetBalances,
-        quoteSwap: (request) => councilQuoter.quoteSwap(request),
+        quoteSwap: swap.quoteForCouncil,
         tessMemory: tessMemoryReader,
         wardMemory: wardMemoryReader,
         onWardReview: (review) => {
@@ -191,7 +187,6 @@ function App() {
     councilSettings,
     tessMemoryReader,
     wardMemoryReader,
-    councilQuoter,
     signing,
     treasury,
     swap,

@@ -130,6 +130,10 @@ export class SwapEntries {
     for (const listener of this.#listeners) listener();
   };
 
+  /** Quote for Council review without adding an entry or granting execution. */
+  quoteForCouncil = (request: SwapRequest): Promise<SwapQuote> =>
+    this.#client.quoteSwap(request);
+
   /** Add a request without replacing or refreshing any other entry's quote. */
   async add(request: SwapRequest) {
     const id = String(++this.#nextId);
