@@ -22,7 +22,10 @@ export async function requestRoleOutput<T extends t.TSchema>(
         },
         { role: "user", content: JSON.stringify(evidence) },
       ],
-      { sessionId: `council-${agentId}:${createCompletionRequestId()}` },
+      {
+        sessionId: `council-${agentId}:${createCompletionRequestId()}`,
+        agentId,
+      },
     );
     const output = parseCompletionJson(raw);
     return Check(schema, output) ? output : undefined;

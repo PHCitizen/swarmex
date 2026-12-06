@@ -34,6 +34,7 @@ export class Character {
   readonly #queue: CharacterQueuedAction[] = [];
   #walk: { route: readonly Position[]; waypoint: number } | null = null;
   #speechRemainingMs = 0;
+  readonly #thinkingRequests = new Set<string>();
   #emit: ((event: Events) => void) | undefined;
 
   constructor(
@@ -46,6 +47,9 @@ export class Character {
   }
 
   get state(): CharacterState {
+    if (this.#thinkingRequests.size > 0) {
+      return { ...this.#state, speech: "thinking..." };
+    }
     return this.#state;
   }
 
@@ -64,6 +68,7 @@ export class Character {
   }
 
   enqueue(action: CharacterQueuedAction): void {
+    if (action.type === "character:speak") this.#thinkingRequests.clear();
     const wasEmpty = this.#queue.length === 0;
     this.#queue.push(action);
     if (
@@ -86,9 +91,19 @@ export class Character {
     };
     const stopMoving = events.addEventListener("character:move", enqueue);
     const stopSpeaking = events.addEventListener("character:speak", enqueue);
+    const stopThinking = events.addEventListener(
+      "character:thinking",
+      ({ agentId, requestId, active }) => {
+        if (agentId !== this.agentId) return;
+        if (active) this.#thinkingRequests.add(requestId);
+        else this.#thinkingRequests.delete(requestId);
+      },
+    );
     return () => {
       stopMoving();
       stopSpeaking();
+      stopThinking();
+      this.#thinkingRequests.clear();
       detachEmitter();
     };
   }

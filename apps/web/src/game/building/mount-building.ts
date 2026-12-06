@@ -217,7 +217,23 @@ export function mountBuilding(
       const bubble = bubbles[index];
       bubble.setVisible(state.speech !== null);
       if (state.speech === null) return;
-      if (bubble.text !== state.speech) bubble.setText(state.speech);
+      if (bubble.getData("speech") !== state.speech) {
+        const text = state.speech.replace(/\s+/g, " ").trim();
+        const lines = bubble.getWrappedText(text);
+        let preview = lines[0] ?? "";
+        if (lines.length > 1) {
+          preview = preview.trimEnd();
+          while (
+            preview.length > 0 &&
+            bubble.getWrappedText(`${preview}...`).length > 1
+          ) {
+            preview = preview.slice(0, -1).trimEnd();
+          }
+          preview += "...";
+        }
+        bubble.setText(preview);
+        bubble.setData("speech", state.speech);
+      }
 
       const x = Math.round(state.position.x);
       const y = Math.round(state.position.y) - 23;

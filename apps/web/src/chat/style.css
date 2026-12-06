@@ -93,6 +93,16 @@
   background: #203541;
   border-radius: 0.5rem;
 }
+.council-dialogue-speaker {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.council-character-avatar {
+  flex: none;
+  width: 24px;
+  height: 26px;
+}
 .council-chat-message.user {
   background: #2b4148;
 }
