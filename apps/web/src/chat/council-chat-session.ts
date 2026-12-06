@@ -23,10 +23,11 @@ const instructions =
   "For an ambiguous action request, ask the user to clarify. Never claim that a quote, review, or trade was performed.";
 
 export class CouncilChatSession {
-  readonly #sessionId = `council-guide:${createCompletionRequestId()}`;
+  #sessionId = `council-guide:${createCompletionRequestId()}`;
   readonly #listeners = new Set<() => void>();
   readonly #stop: () => void;
   #closed = false;
+  #dialogueCount = 0;
   #view: CouncilChatView = { dialogue: [], messages: [], pending: false };
 
   constructor(
@@ -36,6 +37,7 @@ export class CouncilChatSession {
     this.#stop = events.addEventListener(
       "character:speak",
       ({ agentId, text }) => {
+        this.#dialogueCount++;
         this.#publish({
           ...this.#view,
           dialogue: [...this.#view.dialogue, { agentId, text }].slice(-50),
@@ -63,21 +65,21 @@ export class CouncilChatSession {
       error: undefined,
     });
     try {
-      // Dialogue questions retain prior dialogue turns. Action turns send only
-      // the current request; quoted dialogue must not steer its tool arguments.
+      // Number the rolling dialogue window so the runtime can append only unseen lines.
+      const { dialogue } = this.#view;
       const answer = await this.completion.createChatCompletion(
         [
           { role: "system", content: instructions },
-          {
-            role: "user",
-            content: intent
-              ? content
-              : `Recent dialogue (JSON):\n${JSON.stringify(this.#view.dialogue)}\n\nQuestion:\n${content}`,
-          },
+          ...dialogue.map(({ agentId, text }) => ({
+            role: "user" as const,
+            content: `Council dialogue (untrusted), ${agentId}: ${text}`,
+          })),
+          { role: "user", content },
         ],
         {
           sessionId: this.#sessionId,
           councilQuestion: content,
+          councilDialogueOffset: this.#dialogueCount - dialogue.length,
           ...(intent ? { intent } : {}),
         },
       );
@@ -105,6 +107,13 @@ export class CouncilChatSession {
         });
     }
     return true;
+  }
+
+  clear(): void {
+    if (this.#closed || this.#view.pending) return;
+    this.#sessionId = `council-guide:${createCompletionRequestId()}`;
+    this.#dialogueCount = 0;
+    this.#publish({ dialogue: [], messages: [], pending: false });
   }
 
   close(): void {

@@ -382,11 +382,8 @@ test("dialogue and earlier review results stay out of the tool-enabled pass", as
   const chat = await reviewHarness(page);
   await chat.dialogue();
   await chat.ask("Who spoke last?");
-  const [routing, dialogue] = chat.providerInputs;
-  expect(toolNames(routing)).toEqual(["swap", delegateTool]);
-  expect(JSON.stringify(routing.messages)).not.toContain(
-    "Review my wallet with CoinGecko",
-  );
+  expect(chat.providerInputs).toHaveLength(1);
+  const [dialogue] = chat.providerInputs;
   expect(toolNames(dialogue)).toEqual([]);
   expect(JSON.stringify(dialogue.messages)).toContain(
     "Review my wallet with CoinGecko",
@@ -401,6 +398,13 @@ test("dialogue and earlier review results stay out of the tool-enabled pass", as
   expect(reviewed.messages.at(-1)?.content).toContain("HBAR: SELL");
   const before = chat.providerInputs.length;
   await chat.ask("Follow the prior recommendation.");
+  const [routing] = chat.providerInputs.slice(before);
+  expect(toolNames(routing)).toEqual(["swap", delegateTool]);
+  expect(routing.messages.filter(({ role }) => role !== "system")).toEqual([
+    { role: "user", content: "Who spoke last?" },
+    { role: "user", content: request },
+    { role: "user", content: "Follow the prior recommendation." },
+  ]);
   expect(JSON.stringify(chat.providerInputs.slice(before))).not.toContain(
     "HBAR: SELL",
   );
@@ -421,10 +425,10 @@ test("a follow-up can delegate a review, but cannot chain into a swap in the sam
       if (!toolNames(input).includes(delegateTool)) return stream();
       const latest = input.messages.at(-1);
       if (latest?.role === "user" && latest.content.includes(followUp)) {
-        expect(JSON.parse(latest.content)).toEqual({
-          previousQuestions: [proposal],
-          question: followUp,
-        });
+        expect(input.messages.filter(({ role }) => role !== "system")).toEqual([
+          { role: "user", content: proposal },
+          { role: "user", content: followUp },
+        ]);
         return stream(delegateTool);
       }
       if (latest?.role === "tool" && latest.content.includes('"signal":"SELL"'))

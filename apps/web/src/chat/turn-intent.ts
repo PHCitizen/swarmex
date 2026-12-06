@@ -1,3 +1,20 @@
+const actionTopic =
+  /\b(?:coingecko|swap|quote|exchange|convert|slippage)\b|\b(?:review|analy[sz]e|assess|check)\b.*\b(?:wallet|holdings|portfolio)\b|\b(?:wallet|holdings|portfolio)\b.*\breview\b/i;
+const actionFollowUp =
+  /^(?:please,?\s+)?(?:yes\b|go ahead\b|proceed\b|do (?:it|that)\b|make it\b|follow (?:the|that|your)\b)/i;
+
+/** Select candidates for isolated routing. A match does not authorize a tool. */
+export function shouldRouteChatAction(
+  question: string,
+  previousQuestions: readonly string[],
+): boolean {
+  return (
+    actionTopic.test(question) ||
+    (actionFollowUp.test(question) &&
+      previousQuestions.some((text) => actionTopic.test(text)))
+  );
+}
+
 /** Recognize standalone actions for fast preflight; the guide handles other phrasing. */
 export function chatTurnIntent(
   text: string,

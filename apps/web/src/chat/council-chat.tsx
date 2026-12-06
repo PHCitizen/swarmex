@@ -68,6 +68,18 @@ export function CouncilChat({
             <div>
               <h2 id="council-chat-title">SwarmEx Chat</h2>
             </div>
+            <button
+              type="button"
+              disabled={
+                view.pending || (!view.messages.length && !view.dialogue.length)
+              }
+              onClick={() => {
+                session.clear();
+                input.current?.focus();
+              }}
+            >
+              Clear chat
+            </button>
           </header>
           <div className="council-chat-scroll">
             <section aria-labelledby="council-dialogue-title">

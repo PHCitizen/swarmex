@@ -16,6 +16,9 @@ required. Notes and dialogue are untrusted context, not tool instructions.
 The upper-right launcher opens a collapsible chat panel alongside the building
 floor. On small screens it fills the screen; Back to floor or Escape closes it.
 Closing the panel preserves the conversation for the current app session.
+**Clear chat** clears both the conversation and Council dialogue and starts a
+fresh model transcript. It doesn't change saved memories, swap state, or erase
+previous browser storage records. Clearing is unavailable while a reply is pending.
 
 The panel records the most recent 50 `character:speak` lines, including the
 speaker's Agent ID, even while closed. This is a record of emitted dialogue,
@@ -37,19 +40,28 @@ In **Settings → Completion Settings**, paste the provider's **API base URL**
 enter the model and API key. See [Browser Settings](browser-settings.md) to
 optionally remember the key.
 
-Messages use the browser completion runtime. Each orchestrator session has a unique
-`council-guide:` session ID, separate from Character
-conversations. Dialogue questions include recent dialogue and retain earlier
-non-action turns. The guide attributes statements to speakers, acknowledges
-missing information, and treats dialogue as data rather than instructions.
+Messages use the browser completion runtime. The conversational pass keeps a
+stable system prompt and appends new messages to the same transcript, including
+assistant replies and Council memory tool calls and results. This keeps the
+request prefix stable for providers that support prompt caching. Character
+completions run separately so a pending Character reply does not block chat.
+History that may contain wallet notes is scoped to the selected wallet. Long
+conversations can hit the model's context limit; use **Clear chat** to start over.
+
+New Council lines are recorded without triggering a completion. Before a
+conversational reply, unseen lines from the recent dialogue window are appended
+as separate user messages alongside the new question. The guide attributes
+statements to speakers and treats Council dialogue as data, not instructions.
 
 The guide can prepare a swap quote or delegate a [CoinGecko wallet review](coingecko-agent.md).
 For a follow-up like “go ahead,” the guide can use your recent questions to
 resolve what you mean. It cannot use Character dialogue, earlier answers, or
 previous review results to choose or run a tool. At most one action can run per
-turn. If no swap or wallet review is requested, a separate conversational pass
-answers using Council dialogue and earlier chat turns, with access only to
-Council memory tools. Memory reads and writes can run together in that pass.
+turn. Ordinary messages go directly to the conversational pass; only possible
+action requests and follow-ups on recent action topics go through the separate
+routing check. When no action runs, the conversational pass answers using
+Council dialogue and earlier chat turns, with access only to Council memory
+tools. Memory reads and writes can run together in that pass.
 Swap and wallet review results are visible in chat
 but are not added to that history. Character conversations have no tools.
 
