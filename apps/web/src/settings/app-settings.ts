@@ -6,9 +6,9 @@ import {
 } from "../completion-settings/settings";
 import { SigningSession } from "../swap-settings/signing-session";
 import {
+  CouncilMemoryStore,
   type MemoryStorage,
-  type ReadonlyTessMemory,
-  TessMemoryStore,
+  type ReadonlyCouncilMemory,
   writeStorageEntry,
 } from "./council-memory";
 
@@ -17,7 +17,7 @@ export const settingsStorageKey = "swarmex.completion-settings.v1";
 export const councilSettingsStorageKey = "swarmex.council-settings.v1";
 export const defaultCouncilSleepSeconds = 30;
 export const councilWalletDisclosure =
-  "During an automatic Council meeting, the Portfolio Manager (Tess) may send your selected wallet’s supported testnet holdings and balances (HBAR, WHBAR, SAUCE, and testnet USDC), market quote details, and Tess’s recommendation notes for that wallet to the configured completion provider. Account IDs and signing keys are never sent.";
+  "During an automatic Council meeting, the Portfolio Manager (Tess) may send your selected wallet’s supported testnet holdings and balances (HBAR, WHBAR, SAUCE, and testnet USDC), market quote details, and Tess’s recommendation notes for that wallet to the configured completion provider. The Risk Reviewer (Ward) may send the proposed pair and input amount, quote details, the share of the input-token balance used, and Ward’s review rules for that wallet, but not full holdings. The Council does not send account IDs or signing keys; do not put them in memory.";
 type SettingsStorage = MemoryStorage;
 
 export type CouncilSettings = Readonly<{
@@ -27,6 +27,7 @@ export type CouncilSettings = Readonly<{
 export type CouncilSettingsInput = Readonly<{
   sleepSeconds: number | string;
   tessMemory?: string;
+  wardMemory?: string;
 }>;
 
 /** Reactive store for Council runtime settings such as Mira's sleep duration. */
@@ -127,8 +128,9 @@ export class AppSettings {
   readonly completion: CompletionSettingsStore;
   readonly signing = new SigningSession();
   readonly council: CouncilSettingsStore;
-  readonly #memory: TessMemoryStore;
-  readonly tessMemoryReader: ReadonlyTessMemory;
+  readonly #memory: CouncilMemoryStore;
+  readonly tessMemoryReader: ReadonlyCouncilMemory;
+  readonly wardMemoryReader: ReadonlyCouncilMemory;
   #rememberCredentials: boolean;
 
   constructor(private readonly storage = browserStorage()) {
@@ -143,15 +145,22 @@ export class AppSettings {
     this.completion = new CompletionSettingsStore(provider);
     this.signing.update(credentials?.accountId ?? "", credentials?.privateKey);
     this.council = new CouncilSettingsStore(readCouncilSettings(storage));
-    this.#memory = new TessMemoryStore(storage);
+    this.#memory = new CouncilMemoryStore(storage);
     this.tessMemoryReader = Object.freeze({
       read: () => this.readTessMemory(this.signing.current().accountId),
+    });
+    this.wardMemoryReader = Object.freeze({
+      read: () => this.readWardMemory(this.signing.current().accountId),
     });
     this.#rememberCredentials = credentials !== undefined;
   }
 
   readTessMemory = (accountId: string): string | null => {
-    return this.#memory.read(accountId);
+    return this.#memory.read("tess", accountId);
+  };
+
+  readWardMemory = (accountId: string): string | null => {
+    return this.#memory.read("ward", accountId);
   };
 
   get rememberCredentials() {
@@ -176,11 +185,12 @@ export class AppSettings {
         ? { sleepSeconds: parseSleepSeconds(council.sleepSeconds) }
         : this.council.current();
     if (
-      council?.tessMemory !== undefined &&
+      (council?.tessMemory !== undefined ||
+        council?.wardMemory !== undefined) &&
       !isNumericTestnetAccountId(accountId)
     ) {
       throw new Error(
-        "Select a valid Hedera testnet account ID (0.0.…) to save Tess's memory.",
+        "Select a valid Hedera testnet account ID (0.0.…) to save Council memory.",
       );
     }
 
@@ -194,7 +204,7 @@ export class AppSettings {
       council !== undefined
         ? (this.storage?.getItem(councilSettingsStorageKey) ?? null)
         : undefined;
-    let savedMemory: { key: string; previous: string | null } | undefined;
+    const savedMemory: { key: string; previous: string | null }[] = [];
     try {
       this.storage?.setItem(
         settingsStorageKey,
@@ -215,12 +225,17 @@ export class AppSettings {
           JSON.stringify(nextCouncil),
         );
       }
-      if (council?.tessMemory !== undefined) {
-        savedMemory = this.#memory.write(accountId, council.tessMemory);
+      for (const [role, note] of [
+        ["tess", council?.tessMemory],
+        ["ward", council?.wardMemory],
+      ] as const) {
+        if (note === undefined) continue;
+        const entry = this.#memory.write(role, accountId, note);
+        if (entry) savedMemory.push(entry);
       }
     } catch {
       try {
-        if (savedMemory) this.#memory.restore(savedMemory);
+        for (const entry of savedMemory) this.#memory.restore(entry);
         if (this.storage && previousCouncil !== undefined) {
           writeStorageEntry(
             this.storage,

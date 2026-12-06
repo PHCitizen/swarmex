@@ -20,7 +20,7 @@ type FindPath = (
 const walkingSpeed = 95;
 const speechDurationMs = 2_400;
 
-export type CharacterName = "Mira" | "Orin" | "Sable" | "Tess";
+export type CharacterName = "Mira" | "Orin" | "Sable" | "Tess" | "Ward";
 
 type CharacterState = Readonly<{
   name: CharacterName;

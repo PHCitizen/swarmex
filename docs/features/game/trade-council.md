@@ -1,7 +1,5 @@
 # Trade Council
 
-Status: agreed scope; not implemented.
-
 The Trade Council extends [Mira’s existing Council briefing](news-reader.md). Mira receives news that is assumed to have been verified upstream; she selects relevant items rather than verifying them herself. After her briefing, Orin presents a thesis, Sable challenges it, Tess makes a recommendation, and Ward reviews any actionable recommendation. All five participate as visible Characters. See the [Game glossary](../../contexts/game/GLOSSARY.md) for their roles.
 
 Unlabeled news is trusted under the upstream verification assumption; news explicitly marked `UNCONFIRMED` or `FALSE` cannot support a trade recommendation. Orin and Sable use the same market snapshot as the [CoinGecko wallet review](../coingecko-agent.md), not its verdict. Their completions receive spot metrics and indicators computed from completed UTC daily closes: 1-, 7-, and 30-day returns, 50- and 200-day moving averages, RSI(14), and the 14-day mean absolute daily move. The raw close series stays out of the prompts. Unavailable indicators are reported as `null`; optional gaps do not stop the debate. Orin reports `priced_in_pct: null` if the evidence does not support an estimate.

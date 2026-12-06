@@ -4,7 +4,7 @@ import type { ChatCompletion } from "../completion/chat-completion";
 import { createCompletionRequestId } from "../completion/completion-request-id";
 import { parseCompletionJson } from "../completion/parse-completion-json";
 
-export type CouncilRoleId = "orin" | "sable" | "tess";
+export type CouncilRoleId = "orin" | "sable" | "tess" | "ward";
 
 export async function requestRoleOutput<T extends t.TSchema>(
   completion: ChatCompletion,

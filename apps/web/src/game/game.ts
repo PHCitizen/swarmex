@@ -8,17 +8,21 @@ import {
 } from "./character/news-reader/news-reader";
 import type { ChatCompletion } from "./completion/chat-completion";
 import { Council, type CouncilOptions } from "./council/council";
-import type { PortfolioManagerOptions } from "./council/portfolio-manager";
+import type {
+  PortfolioManagerOptions,
+  SelectedWallet,
+} from "./council/portfolio-manager";
 import type { DebateOptions } from "./council/trade-debate";
 import { NewsCity } from "./news/news-city";
 
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;
   readMarketSnapshot?: DebateOptions["readMarketSnapshot"];
-  selectedWallet?: PortfolioManagerOptions["selectedWallet"];
+  selectedWallet?: SelectedWallet;
   readWalletBalances?: PortfolioManagerOptions["readWalletBalances"];
   quoteSwap?: PortfolioManagerOptions["quoteSwap"];
   tessMemory?: PortfolioManagerOptions["tessMemory"];
+  wardMemory?: NonNullable<CouncilOptions["portfolio"]>["wardMemory"];
   now?: () => number;
   isCompletionConfigured?: () => boolean;
   onHandoff?: CouncilOptions["onHandoff"];
@@ -26,16 +30,19 @@ export type GameOptions = Readonly<{
   newsReaderCooldownMs?: () => number;
 }>;
 
+function deskStart(desk: { x: number; y: number }) {
+  return { x: desk.x + 24, y: desk.y };
+}
+
 const regularCharacters = [
-  { name: "Orin", ticker: "ETH" },
-  { name: "Sable", ticker: "HBAR" },
-  { name: "Tess", ticker: "BTC" },
+  { name: "Orin", start: deskStart(frontdeskTables.ETH) },
+  { name: "Sable", start: deskStart(frontdeskTables.HBAR) },
+  { name: "Tess", start: deskStart(frontdeskTables.BTC) },
+  { name: "Ward", start: { x: 40, y: 112 } },
 ] as const;
 type RegularCharacterName = (typeof regularCharacters)[number]["name"];
 
-const roster = regularCharacters.map(({ name, ticker }) => {
-  const desk = frontdeskTables[ticker];
-  const start = { x: desk.x + 24, y: desk.y };
+const roster = regularCharacters.map(({ name, start }) => {
   const chair = councilChairs[name];
   return {
     name,
@@ -99,6 +106,7 @@ export class Game {
               readWalletBalances: options.readWalletBalances,
               quoteSwap: options.quoteSwap,
               tessMemory: options.tessMemory,
+              wardMemory: options.wardMemory,
               now: options.now,
             }
           : undefined,

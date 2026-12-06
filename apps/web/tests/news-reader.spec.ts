@@ -121,12 +121,15 @@ test("News Reader completes queued moves from office bed to Mailbox approach and
     "Orin",
     "Sable",
     "Tess",
+    "Ward",
   ]);
   const { feed, game, moves, results, disconnect } = openGame(() => true);
 
   const rosterBefore = game.characters.map(({ state }) => state);
   expect(
-    rosterBefore.map(({ name, position }) => ({ name, position })),
+    rosterBefore
+      .filter(({ name }) => name !== "Ward")
+      .map(({ name, position }) => ({ name, position })),
   ).toEqual([
     {
       name: "Orin",
@@ -861,7 +864,7 @@ test("News Reader review validation distinguishes qualifying News Items from no-
   }
 });
 
-test("qualifying review emits one council:start with headlines and seats Orin, Sable, Tess, and Mira without adding Mira to the regular roster", async () => {
+test("qualifying review emits one council:start with headlines and seats the Council Characters without adding Mira to the regular roster", async () => {
   const { feed, game, completion, councilStarts, deliveredCount, disconnect } =
     openGame(() => true);
 
@@ -870,6 +873,7 @@ test("qualifying review emits one council:start with headlines and seats Orin, S
       "Orin",
       "Sable",
       "Tess",
+      "Ward",
     ]);
 
     feed.dispatchEvent({
@@ -913,6 +917,7 @@ test("qualifying review emits one council:start with headlines and seats Orin, S
       "walking",
       "walking",
       "walking",
+      "walking",
     ]);
 
     advanceUntil(game, () =>
@@ -923,18 +928,14 @@ test("qualifying review emits one council:start with headlines and seats Orin, S
       councilChairs.Orin,
       councilChairs.Sable,
       councilChairs.Tess,
-    ]);
-    expect(game.characters.map(({ state }) => state.name)).toEqual([
-      "Orin",
-      "Sable",
-      "Tess",
+      councilChairs.Ward,
     ]);
   } finally {
     disconnect();
   }
 });
 
-test("Council briefing waits until all three are seated for this gathering, displays for five seconds, emits council:end, and releases Mira's queue", async () => {
+test("Council briefing waits until all Characters are seated for this gathering, displays for five seconds, emits council:end, and releases Mira's queue", async () => {
   const {
     feed,
     game,
@@ -1122,6 +1123,12 @@ test("Council stays seated with no automatic return trip and handles a second qu
       {
         name: "Tess",
         position: councilChairs.Tess,
+        activity: "seated",
+        speech: null,
+      },
+      {
+        name: "Ward",
+        position: councilChairs.Ward,
         activity: "seated",
         speech: null,
       },

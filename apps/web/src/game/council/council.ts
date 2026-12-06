@@ -7,8 +7,10 @@ import {
   type PortfolioManagerOptions,
   type PortfolioRecommendation,
   recommendTrade,
+  type SelectedWallet,
   tessNoTrade,
 } from "./portfolio-manager";
+import { reviewRecommendation, reviewRequired } from "./risk-review";
 import {
   type DebateLine,
   type DebateOptions,
@@ -36,9 +38,19 @@ type DebateState = {
 type PortfolioState = {
   phase: "portfolio";
   cancel: AbortController;
-  turn: "waiting" | "speaking";
+  stopWalletWatch: () => void;
+  turn: "recommending" | "recommendation" | "reviewing" | "verdict";
   remainingMs: number;
+  recommendation?: PortfolioRecommendation;
 };
+
+type WalletCouncilOptions = PortfolioManagerOptions &
+  Readonly<{
+    selectedWallet: SelectedWallet;
+    wardMemory?: Parameters<typeof reviewRecommendation>[1];
+  }>;
+
+const walletChanged = "The selected wallet changed.";
 
 export type CouncilMember = Readonly<{
   agentId: string;
@@ -49,7 +61,7 @@ export type CouncilOptions = Readonly<{
   roster: readonly CouncilMember[];
   brieferAgentId: string;
   debate?: DebateOptions;
-  portfolio?: PortfolioManagerOptions;
+  portfolio?: WalletCouncilOptions;
   onHandoff?: (signal: TradeSignalHandoff) => void;
   onRecommendation?: (recommendation: PortfolioRecommendation) => void;
 }>;
@@ -78,13 +90,13 @@ type CouncilState =
 
 /**
  * Coordinates a Council gathering across the event bus from `council:start`
- * through seating, briefing, debate, and (when configured) portfolio quoting.
+ * through seating, briefing, debate, and (when configured) quoting and review.
  */
 export class Council {
   readonly #roster: readonly CouncilMember[];
   readonly #brieferAgentId: string;
   readonly #debate: DebateOptions | undefined;
-  readonly #portfolio: PortfolioManagerOptions | undefined;
+  readonly #portfolio: WalletCouncilOptions | undefined;
   readonly #onHandoff: ((signal: TradeSignalHandoff) => void) | undefined;
   readonly #onRecommendation:
     | ((recommendation: PortfolioRecommendation) => void)
@@ -248,16 +260,31 @@ export class Council {
     if (portfolio.phase !== "portfolio") return;
     portfolio.remainingMs -= elapsedMs;
     if (portfolio.remainingMs > 0) return;
-    if (portfolio.turn === "waiting") {
-      portfolio.cancel.abort();
-      this.#showPortfolioLine(
-        portfolio,
-        tessNoTrade(
-          "The Council timed out waiting for Tess's portfolio decision.",
-        ),
-      );
-    } else {
-      this.#endCouncil();
+    switch (portfolio.turn) {
+      case "recommending":
+        portfolio.cancel.abort();
+        this.#showPortfolioLine(
+          portfolio,
+          tessNoTrade(
+            "The Council timed out waiting for Tess's portfolio decision.",
+          ),
+        );
+        break;
+      case "recommendation":
+        if (portfolio.recommendation)
+          this.#startRiskReview(portfolio, portfolio.recommendation);
+        else this.#endCouncil();
+        break;
+      case "reviewing":
+        portfolio.cancel.abort();
+        this.#showVerdict(
+          portfolio,
+          reviewRequired("The Council timed out waiting for Ward."),
+        );
+        break;
+      case "verdict":
+        this.#endCouncil();
+        break;
     }
   }
 
@@ -304,14 +331,36 @@ export class Council {
       return;
     }
     const cancel = new AbortController();
+    const { selectedWallet } = options;
+    const accountId = selectedWallet.current().accountId.trim();
     const portfolio: PortfolioState = {
       phase: "portfolio",
       cancel,
-      turn: "waiting",
+      stopWalletWatch: () => {},
+      turn: "recommending",
       remainingMs: debateTurnTimeoutMs,
     };
     this.#state = portfolio;
-    void recommendTrade(options, handoff, cancel.signal).then(
+    // Keep the original wallet binding through Tess's speech and Ward's verdict.
+    portfolio.stopWalletWatch = selectedWallet.subscribe(() => {
+      if (
+        cancel.signal.aborted ||
+        selectedWallet.current().accountId.trim() === accountId
+      )
+        return;
+      cancel.abort();
+      if (portfolio.turn === "recommending") {
+        this.#showPortfolioLine(
+          portfolio,
+          tessNoTrade(
+            "The selected wallet changed during Tess's portfolio review.",
+          ),
+        );
+      } else if (portfolio.turn === "reviewing") {
+        this.#showVerdict(portfolio, reviewRequired(walletChanged));
+      }
+    });
+    void recommendTrade(options, accountId, handoff, cancel.signal).then(
       (line) => {
         if (this.#state !== portfolio || portfolio.cancel.signal.aborted) {
           return;
@@ -334,7 +383,8 @@ export class Council {
     portfolio: PortfolioState,
     { agentId, text, recommendation }: PortfolioLine,
   ): void {
-    portfolio.turn = "speaking";
+    portfolio.turn = "recommendation";
+    portfolio.recommendation = recommendation;
     portfolio.remainingMs = councilBriefingDurationMs;
     this.#events?.dispatchEvent({
       type: "character:speak",
@@ -343,6 +393,44 @@ export class Council {
       durationMs: councilBriefingDurationMs,
     });
     if (recommendation) this.#onRecommendation?.(recommendation);
+  }
+
+  #startRiskReview(
+    portfolio: PortfolioState,
+    recommendation: PortfolioRecommendation,
+  ): void {
+    const options = this.#portfolio;
+    if (!options) return;
+    const { signal } = portfolio.cancel;
+    if (signal.aborted) {
+      this.#showVerdict(portfolio, reviewRequired(walletChanged));
+      return;
+    }
+    portfolio.turn = "reviewing";
+    portfolio.remainingMs = debateTurnTimeoutMs;
+    void reviewRecommendation(
+      options.completion,
+      options.wardMemory,
+      recommendation,
+      options.now ?? Date.now,
+      signal,
+    )
+      .catch(() => reviewRequired("Ward could not complete the review."))
+      .then((text) => {
+        if (this.#state !== portfolio || signal.aborted) return;
+        this.#showVerdict(portfolio, text);
+      });
+  }
+
+  #showVerdict(portfolio: PortfolioState, text: string): void {
+    portfolio.turn = "verdict";
+    portfolio.remainingMs = councilBriefingDurationMs;
+    this.#events?.dispatchEvent({
+      type: "character:speak",
+      agentId: "ward",
+      text,
+      durationMs: councilBriefingDurationMs,
+    });
   }
 
   #startBriefing(meeting: CouncilStart): void {
@@ -361,6 +449,7 @@ export class Council {
   }
 
   #abortActiveStage(): void {
+    if (this.#state.phase === "portfolio") this.#state.stopWalletWatch();
     if (this.#state.phase === "debate" || this.#state.phase === "portfolio") {
       this.#state.cancel.abort();
     }

@@ -9,18 +9,13 @@ speaker's Agent ID, even while closed. This is a record of emitted dialogue,
 not an acknowledgement that a Character has finished speaking.
 Dialogue remains available without a configured completion provider.
 
-### News-driven debate
+### News-driven Trade Council
 
-When Mira brings relevant news to the Council, Orin proposes at most one
-signal using the CoinGecko market snapshot, and Sable challenges it. Mira
-selects for relevance, not verification: unlabeled news is trusted upstream,
-but items explicitly marked `UNCONFIRMED` or `FALSE` cannot support a signal.
-The debate names gaps in market evidence, and an unresolved objection or
-failed turn ends in a spoken `NO_TRADE` reason.
-
-Chat records the debate verbatim, without a recap request. The configured
-provider receives the relevant news and market evidence, not wallet data or
-memory. The debate cannot request a quote or affect the separate manual swap flow.
+Chat records the [Trade Council](game/trade-council.md) verbatim without a recap
+request. This includes Tess's informational recommendation and Ward's risk
+verdict, if there is a usable quote. Ward's `PASS` means no concern was found
+under the user's rules; neither the quote nor the verdict authorizes or
+pre-fills a manual swap.
 
 ### Ask a question
 

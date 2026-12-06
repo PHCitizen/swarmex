@@ -79,6 +79,10 @@ const councilPortraits = {
 
 const portraits = {
   ...councilPortraits,
+  Ward: {
+    ...councilPortraits.Orin,
+    colors: { H: 0xc3bdb0, S: 0xa9684d, C: 0x327e84, D: 0x162d32, A: 0xaee2db },
+  },
   Guard: {
     ...councilPortraits.Sable,
     colors: { H: 0x443b48, S: 0xad7654, C: 0x476b94, D: 0x18212e, A: 0xffce65 },

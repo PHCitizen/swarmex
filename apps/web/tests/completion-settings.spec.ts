@@ -311,6 +311,42 @@ test("scopes Tess memory per wallet without copying across or exposing write cap
   expect(reloaded.readTessMemory("0.0.99")).toBe("Use SAUCE first on dips.");
 });
 
+test("scopes Ward's read-only rules independently from Tess's notes and other wallets", () => {
+  const storage = memoryStorage();
+  const app = new AppSettings(storage);
+  app.save(settings, "0.0.1", "secret", false, {
+    sleepSeconds: 30,
+    tessMemory: "Prefer USDC.",
+    wardMemory: " Flag sales above half the balance. ",
+  });
+  app.save(settings, "0.0.99", "secret", false, { sleepSeconds: 30 });
+  expect(app.wardMemoryReader.read()).toBeNull();
+  app.save(settings, "0.0.99", "secret", false, {
+    sleepSeconds: 30,
+    wardMemory: "Flag every SAUCE sale.",
+  });
+
+  const reloaded = new AppSettings(storage);
+  expect(reloaded.readWardMemory("0.0.1")).toBe(
+    "Flag sales above half the balance.",
+  );
+  expect(Object.keys(reloaded.wardMemoryReader)).toEqual(["read"]);
+  reloaded.signing.update("0.0.99");
+  expect(reloaded.wardMemoryReader.read()).toBe("Flag every SAUCE sale.");
+  reloaded.signing.update("0.0.1");
+  expect(reloaded.wardMemoryReader.read()).toBe(
+    "Flag sales above half the balance.",
+  );
+  expect(reloaded.tessMemoryReader.read()).toBe("Prefer USDC.");
+
+  reloaded.save(settings, "0.0.1", "secret", false, {
+    sleepSeconds: 30,
+    wardMemory: " ",
+  });
+  expect(reloaded.wardMemoryReader.read()).toBeNull();
+  expect(reloaded.tessMemoryReader.read()).toBe("Prefer USDC.");
+});
+
 test("rejects Tess memory without a valid wallet and rolls back other settings if memory storage fails", () => {
   const storage = memoryStorage();
   const app = new AppSettings(storage);

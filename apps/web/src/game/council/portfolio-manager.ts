@@ -7,7 +7,7 @@ import {
 } from "@swarmex/saucerswap";
 import {
   normalizeMemoryNote,
-  type ReadonlyTessMemory,
+  type ReadonlyCouncilMemory,
 } from "../../settings/council-memory";
 import {
   balanceUnits,
@@ -40,13 +40,12 @@ export type SelectedWallet = Readonly<{
 
 export type PortfolioManagerOptions = Readonly<{
   completion: ChatCompletion;
-  selectedWallet: SelectedWallet;
   readWalletBalances: (
     accountId: string,
     signal: AbortSignal,
   ) => Promise<TestnetBalances>;
   quoteSwap: (request: SwapRequest, signal: AbortSignal) => Promise<SwapQuote>;
-  tessMemory?: ReadonlyTessMemory;
+  tessMemory?: ReadonlyCouncilMemory;
   now?: () => number;
 }>;
 
@@ -56,8 +55,7 @@ export type PortfolioRecommendation = Readonly<{
   tickerFrom: SupportedSwapAsset;
   tickerTo: SupportedSwapAsset;
   amount: string;
-  inputAmountUnits: bigint;
-  inputBalanceUnits: bigint;
+  inputBalanceSharePct: number;
   quote: SwapQuote & { mode: "exact-in" };
   rationale: string;
 }>;
@@ -446,12 +444,12 @@ async function quoteCandidateBatch(
 export async function recommendTrade(
   {
     completion,
-    selectedWallet,
     readWalletBalances,
     quoteSwap,
     tessMemory,
     now = Date.now,
   }: PortfolioManagerOptions,
+  accountId: string,
   handoff: TradeSignalHandoff,
   signal: AbortSignal,
 ): Promise<PortfolioLine> {
@@ -461,249 +459,201 @@ export async function recommendTrade(
   if (!validateMarketFreshness(handoff, now())) {
     return tessNoTrade("Market data is unavailable or stale.");
   }
-  const accountId = selectedWallet.current().accountId.trim();
   if (!accountId || !isNumericTestnetAccountId(accountId)) {
     return tessNoTrade(
       "Balances cannot be read because no valid Hedera testnet wallet is selected.",
     );
   }
 
-  const stageCancel = new AbortController();
-  let walletChanged = false;
-  const onParentAbort = () => stageCancel.abort(signal.reason);
-  signal.addEventListener("abort", onParentAbort, { once: true });
-  const stopWalletWatch = selectedWallet.subscribe(() => {
-    if (selectedWallet.current().accountId.trim() !== accountId) {
-      walletChanged = true;
-      stageCancel.abort(new Error("wallet-changed"));
-    }
-  });
-  const abortedLine = (): PortfolioLine | undefined =>
-    walletChanged
-      ? tessNoTrade(
-          "The selected wallet changed during Tess's portfolio review.",
-        )
-      : signal.aborted
-        ? tessNoTrade("Tess's portfolio review was cancelled.")
-        : undefined;
-
+  let rawBalances: TestnetBalances;
   try {
-    let rawBalances: TestnetBalances;
-    try {
-      rawBalances = await raceAbort(
-        readWalletBalances(accountId, stageCancel.signal),
-        stageCancel.signal,
-      );
-    } catch {
-      return (
-        abortedLine() ??
-        tessNoTrade("Selected wallet balances could not be read.")
-      );
-    }
-    const cancelledAfterBalances = abortedLine();
-    if (cancelledAfterBalances) return cancelledAfterBalances;
-
-    const balances = extractSupportedBalances(rawBalances);
-    if (!balances) {
-      return tessNoTrade("Selected wallet balances could not be read.");
-    }
-
-    const signalAsset = supportedBySymbol.get(handoff.swapAsset);
-    if (!signalAsset) {
-      return tessNoTrade(
-        `${handoff.swapAsset} is not supported for Hedera testnet market swaps.`,
-      );
-    }
-
-    if (handoff.direction === "SELL") {
-      const sellBalance = balances.get(signalAsset.symbol) ?? 0n;
-      if (sellBalance <= 1n) {
-        return tessNoTrade(
-          `The selected wallet holds insufficient ${signalAsset.symbol} to sell strictly below its balance.`,
-        );
-      }
-    } else {
-      const hasCounterpart = supportedAssets.some(
-        (asset) =>
-          asset.id !== signalAsset.id &&
-          (balances.get(asset.symbol) ?? 0n) > 1n,
-      );
-      if (!hasCounterpart) {
-        return tessNoTrade(
-          `The selected wallet holds no eligible counterpart balance to buy ${signalAsset.symbol}.`,
-        );
-      }
-    }
-
-    const signalSummary = {
-      asset: handoff.asset,
-      swapAsset: handoff.swapAsset,
-      direction: handoff.direction,
-      thesis: handoff.thesis,
-      pricedInPct: handoff.pricedInPct,
-      horizon: handoff.horizon,
-      invalidationCondition: handoff.invalidationCondition,
-      confidence0to1: handoff.confidence0to1,
-      review: handoff.review,
-      rationale: handoff.rationale,
-      news: {
-        sourceDisplayName: handoff.newsItem.sourceDisplayName,
-        title: handoff.newsItem.title,
-        identity: handoff.newsItem.identity,
-      },
-    };
-    const holdings = supportedAssets.map((asset) => {
-      const units = balances.get(asset.symbol) ?? 0n;
-      return {
-        symbol: asset.symbol,
-        decimals: asset.decimals,
-        native: asset.native,
-        ...(asset.native ? {} : { tokenId: asset.id }),
-        balance: formatExactUnits(units, asset.decimals),
-        balanceSmallestUnits: units.toString(),
-      };
-    });
-    const market = {
-      observedAt: handoff.observedAt,
-      assets: handoff.marketAssets,
-    };
-
-    const checkWalletActive = (): PortfolioLine | undefined => {
-      if (selectedWallet.current().accountId.trim() !== accountId) {
-        walletChanged = true;
-      }
-      return abortedLine();
-    };
-
-    let memory: string | null = null;
-    if (tessMemory) {
-      const cancelledBeforeMemory = checkWalletActive();
-      if (cancelledBeforeMemory) return cancelledBeforeMemory;
-      try {
-        memory = normalizeMemoryNote(tessMemory.read());
-      } catch {
-        memory = null;
-      }
-      const cancelledAfterMemory = checkWalletActive();
-      if (cancelledAfterMemory) return cancelledAfterMemory;
-    }
-
-    const proposal = await raceAbort(
-      requestRoleOutput(
-        completion,
-        "tess",
-        proposalPrompt,
-        { signal: signalSummary, holdings, market, memory },
-        proposalSchema,
-      ),
-      stageCancel.signal,
-    ).catch(() => undefined);
-
-    const cancelledAfterProposal = abortedLine();
-    if (cancelledAfterProposal) return cancelledAfterProposal;
-    if (!proposal) {
-      return tessNoTrade("Tess did not return a usable swap proposal.");
-    }
-    if ("action" in proposal) {
-      return tessNoTrade(proposal.reason);
-    }
-
-    const validated = validateProposalBatch(
-      proposal.alternatives,
-      handoff,
-      balances,
+    rawBalances = await raceAbort(
+      readWalletBalances(accountId, signal),
+      signal,
     );
-    if (!validated.ok) {
-      return tessNoTrade(validated.reason);
-    }
-
-    const { usableQuotes, unusableQuotes } = await quoteCandidateBatch(
-      validated.candidates,
-      quoteSwap,
-      stageCancel.signal,
-      now,
-    );
-
-    const cancelledAfterQuote = abortedLine();
-    if (cancelledAfterQuote) return cancelledAfterQuote;
-
-    if (usableQuotes.length === 0) {
-      return tessNoTrade(
-        "No usable live quote matched any requested alternative.",
-      );
-    }
-
-    const decision = await raceAbort(
-      requestRoleOutput(
-        completion,
-        "tess",
-        quoteReviewPrompt,
-        {
-          signal: signalSummary,
-          holdings,
-          candidates: usableQuotes.map((entry) => ({
-            candidate_id: entry.candidateId,
-            proposal: entry.proposalSummary,
-            quote: entry.quote,
-          })),
-          unusableQuotes: unusableQuotes.map((entry) => ({
-            candidate_id: entry.candidateId,
-            proposal: entry.proposal,
-            reason: entry.reason,
-          })),
-          market,
-          memory,
-        },
-        decisionSchema,
-      ),
-      stageCancel.signal,
-    ).catch(() => undefined);
-
-    const cancelledAfterDecision = abortedLine();
-    if (cancelledAfterDecision) return cancelledAfterDecision;
-    if (!decision) {
-      return tessNoTrade("Tess did not return a usable quote decision.");
-    }
-    if (decision.action === "NO_TRADE") {
-      return tessNoTrade(decision.reason);
-    }
-    const selected = usableQuotes.find(
-      (entry) => entry.candidateId === decision.candidate_id,
-    );
-    if (!selected) {
-      return tessNoTrade(
-        "Tess selected a candidate without a usable live quote.",
-      );
-    }
-    if (!validateMarketFreshness(handoff, now())) {
-      return tessNoTrade("Market data is unavailable or stale.");
-    }
-    if (Date.parse(selected.quote.expiresAt) <= now()) {
-      return tessNoTrade(
-        "The swap quote expired before Tess finalized the recommendation.",
-      );
-    }
-
-    const recommendation: PortfolioRecommendation = {
-      signal: handoff,
-      action: selected.action,
-      tickerFrom: selected.fromAsset.symbol,
-      tickerTo: selected.toAsset.symbol,
-      amount: selected.quote.amountIn,
-      inputAmountUnits: selected.amountUnits,
-      inputBalanceUnits: selected.balanceUnits,
-      quote: selected.quote,
-      rationale: decision.rationale,
-    };
-
-    return {
-      agentId: "tess",
-      text: `${recommendation.action} ${selected.quote.from} -> ${selected.quote.to}: Input ${selected.quote.amountIn} ${selected.quote.from} (est. ${selected.quote.amountOut} ${selected.quote.to}, min ${selected.quote.minAmountOut} ${selected.quote.to}). ${decision.rationale} Quote expires at ${selected.quote.expiresAt}.`,
-      recommendation,
-    };
-  } finally {
-    signal.removeEventListener("abort", onParentAbort);
-    stopWalletWatch();
-    stageCancel.abort();
+  } catch {
+    signal.throwIfAborted();
+    return tessNoTrade("Selected wallet balances could not be read.");
   }
+  signal.throwIfAborted();
+
+  const balances = extractSupportedBalances(rawBalances);
+  if (!balances) {
+    return tessNoTrade("Selected wallet balances could not be read.");
+  }
+
+  const signalAsset = supportedBySymbol.get(handoff.swapAsset);
+  if (!signalAsset) {
+    return tessNoTrade(
+      `${handoff.swapAsset} is not supported for Hedera testnet market swaps.`,
+    );
+  }
+
+  if (handoff.direction === "SELL") {
+    const sellBalance = balances.get(signalAsset.symbol) ?? 0n;
+    if (sellBalance <= 1n) {
+      return tessNoTrade(
+        `The selected wallet holds insufficient ${signalAsset.symbol} to sell strictly below its balance.`,
+      );
+    }
+  } else {
+    const hasCounterpart = supportedAssets.some(
+      (asset) =>
+        asset.id !== signalAsset.id && (balances.get(asset.symbol) ?? 0n) > 1n,
+    );
+    if (!hasCounterpart) {
+      return tessNoTrade(
+        `The selected wallet holds no eligible counterpart balance to buy ${signalAsset.symbol}.`,
+      );
+    }
+  }
+
+  const signalSummary = {
+    asset: handoff.asset,
+    swapAsset: handoff.swapAsset,
+    direction: handoff.direction,
+    thesis: handoff.thesis,
+    pricedInPct: handoff.pricedInPct,
+    horizon: handoff.horizon,
+    invalidationCondition: handoff.invalidationCondition,
+    confidence0to1: handoff.confidence0to1,
+    review: handoff.review,
+    rationale: handoff.rationale,
+    news: {
+      sourceDisplayName: handoff.newsItem.sourceDisplayName,
+      title: handoff.newsItem.title,
+      identity: handoff.newsItem.identity,
+    },
+  };
+  const holdings = supportedAssets.map((asset) => {
+    const units = balances.get(asset.symbol) ?? 0n;
+    return {
+      symbol: asset.symbol,
+      decimals: asset.decimals,
+      native: asset.native,
+      ...(asset.native ? {} : { tokenId: asset.id }),
+      balance: formatExactUnits(units, asset.decimals),
+      balanceSmallestUnits: units.toString(),
+    };
+  });
+  const market = {
+    observedAt: handoff.observedAt,
+    assets: handoff.marketAssets,
+  };
+
+  let memory: string | null = null;
+  try {
+    memory = normalizeMemoryNote(tessMemory?.read());
+  } catch {
+    // Unavailable notes do not prevent a recommendation.
+  }
+  signal.throwIfAborted();
+
+  const proposal = await raceAbort(
+    requestRoleOutput(
+      completion,
+      "tess",
+      proposalPrompt,
+      { signal: signalSummary, holdings, market, memory },
+      proposalSchema,
+    ),
+    signal,
+  );
+  signal.throwIfAborted();
+  if (!proposal) {
+    return tessNoTrade("Tess did not return a usable swap proposal.");
+  }
+  if ("action" in proposal) {
+    return tessNoTrade(proposal.reason);
+  }
+
+  const validated = validateProposalBatch(
+    proposal.alternatives,
+    handoff,
+    balances,
+  );
+  if (!validated.ok) {
+    return tessNoTrade(validated.reason);
+  }
+
+  const { usableQuotes, unusableQuotes } = await quoteCandidateBatch(
+    validated.candidates,
+    quoteSwap,
+    signal,
+    now,
+  );
+  signal.throwIfAborted();
+
+  if (usableQuotes.length === 0) {
+    return tessNoTrade(
+      "No usable live quote matched any requested alternative.",
+    );
+  }
+
+  const decision = await raceAbort(
+    requestRoleOutput(
+      completion,
+      "tess",
+      quoteReviewPrompt,
+      {
+        signal: signalSummary,
+        holdings,
+        candidates: usableQuotes.map((entry) => ({
+          candidate_id: entry.candidateId,
+          proposal: entry.proposalSummary,
+          quote: entry.quote,
+        })),
+        unusableQuotes: unusableQuotes.map((entry) => ({
+          candidate_id: entry.candidateId,
+          proposal: entry.proposal,
+          reason: entry.reason,
+        })),
+        market,
+        memory,
+      },
+      decisionSchema,
+    ),
+    signal,
+  );
+  signal.throwIfAborted();
+  if (!decision) {
+    return tessNoTrade("Tess did not return a usable quote decision.");
+  }
+  if (decision.action === "NO_TRADE") {
+    return tessNoTrade(decision.reason);
+  }
+  const selected = usableQuotes.find(
+    (entry) => entry.candidateId === decision.candidate_id,
+  );
+  if (!selected) {
+    return tessNoTrade(
+      "Tess selected a candidate without a usable live quote.",
+    );
+  }
+  if (!validateMarketFreshness(handoff, now())) {
+    return tessNoTrade("Market data is unavailable or stale.");
+  }
+  if (Date.parse(selected.quote.expiresAt) <= now()) {
+    return tessNoTrade(
+      "The swap quote expired before Tess finalized the recommendation.",
+    );
+  }
+
+  const recommendation: PortfolioRecommendation = {
+    signal: handoff,
+    action: selected.action,
+    tickerFrom: selected.fromAsset.symbol,
+    tickerTo: selected.toAsset.symbol,
+    amount: selected.quote.amountIn,
+    inputBalanceSharePct:
+      (Number(selected.amountUnits) / Number(selected.balanceUnits)) * 100,
+    quote: selected.quote,
+    rationale: decision.rationale,
+  };
+
+  return {
+    agentId: "tess",
+    text: `${recommendation.action} ${selected.quote.from} -> ${selected.quote.to}: Input ${selected.quote.amountIn} ${selected.quote.from} (est. ${selected.quote.amountOut} ${selected.quote.to}, min ${selected.quote.minAmountOut} ${selected.quote.to}). ${decision.rationale} Quote expires at ${selected.quote.expiresAt}.`,
+    recommendation,
+  };
 }

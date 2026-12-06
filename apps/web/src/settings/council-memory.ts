@@ -1,8 +1,8 @@
 import { isNumericTestnetAccountId } from "@swarmex/saucerswap";
 
-export const tessMemoryStoragePrefix = "swarmex.council-memory.v1:tess:";
+type CouncilMemoryRole = "tess" | "ward";
 
-export type ReadonlyTessMemory = Readonly<{
+export type ReadonlyCouncilMemory = Readonly<{
   read: () => string | null;
 }>;
 
@@ -23,8 +23,8 @@ export function writeStorageEntry(
   }
 }
 
-export function tessMemoryStorageKey(accountId: string): string {
-  return `${tessMemoryStoragePrefix}${accountId.trim()}`;
+function memoryStorageKey(role: CouncilMemoryRole, accountId: string): string {
+  return `swarmex.council-memory.v1:${role}:${accountId}`;
 }
 
 export function normalizeMemoryNote(note: unknown): string | null {
@@ -33,8 +33,8 @@ export function normalizeMemoryNote(note: unknown): string | null {
   return trimmed ? trimmed : null;
 }
 
-/** Per-wallet backing store for Tess's user-managed recommendation notes. */
-export class TessMemoryStore {
+/** Per-wallet backing store for user-managed Council memories. */
+export class CouncilMemoryStore {
   readonly #fallback = new Map<string, string>();
   readonly #storage: MemoryStorage | undefined;
 
@@ -42,10 +42,10 @@ export class TessMemoryStore {
     this.#storage = storage;
   }
 
-  read(accountId: string): string | null {
+  read(role: CouncilMemoryRole, accountId: string): string | null {
     const normalized = accountId.trim();
     if (!isNumericTestnetAccountId(normalized)) return null;
-    const key = tessMemoryStorageKey(normalized);
+    const key = memoryStorageKey(role, normalized);
     try {
       const raw = this.#storage
         ? this.#storage.getItem(key)
@@ -57,17 +57,18 @@ export class TessMemoryStore {
   }
 
   write(
+    role: CouncilMemoryRole,
     accountId: string,
     note: string,
   ): { key: string; previous: string | null } | undefined {
     const normalizedAccount = accountId.trim();
     if (!isNumericTestnetAccountId(normalizedAccount)) {
       throw new Error(
-        "Select a valid Hedera testnet account ID (0.0.…) to save Tess's memory.",
+        "Select a valid Hedera testnet account ID (0.0.…) to save Council memory.",
       );
     }
     const normalizedNote = normalizeMemoryNote(note);
-    const key = tessMemoryStorageKey(normalizedAccount);
+    const key = memoryStorageKey(role, normalizedAccount);
     if (!this.#storage) {
       if (normalizedNote) this.#fallback.set(key, normalizedNote);
       else this.#fallback.delete(key);

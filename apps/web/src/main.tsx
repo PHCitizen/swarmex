@@ -41,6 +41,7 @@ function App() {
     signing,
     council: councilSettings,
     tessMemoryReader,
+    wardMemoryReader,
   } = settings;
   const [swap] = useState(() => createSwapSession({ signing }));
   const [councilQuoter] = useState(() =>
@@ -138,6 +139,7 @@ function App() {
         readWalletBalances: readTestnetBalances,
         quoteSwap: (request) => councilQuoter.quoteSwap(request),
         tessMemory: tessMemoryReader,
+        wardMemory: wardMemoryReader,
         isCompletionConfigured: () =>
           isCompleteSettings(completionSettings.current()),
         newsReaderCooldownMs: () =>
@@ -159,6 +161,7 @@ function App() {
     completionSettings,
     councilSettings,
     tessMemoryReader,
+    wardMemoryReader,
     councilQuoter,
     signing,
     treasury,

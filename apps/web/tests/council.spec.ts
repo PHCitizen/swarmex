@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import type { Events } from "@swarmex/events";
+import { councilChairs } from "../src/game/building/building";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import type { Game } from "../src/game/game";
 import { mountGame } from "../src/game-session";
@@ -32,7 +33,7 @@ function mountSession(
   return { game, sceneReady, dispose, isDestroyed: () => destroyed };
 }
 
-test("all four inhabitants receive the first council cue sent when the scene becomes ready", () => {
+test("all five Council Characters receive the first council cue sent when the scene becomes ready", () => {
   const feed = new SyntheticEventFeed();
   const session = mountSession(feed, () => {
     expect(feed.dispatchEvent(cue)).toBe(true);
@@ -42,6 +43,7 @@ test("all four inhabitants receive the first council cue sent when the scene bec
   session.sceneReady();
   session.game.advance(100);
   expect(session.game.inhabitants.map(({ state }) => state.activity)).toEqual([
+    "walking",
     "walking",
     "walking",
     "walking",
@@ -70,6 +72,12 @@ test("all four inhabitants receive the first council cue sent when the scene bec
     {
       name: "Tess",
       position: { x: 87, y: 47 },
+      activity: "seated",
+      speech: null,
+    },
+    {
+      name: "Ward",
+      position: councilChairs.Ward,
       activity: "seated",
       speech: null,
     },

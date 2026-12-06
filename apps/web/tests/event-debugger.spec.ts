@@ -6,6 +6,7 @@ import {
   prependEvent,
 } from "../src/debugger/event-log";
 import { buildFakeNewsEvent } from "../src/debugger/fake-news";
+import { councilChairs } from "../src/game/building/building";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { Game } from "../src/game/game";
 
@@ -74,6 +75,13 @@ test("the log records delivered manual events and the council's follow-up moves"
       expect.objectContaining({
         type: "character:move",
         moveId: expect.any(String),
+        agentId: "ward",
+        ...councilChairs.Ward,
+        sitOnArrival: true,
+      }),
+      expect.objectContaining({
+        type: "character:move",
+        moveId: expect.any(String),
         agentId: "tess",
         x: 87,
         y: 47,
@@ -110,7 +118,7 @@ test("the log records delivered manual events and the council's follow-up moves"
 
     stop();
     feed.dispatchEvent(manual);
-    expect(log).toHaveLength(6);
+    expect(log).toHaveLength(7);
   } finally {
     stop();
     disconnect();

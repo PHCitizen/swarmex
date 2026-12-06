@@ -25,8 +25,14 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
   const [sleepSeconds, setSleepSeconds] = useState(() =>
     String(council.current().sleepSeconds),
   );
-  const [tessMemory, setTessMemory] = useState(
-    () => settings.readTessMemory(signing.current().accountId) ?? "",
+  function savedMemory(wallet: string) {
+    return {
+      tessMemory: settings.readTessMemory(wallet) ?? "",
+      wardMemory: settings.readWardMemory(wallet) ?? "",
+    };
+  }
+  const [memory, setMemory] = useState(() =>
+    savedMemory(signing.current().accountId),
   );
   const keyInput = useRef<HTMLInputElement>(null);
   const trimmedAccountId = accountId.trim();
@@ -54,12 +60,12 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
       const input = keyInput.current;
       settings.save(draft, accountId, input?.value ?? "", remember, {
         sleepSeconds,
-        ...(hasValidWallet ? { tessMemory } : {}),
+        ...(hasValidWallet ? memory : {}),
       });
       if (input) input.value = signing.credentials().privateKey;
       setSleepSeconds(String(council.current().sleepSeconds));
       if (hasValidWallet) {
-        setTessMemory(settings.readTessMemory(trimmedAccountId) ?? "");
+        setMemory(savedMemory(trimmedAccountId));
       }
       setError("");
       setSaved(true);
@@ -81,7 +87,7 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
           setAccountId(accountId);
           if (keyInput.current) keyInput.current.value = privateKey;
           setSleepSeconds(String(council.current().sleepSeconds));
-          setTessMemory(settings.readTessMemory(accountId) ?? "");
+          setMemory(savedMemory(accountId));
           setError("");
           setSaved(false);
           dialog.current?.showModal();
@@ -167,7 +173,9 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 onChange={(event) => {
                   const nextAccountId = event.currentTarget.value;
                   setAccountId(nextAccountId);
-                  setTessMemory(settings.readTessMemory(nextAccountId) ?? "");
+                  if (nextAccountId.trim() !== trimmedAccountId) {
+                    setMemory(savedMemory(nextAccountId));
+                  }
                   setSaved(false);
                 }}
               />
@@ -209,31 +217,44 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 the cooldown.
               </small>
             </div>
-            <div className="completion-settings-field">
-              <label htmlFor={`${title}-tess-memory`}>
-                Tess memory (recommendation notes)
-              </label>
-              <textarea
-                id={`${title}-tess-memory`}
-                rows={3}
-                disabled={!hasValidWallet}
-                value={hasValidWallet ? tessMemory : ""}
-                placeholder={
-                  hasValidWallet
-                    ? "Optional recommendation context for Tess on this wallet"
-                    : "Enter a valid testnet account ID (0.0.…) to edit Tess’s memory"
-                }
-                aria-describedby={`${title}-tess-memory-help`}
-                onChange={(event) => {
-                  setTessMemory(event.currentTarget.value);
-                  setSaved(false);
-                }}
-              />
-              <small id={`${title}-tess-memory-help`}>
-                Scoped to the selected wallet. Read-only context for Tess;
-                cannot override Council rules or balance checks.
-              </small>
-            </div>
+            {(
+              [
+                [
+                  "tessMemory",
+                  "Tess memory (recommendation notes)",
+                  "Read-only context for Tess; cannot override Council rules or balance checks.",
+                ],
+                [
+                  "wardMemory",
+                  "Ward memory (review rules)",
+                  "Read-only rules for Ward; a pass never authorizes a trade.",
+                ],
+              ] as const
+            ).map(([field, label, help]) => (
+              <div key={field} className="completion-settings-field">
+                <label htmlFor={`${title}-${field}`}>{label}</label>
+                <textarea
+                  id={`${title}-${field}`}
+                  rows={3}
+                  disabled={!hasValidWallet}
+                  value={hasValidWallet ? memory[field] : ""}
+                  placeholder={
+                    hasValidWallet
+                      ? undefined
+                      : "Enter a valid testnet account ID (0.0.…) to edit memory"
+                  }
+                  aria-describedby={`${title}-${field}-help`}
+                  onChange={(event) => {
+                    const value = event.currentTarget.value;
+                    setMemory((memory) => ({ ...memory, [field]: value }));
+                    setSaved(false);
+                  }}
+                />
+                <small id={`${title}-${field}-help`}>
+                  Scoped to the selected wallet. {help}
+                </small>
+              </div>
+            ))}
             <p>
               <small>{councilWalletDisclosure}</small>
             </p>
