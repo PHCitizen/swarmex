@@ -9,6 +9,21 @@ speaker's Agent ID, even while closed. This is a record of emitted dialogue,
 not an acknowledgement that a Character has finished speaking.
 Dialogue remains available without a configured completion provider.
 
+### News-driven debate
+
+When Mira brings relevant news to the Council, Orin proposes at most one
+signal using the CoinGecko market snapshot, and Sable challenges it. Mira
+selects for relevance, not verification: unlabeled news is trusted upstream,
+but items explicitly marked `UNCONFIRMED` or `FALSE` cannot support a signal.
+The debate names gaps in market evidence, and an unresolved objection or
+failed turn ends in a spoken `NO_TRADE` reason.
+
+Chat records the debate verbatim, without a recap request. The configured
+provider receives the relevant news and market evidence, not wallet data or
+memory. The debate cannot request a quote or affect the separate manual swap flow.
+
+### Ask a question
+
 In **Settings → Completion Settings**, paste the provider's **API base URL**
 (for example, `https://api.openai.com/v1`, without `/chat/completions`), then
 enter the model and API key. See [Browser Settings](browser-settings.md) to

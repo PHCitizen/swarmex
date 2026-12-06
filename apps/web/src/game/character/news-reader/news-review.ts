@@ -1,5 +1,6 @@
 import * as t from "@sinclair/typebox";
 import { Check } from "@sinclair/typebox/value";
+import type { Events } from "@swarmex/events";
 import type { ChatMessage } from "../../completion/chat-completion";
 import type { MailboxItem } from "../../news/mailbox";
 
@@ -109,6 +110,35 @@ export function parseNewsReviewResponse(raw: string): NewsReviewResult {
     summary,
     qualifyingHeadlines: items,
   };
+}
+
+// Match the model's relevance selections back to the delivered items. Where
+// labels conflict for an indistinguishable headline, don't use it as evidence.
+export function selectEligibleNews(
+  batch: readonly MailboxItem[],
+  selections: readonly QualifyingHeadline[],
+): NonNullable<Extract<Events, { type: "council:start" }>["eligibleNews"]> {
+  return selections.flatMap(({ source, headline }) => {
+    const items = batch.filter(
+      ({ sourceDisplayName, title }) =>
+        cleanText(sourceDisplayName) === source &&
+        cleanText(title) === headline,
+    );
+    if (
+      items.some(
+        ({ verificationStatus }) =>
+          verificationStatus === "UNCONFIRMED" ||
+          verificationStatus === "FALSE",
+      )
+    )
+      return [];
+    return items.map(({ sourceUrl, identity, sourceDisplayName, title }) => ({
+      sourceUrl,
+      identity,
+      sourceDisplayName,
+      title,
+    }));
+  });
 }
 
 /** Formats qualifying headlines and their market relevance for a Council briefing. */

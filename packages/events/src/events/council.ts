@@ -3,6 +3,16 @@ import * as t from "@sinclair/typebox";
 const start = t.Object({
   type: t.Literal("council:start"),
   headlines: t.String({ minLength: 1 }),
+  eligibleNews: t.Optional(
+    t.Array(
+      t.Object({
+        sourceUrl: t.String({ minLength: 1 }),
+        identity: t.String({ minLength: 1 }),
+        sourceDisplayName: t.String({ minLength: 1 }),
+        title: t.String({ minLength: 1 }),
+      }),
+    ),
+  ),
 });
 const end = t.Object({ type: t.Literal("council:end") });
 

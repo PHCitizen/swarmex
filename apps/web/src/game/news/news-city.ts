@@ -152,13 +152,8 @@ export class NewsCity {
     const outlet = this.#outletFor(event.sourceUrl, event.sourceDisplayName);
     if (!outlet) return;
     const id = this.#nextVehicleId++;
-    this.#pendingItems.set(id, {
-      sourceUrl: event.sourceUrl,
-      sourceDisplayName: event.sourceDisplayName,
-      identity: event.identity,
-      title: event.title,
-      cursor: event.cursor,
-    });
+    const { type: _, ...item } = event;
+    this.#pendingItems.set(id, item);
     this.#vehicles.push(
       new DeliveryVehicle({
         id,

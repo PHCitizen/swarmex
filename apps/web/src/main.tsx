@@ -12,6 +12,7 @@ import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
 import { startNewsStream } from "./game/news/news-stream";
 import { mountGame } from "./game-session";
+import { readMarketSnapshot } from "./market/read-market-snapshot";
 import { SpotPricesSession } from "./market/spot-prices";
 import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
@@ -119,6 +120,7 @@ function App() {
       },
       {
         completion,
+        readMarketSnapshot,
         isCompletionConfigured: () =>
           isCompleteSettings(completionSettings.current()),
       },

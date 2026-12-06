@@ -1,9 +1,27 @@
+import type { Events } from "@swarmex/events";
 import type { AppEvent } from "../../app-event";
 import type { Position } from "../building/building";
 import { createMoveId } from "../character/move-id";
+import {
+  type DebateLine,
+  type DebateOptions,
+  debateTrade,
+  noTrade,
+} from "./trade-debate";
 
 export const councilSeatingTimeoutMs = 30_000;
 export const councilBriefingDurationMs = 5_000;
+const debateTurnTimeoutMs = 45_000;
+type CouncilStart = Extract<Events, { type: "council:start" }>;
+
+type DebateState = {
+  phase: "debate";
+  dialogue: ReturnType<typeof debateTrade>;
+  cancel: AbortController;
+  turn: "waiting" | "speaking" | "closing";
+  remainingMs: number;
+  spoken: number;
+};
 
 export type CouncilMember = Readonly<{
   agentId: string;
@@ -13,6 +31,7 @@ export type CouncilMember = Readonly<{
 export type CouncilOptions = Readonly<{
   roster: readonly CouncilMember[];
   brieferAgentId: string;
+  debate?: DebateOptions;
 }>;
 
 type PendingMove = Readonly<{
@@ -24,28 +43,31 @@ type CouncilState =
   | { phase: "idle" }
   | {
       phase: "seating";
-      headlines: string;
+      meeting: CouncilStart;
       pendingMoves: Map<string, PendingMove>;
       remainingMs: number;
     }
   | {
       phase: "briefing";
+      meeting: CouncilStart;
       remainingMs: number;
       justStarted: boolean;
-    };
+    }
+  | DebateState;
 
 /**
  * Coordinates a Council gathering across the event bus from `council:start`
- * through per-gathering seating verification, the five-second briefing speech,
- * and `council:end`.
+ * through seating, briefing and (for eligible-news handoffs) a paced debate.
  */
 export class Council {
   readonly #roster: readonly CouncilMember[];
   readonly #brieferAgentId: string;
+  readonly #debate: DebateOptions | undefined;
   #events: Pick<AppEvent, "addEventListener" | "dispatchEvent"> | undefined;
   #state: CouncilState = { phase: "idle" };
 
-  constructor({ roster, brieferAgentId }: CouncilOptions) {
+  constructor({ roster, brieferAgentId, debate }: CouncilOptions) {
+    this.#debate = debate;
     this.#roster = roster;
     this.#brieferAgentId = brieferAgentId;
   }
@@ -55,43 +77,37 @@ export class Council {
   ): () => void {
     this.#events = events;
 
-    const stopStart = events.addEventListener(
-      "council:start",
-      ({ headlines }) => {
-        if (this.#state.phase !== "idle") return;
-        const moves = this.#roster.map(({ agentId, chair }) => ({
-          moveId: createMoveId(),
+    const stopStart = events.addEventListener("council:start", (meeting) => {
+      if (this.#state.phase !== "idle") return;
+      const moves = this.#roster.map(({ agentId, chair }) => ({
+        moveId: createMoveId(),
+        agentId,
+        chair,
+      }));
+      const pendingMoves = new Map<string, PendingMove>(
+        moves.map(({ moveId, agentId, chair }) => [moveId, { agentId, chair }]),
+      );
+      this.#state = {
+        phase: "seating",
+        meeting,
+        pendingMoves,
+        remainingMs: councilSeatingTimeoutMs,
+      };
+      for (const { moveId, agentId, chair } of moves) {
+        if (this.#state.phase !== "seating") break;
+        events.dispatchEvent({
+          type: "character:move",
+          moveId,
           agentId,
-          chair,
-        }));
-        const pendingMoves = new Map<string, PendingMove>(
-          moves.map(({ moveId, agentId, chair }) => [
-            moveId,
-            { agentId, chair },
-          ]),
-        );
-        this.#state = {
-          phase: "seating",
-          headlines,
-          pendingMoves,
-          remainingMs: councilSeatingTimeoutMs,
-        };
-        for (const { moveId, agentId, chair } of moves) {
-          if (this.#state.phase !== "seating") break;
-          events.dispatchEvent({
-            type: "character:move",
-            moveId,
-            agentId,
-            x: chair.x,
-            y: chair.y,
-            sitOnArrival: true,
-          });
-        }
-        if (this.#state.phase === "seating" && pendingMoves.size === 0) {
-          this.#startBriefing(this.#state.headlines);
-        }
-      },
-    );
+          x: chair.x,
+          y: chair.y,
+          sitOnArrival: true,
+        });
+      }
+      if (this.#state.phase === "seating" && pendingMoves.size === 0) {
+        this.#startBriefing(this.#state.meeting);
+      }
+    });
 
     const stopSucceeded = events.addEventListener(
       "character:move-succeeded",
@@ -109,7 +125,7 @@ export class Council {
         }
         this.#state.pendingMoves.delete(event.moveId);
         if (this.#state.pendingMoves.size === 0) {
-          this.#startBriefing(this.#state.headlines);
+          this.#startBriefing(this.#state.meeting);
         }
       },
     );
@@ -129,6 +145,7 @@ export class Council {
       stopSucceeded();
       stopFailed();
       if (this.#events === events) this.#events = undefined;
+      if (this.#state.phase === "debate") this.#state.cancel.abort();
       this.#state = { phase: "idle" };
     };
   }
@@ -151,26 +168,95 @@ export class Council {
       }
       this.#state.remainingMs -= elapsedMs;
       if (this.#state.remainingMs <= 0) {
-        this.#endCouncil();
+        const { eligibleNews } = this.#state.meeting;
+        if (this.#debate && eligibleNews) {
+          const cancel = new AbortController();
+          const state: DebateState = {
+            phase: "debate",
+            dialogue: debateTrade(this.#debate, eligibleNews, cancel.signal),
+            cancel,
+            turn: "waiting",
+            remainingMs: 0,
+            spoken: 0,
+          };
+          this.#state = state;
+          this.#nextLine(state);
+        } else {
+          this.#endCouncil();
+        }
       }
+      return;
+    }
+
+    const debate = this.#state;
+    if (debate.phase !== "debate") return;
+    debate.remainingMs -= elapsedMs;
+    if (debate.remainingMs > 0) return;
+    if (debate.turn === "waiting") {
+      debate.cancel.abort();
+      const reason =
+        debate.spoken === 0
+          ? "The Council timed out waiting for market evidence or Orin's signal."
+          : "The Council timed out waiting for Sable's review.";
+      this.#showLine(debate, noTrade(reason));
+    } else if (debate.turn === "speaking") {
+      this.#nextLine(debate);
+    } else {
+      this.#endCouncil();
     }
   }
 
-  #startBriefing(headlines: string): void {
+  #nextLine(debate: DebateState): void {
+    debate.turn = "waiting";
+    debate.remainingMs = debateTurnTimeoutMs;
+    void debate.dialogue.next().then(
+      (next) => {
+        if (this.#state !== debate || debate.cancel.signal.aborted) return;
+        if (next.done) this.#endCouncil();
+        else this.#showLine(debate, next.value);
+      },
+      () => {
+        if (this.#state !== debate || debate.cancel.signal.aborted) return;
+        this.#showLine(
+          debate,
+          noTrade("The Council could not complete the debate."),
+        );
+      },
+    );
+  }
+
+  #showLine(
+    debate: DebateState,
+    { agentId, text, closesDebate }: DebateLine,
+  ): void {
+    debate.turn = closesDebate ? "closing" : "speaking";
+    debate.spoken++;
+    debate.remainingMs = councilBriefingDurationMs;
+    this.#events?.dispatchEvent({
+      type: "character:speak",
+      agentId,
+      text,
+      durationMs: councilBriefingDurationMs,
+    });
+  }
+
+  #startBriefing(meeting: CouncilStart): void {
     this.#state = {
       phase: "briefing",
+      meeting,
       remainingMs: councilBriefingDurationMs,
       justStarted: true,
     };
     this.#events?.dispatchEvent({
       type: "character:speak",
       agentId: this.#brieferAgentId,
-      text: headlines,
+      text: meeting.headlines,
       durationMs: councilBriefingDurationMs,
     });
   }
 
   #endCouncil(): void {
+    if (this.#state.phase === "debate") this.#state.cancel.abort();
     this.#state = { phase: "idle" };
     this.#events?.dispatchEvent({ type: "council:end" });
   }

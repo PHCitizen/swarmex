@@ -11,6 +11,7 @@ import {
   buildNewsReviewMessages,
   formatCouncilHeadlines,
   parseNewsReviewResponse,
+  selectEligibleNews,
 } from "./news-review";
 
 export const newsReaderAgentId = "mira";
@@ -24,6 +25,8 @@ type CharacterTask = {
   started: boolean;
 };
 
+type CouncilStart = Extract<Events, { type: "council:start" }>;
+
 type PickupTask = {
   type: "pickup";
   phase:
@@ -36,7 +39,7 @@ type PickupTask = {
     | "council";
   debounceRemainingMs: number;
   batch: readonly MailboxItem[];
-  headlines?: string;
+  meeting?: CouncilStart;
   stopDelivery?: () => void;
 };
 
@@ -196,9 +199,9 @@ export class NewsReader {
         if (
           head?.type === "pickup" &&
           head.phase === "awaiting-council" &&
-          head.headlines
+          head.meeting
         ) {
-          this.#startPickupCouncil(head, head.headlines);
+          this.#startPickupCouncil(head, head.meeting);
         }
       }
     });
@@ -403,19 +406,24 @@ export class NewsReader {
             return;
           }
           if (result.status === "qualifying") {
-            const headlines = formatCouncilHeadlines(
-              result.qualifyingHeadlines,
-            );
+            const meeting: CouncilStart = {
+              type: "council:start",
+              headlines: formatCouncilHeadlines(result.qualifyingHeadlines),
+              eligibleNews: selectEligibleNews(
+                task.batch,
+                result.qualifyingHeadlines,
+              ),
+            };
             if (!this.#events) {
               this.#failPickup(task);
               return;
             }
             if (this.#activeCouncil) {
               task.phase = "awaiting-council";
-              task.headlines = headlines;
+              task.meeting = meeting;
               return;
             }
-            this.#startPickupCouncil(task, headlines);
+            this.#startPickupCouncil(task, meeting);
             return;
           }
           this.#completePickup(task);
@@ -428,21 +436,21 @@ export class NewsReader {
       );
   }
 
-  #startPickupCouncil(task: PickupTask, headlines: string): void {
+  #startPickupCouncil(task: PickupTask, meeting: CouncilStart): void {
     if (!this.#events) {
       this.#failPickup(task);
       return;
     }
     task.phase = "council";
-    task.headlines = undefined;
+    task.meeting = undefined;
     this.#activeCouncil = {
       kind: "pickup",
       task,
-      headlines,
+      headlines: meeting.headlines,
       seatMoveRequested: false,
       briefed: false,
     };
-    this.#events.dispatchEvent({ type: "council:start", headlines });
+    this.#events.dispatchEvent(meeting);
   }
 
   #teardownTasks(): void {

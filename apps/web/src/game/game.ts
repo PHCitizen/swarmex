@@ -8,10 +8,12 @@ import {
 } from "./character/news-reader/news-reader";
 import type { ChatCompletion } from "./completion/chat-completion";
 import { Council } from "./council/council";
+import type { DebateOptions } from "./council/trade-debate";
 import { NewsCity } from "./news/news-city";
 
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;
+  readMarketSnapshot?: DebateOptions["readMarketSnapshot"];
   isCompletionConfigured?: () => boolean;
 }>;
 
@@ -65,6 +67,13 @@ export class Game {
     this.#council = new Council({
       roster: councilRoster,
       brieferAgentId: newsReaderAgentId,
+      debate:
+        options.completion && options.readMarketSnapshot
+          ? {
+              completion: options.completion,
+              readMarketSnapshot: options.readMarketSnapshot,
+            }
+          : undefined,
     });
   }
 
