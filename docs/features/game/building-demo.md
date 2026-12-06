@@ -2,7 +2,7 @@
 
 The first release is a top-down pixel game. Without a backend it uses synthetic events for Characters; when the API is running it also receives live News Items over a Server-Sent Events stream.
 
-The canvas fills the viewport. The camera starts with the [primary composition](world-layout.md) centered and fitted without stretching it: a large main building on the left, the first two news outlets on the upper-right, and the Swap Station beneath the avenue. It leaves headroom for the controls instead of zooming out to include empty overflow plots. Pan and zoom still reach the full world. The driveway continues to the top and bottom edges.
+The canvas fills the viewport. The camera starts with the whole city fitted and centered without stretching it, so a laptop screen holds every district at once: the main building, Coin Park, the west farms and park, the News District, and the World of SWARMEX fairground. Only a thin padding ring is reachable by panning or zooming out. The driveway continues to the top and bottom edges.
 
 Pan and zoom move only the scene inside the canvas; the canvas frame, page background, and controls stay put. Scroll over the floor to zoom around the pointer. Drag the floor with a mouse or one finger to pan. With the floor focused, use the arrow keys to pan, **+** and **−** to zoom around the center, or **0** to restore the fitted view without resetting the demo.
 
@@ -26,6 +26,37 @@ The [Swap Station](swap-delivery.md) is visible directly below the horizontal av
 - A new item spawns a Delivery Vehicle at that outlet's bay. It drives along the avenue to the main building's mailbox, pauses with a delivery pulse, then returns along the other lane to the exact bay where it started. Several vehicles can be in flight; departures are staggered so a first-poll batch does not stack them at the bay.
 - The main building shows the latest delivered headline for a few seconds. Buildings persist until the page is refreshed, and refreshing starts an empty district again.
 - The city is driven by live `news:item` events from `GET /api/news/events`; retries and duplicate articles do not produce a second building or delivery.
+
+## Living city
+
+The city stays busy on its own. A fixed pool of ambient pedestrians (20 by
+default, capped at 24) walks an authored waypoint network that follows the
+sidewalks, crossings, plazas, park promenades, and the World of SWARMEX
+fairground. Ambient cars drive the avenue and driveway, brake for a walker on a
+crossing, and keep their distance from each other.
+
+- Walkers are created once from distinct spawn nodes, with randomized stencil,
+  colours, speed, dwell time, and destination, and they keep that identity for
+  the session.
+- Routes are planned over the waypoint graph, so walkers stay on paved ground,
+  face the direction they travel, and cross roads only on painted crossings.
+  They stop at the curb before stepping off.
+- On arrival they stand, or sit if the destination is a bench, before choosing a
+  new weighted destination such as Coin Park, Crypto Plaza, the Token Garden,
+  the Token Wheel, or the Coin Coaster.
+- Personal space is handled by a cheap separation pass that stays inside the
+  lane, so a crowded sidewalk cannot freeze a walker or push one onto a road.
+- Nothing here changes the News District, delivery routes, Council, or News
+  Reader behaviour.
+
+At full zoom-out the map is built up rather than empty: backdrop city blocks fill
+the reserved News District plots and the parcels between the park, the farms,
+and the lanes, and the news layer paints over its own plot when an outlet
+arrives.
+
+The park, its attractions, the sidewalks, the signs, the traffic, the fairground,
+and the backdrop blocks are documented in
+[SWARMEX World of Fun](world-of-fun.md).
 
 ## Events and behavior
 

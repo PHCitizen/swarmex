@@ -25,31 +25,56 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
+/**
+ * Keeps the visible window inside the world. The city fills the fitted view, so
+ * this leaves only the small padding ring: at fit you can nudge the frame a few
+ * pixels, and zooming in opens the usual panning room.
+ */
 function bounded(view: FloorView): FloorView {
-  // Fit the primary composition, but allow panning across the full world.
+  const windowWidth = initialViewBounds.width / view.zoom;
+  const windowHeight = initialViewBounds.height / view.zoom;
   return {
     zoom: view.zoom,
-    x: clamp(
+    x: clampCenter(
       view.x,
-      0.5 -
-        (view.zoom *
-          (worldBounds.x + worldBounds.width - initialViewBounds.x)) /
-          initialViewBounds.width,
-      0.5 -
-        (view.zoom * (worldBounds.x - initialViewBounds.x)) /
-          initialViewBounds.width,
+      windowWidth,
+      worldBounds.x,
+      worldBounds.width,
+      initialViewBounds.x,
+      initialViewBounds.width,
+      view.zoom,
     ),
-    y: clamp(
+    y: clampCenter(
       view.y,
-      0.5 -
-        (view.zoom *
-          (worldBounds.y + worldBounds.height - initialViewBounds.y)) /
-          initialViewBounds.height,
-      0.5 -
-        (view.zoom * (worldBounds.y - initialViewBounds.y)) /
-          initialViewBounds.height,
+      windowHeight,
+      worldBounds.y,
+      worldBounds.height,
+      initialViewBounds.y,
+      initialViewBounds.height,
+      view.zoom,
     ),
   };
+}
+
+function clampCenter(
+  offset: number,
+  windowSize: number,
+  worldStart: number,
+  worldSize: number,
+  viewStart: number,
+  viewSize: number,
+  zoom: number,
+): number {
+  const half = Math.min(windowSize, worldSize) / 2;
+  const minimum = worldStart + half;
+  const maximum = worldStart + worldSize - half;
+  if (minimum >= maximum) {
+    // The window is wider than the world: center it and let it bleed evenly.
+    return 0.5 - zoom * ((worldStart + worldSize / 2 - viewStart) / viewSize);
+  }
+  const center = viewStart + ((0.5 - offset) / zoom) * viewSize;
+  const clamped = clamp(center, minimum, maximum);
+  return 0.5 - zoom * ((clamped - viewStart) / viewSize);
 }
 
 // Convert a point within the fixed canvas (as fractions of its size) to floor units.
@@ -68,12 +93,17 @@ export function panFloor(view: FloorView, delta: Position): FloorView {
   return bounded({ ...view, x: view.x + delta.x, y: view.y + delta.y });
 }
 
+// Zooming out is capped just past the fitted view: the city stays framed with a
+// thin padding ring instead of shrinking into a dot.
+export const minFloorZoom = 0.9;
+export const maxFloorZoom = 3;
+
 export function zoomFloor(
   view: FloorView,
   factor: number,
   anchor: Position = { x: 0.5, y: 0.5 },
 ): FloorView {
-  const zoom = clamp(view.zoom * factor, 0.5, 3);
+  const zoom = clamp(view.zoom * factor, minFloorZoom, maxFloorZoom);
   const ratio = zoom / view.zoom;
   return bounded({
     zoom,

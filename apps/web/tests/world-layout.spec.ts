@@ -9,14 +9,18 @@ import {
   worldSize,
 } from "../src/game/building/building";
 import { findFloorPath } from "../src/game/building/building-navigation";
+import { coinParkBounds, coinParkRoad } from "../src/game/building/coin-park";
 import { fittedFloorView, floorPointAt } from "../src/game/building/floor-view";
-import { gpuFarmBounds } from "../src/game/building/gpu-farm";
+import { gpuFarmBounds, solarFarmBounds } from "../src/game/building/gpu-farm";
 import {
+  initialViewBounds,
   newsRoad,
   newsRoadInView,
   swapStationVisible,
   worldBounds,
 } from "../src/game/building/world-layout";
+import { cityBlockAreas } from "../src/game/districts/district-blocks";
+import { fairBounds } from "../src/game/fair/fair-layout";
 import {
   avenue,
   deliveryRoute,
@@ -24,11 +28,19 @@ import {
 } from "../src/game/news/city-layout";
 import { outletArea } from "../src/game/news/news-city";
 import { outletAppearance } from "../src/game/news/outlet-appearance";
+import { parkAttractions } from "../src/game/park/park-layout";
 
 test("the restored machine shares the world with the merged News District", () => {
   expect(swapStationVisible).toBe(true);
   expect(newsRoad).toBe(avenue);
-  expect(worldBounds).toEqual({ x: -190, y: -264, width: 990, height: 724 });
+  // The fitted view is the whole city; panning may only reveal a padding ring.
+  expect(initialViewBounds).toEqual({
+    x: -190,
+    y: -260,
+    width: 990,
+    height: 724,
+  });
+  expect(worldBounds).toEqual({ x: -200, y: -270, width: 1010, height: 744 });
 });
 
 test("the GPU Farm sits entirely inside worldBounds and strictly left of the main building", () => {
@@ -43,14 +55,14 @@ test("the GPU Farm sits entirely inside worldBounds and strictly left of the mai
   expect(gpuFarmBounds.x + gpuFarmBounds.width).toBeLessThan(buildingBounds.x);
 });
 
-test("the initial campus overview frames the Coin Park, west farms, and east edge", () => {
+test("the fitted overview frames the whole city, edge to edge", () => {
   expect(floorPointAt(fittedFloorView, { x: 0, y: 0 })).toEqual({
-    x: -180,
-    y: -258,
+    x: initialViewBounds.x,
+    y: initialViewBounds.y,
   });
   expect(floorPointAt(fittedFloorView, { x: 1, y: 1 })).toEqual({
-    x: 800,
-    y: 432,
+    x: initialViewBounds.x + initialViewBounds.width,
+    y: initialViewBounds.y + initialViewBounds.height,
   });
   expect(buildingBounds.x + buildingBounds.width).toBeLessThan(worldSize.width);
   for (const slot of outletSlots) {
@@ -134,7 +146,9 @@ test("the station sits in the marked roadside area without blocking news deliver
   }
 });
 
-test("the merged avenue continues past the right edge of fitted, panned, and zoomed views", () => {
+test("the avenue reaches the city border but never runs past it", () => {
+  // The road stops at the fitted frame, not at the padding ring beyond it.
+  const border = initialViewBounds.x + initialViewBounds.width;
   for (const view of [
     { x: 0, width: 800 },
     { x: -400, width: 1800 },
@@ -143,8 +157,39 @@ test("the merged avenue continues past the right edge of fitted, panned, and zoo
   ]) {
     const extent = newsRoadInView(view);
     expect(extent.x).toBe(avenue.x);
-    expect(extent.x + extent.width).toBeGreaterThan(view.x + view.width);
+    expect(extent.x + extent.width).toBeLessThanOrEqual(border);
     expect(extent.y).toBe(avenue.y);
     expect(extent.height).toBe(avenue.height);
+  }
+  // A view wider than the city still fills the frame up to the border.
+  const wide = newsRoadInView({ x: -400, width: 1800 });
+  expect(wide.x + wide.width).toBe(border);
+});
+
+test("the fitted view frames every district the city draws", () => {
+  const drawn: readonly Area[] = [
+    buildingBounds,
+    coinParkBounds,
+    coinParkRoad,
+    gpuFarmBounds,
+    solarFarmBounds,
+    swapStation,
+    fairBounds,
+    ...parkAttractions.map((attraction) => attraction.area),
+    ...cityBlockAreas,
+  ];
+  for (const area of drawn) {
+    expect(area.x, JSON.stringify(area)).toBeGreaterThanOrEqual(
+      initialViewBounds.x,
+    );
+    expect(area.y, JSON.stringify(area)).toBeGreaterThanOrEqual(
+      initialViewBounds.y,
+    );
+    expect(area.x + area.width, JSON.stringify(area)).toBeLessThanOrEqual(
+      initialViewBounds.x + initialViewBounds.width,
+    );
+    expect(area.y + area.height, JSON.stringify(area)).toBeLessThanOrEqual(
+      initialViewBounds.y + initialViewBounds.height,
+    );
   }
 });

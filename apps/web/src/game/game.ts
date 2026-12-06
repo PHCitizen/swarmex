@@ -16,6 +16,8 @@ import type { DebateOptions } from "./council/trade-debate";
 import { MarketDelivery } from "./market/market-delivery";
 import { DeliveryTraffic } from "./news/delivery-traffic";
 import { NewsCity } from "./news/news-city";
+import { PedestrianCrowd } from "./pedestrians/pedestrian-crowd";
+import { Traffic } from "./traffic/traffic";
 
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;
@@ -74,6 +76,9 @@ export class Game {
   readonly #traffic = new DeliveryTraffic();
   readonly news = new NewsCity(this.#traffic);
   readonly market = new MarketDelivery(this.#traffic);
+  // Ambient city life: walkers use the sidewalk graph, cars yield to them.
+  readonly pedestrians = new PedestrianCrowd();
+  readonly traffic = new Traffic();
   readonly newsReader: NewsReader;
   readonly inhabitants: readonly (NewsReader | Character)[];
   readonly #council: Council;
@@ -139,5 +144,10 @@ export class Game {
     this.#council.advance(elapsedMs);
     this.news.advance(elapsedMs);
     this.market.advance(elapsedMs);
+    this.pedestrians.advance(elapsedMs);
+    this.traffic.advance(
+      elapsedMs,
+      this.pedestrians.snapshot.map((person) => person.position),
+    );
   }
 }
