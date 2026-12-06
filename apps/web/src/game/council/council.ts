@@ -6,6 +6,7 @@ import {
   type DebateLine,
   type DebateOptions,
   debateTrade,
+  firstDebateTurn,
   noTrade,
 } from "./trade-debate";
 
@@ -20,7 +21,7 @@ type DebateState = {
   cancel: AbortController;
   turn: "waiting" | "speaking" | "closing";
   remainingMs: number;
-  spoken: number;
+  waitingFor: string;
 };
 
 export type CouncilMember = Readonly<{
@@ -177,7 +178,7 @@ export class Council {
             cancel,
             turn: "waiting",
             remainingMs: 0,
-            spoken: 0,
+            waitingFor: firstDebateTurn,
           };
           this.#state = state;
           this.#nextLine(state);
@@ -194,11 +195,10 @@ export class Council {
     if (debate.remainingMs > 0) return;
     if (debate.turn === "waiting") {
       debate.cancel.abort();
-      const reason =
-        debate.spoken === 0
-          ? "The Council timed out waiting for market evidence or Orin's signal."
-          : "The Council timed out waiting for Sable's review.";
-      this.#showLine(debate, noTrade(reason));
+      this.#showLine(
+        debate,
+        noTrade(`The Council timed out waiting for ${debate.waitingFor}.`),
+      );
     } else if (debate.turn === "speaking") {
       this.#nextLine(debate);
     } else {
@@ -227,10 +227,10 @@ export class Council {
 
   #showLine(
     debate: DebateState,
-    { agentId, text, closesDebate }: DebateLine,
+    { agentId, text, closesDebate, nextTurn }: DebateLine,
   ): void {
     debate.turn = closesDebate ? "closing" : "speaking";
-    debate.spoken++;
+    debate.waitingFor = nextTurn ?? "the closing outcome";
     debate.remainingMs = councilBriefingDurationMs;
     this.#events?.dispatchEvent({
       type: "character:speak",

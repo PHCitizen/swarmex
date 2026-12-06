@@ -2,6 +2,7 @@ import * as t from "@sinclair/typebox";
 import { Check } from "@sinclair/typebox/value";
 import type { Events } from "@swarmex/events";
 import type { ChatMessage } from "../../completion/chat-completion";
+import { parseCompletionJson } from "../../completion/parse-completion-json";
 import type { MailboxItem } from "../../news/mailbox";
 
 const qualifyingHeadlineSchema = t.Object({
@@ -43,12 +44,6 @@ function cleanText(value: string): string {
   return value.trim().replace(/\s+/g, " ");
 }
 
-function unwrapJsonFence(raw: string): string {
-  const trimmed = raw.trim();
-  const match = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-  return match ? match[1].trim() : trimmed;
-}
-
 export function buildNewsReviewMessages(
   batch: readonly MailboxItem[],
 ): readonly ChatMessage[] {
@@ -70,7 +65,7 @@ export function buildNewsReviewMessages(
 export function parseNewsReviewResponse(raw: string): NewsReviewResult {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(unwrapJsonFence(raw));
+    parsed = parseCompletionJson(raw);
   } catch {
     return { status: "invalid", reason: "Review output is not valid JSON." };
   }
