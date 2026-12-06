@@ -21,6 +21,7 @@ type CommandEventType = Exclude<
   | "news:added"
   | "news:delivered"
   | "news:item"
+  | "market:requested"
 >;
 
 export type EventDraft = Readonly<Record<string, string>>;

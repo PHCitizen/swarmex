@@ -23,10 +23,12 @@ export function createCoinGeckoReview(
     request = fetch,
     now = Date.now,
     storage,
+    onMarketRequest,
   }: {
     request?: typeof fetch;
     now?: () => number;
     storage?: Parameters<typeof openReviewMemory>[3];
+    onMarketRequest?: () => void;
   } = {},
 ) {
   return {
@@ -67,6 +69,8 @@ export function createCoinGeckoReview(
       }
       async function readMarket(): Promise<MarketSnapshot> {
         try {
+          assertCurrent();
+          onMarketRequest?.();
           const response = await request(marketSnapshotPath, {
             signal: AbortSignal.any([
               cancel.signal,

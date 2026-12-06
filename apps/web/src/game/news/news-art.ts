@@ -156,15 +156,17 @@ export function drawOutlet(
 function drawVehicle(
   graphics: Phaser.GameObjects.Graphics,
   vehicle: VehicleState,
+  highlighted: boolean,
 ) {
   const { x, y } = vehicle.position;
   graphics.fillStyle(0x0a1215, 0.4).fillEllipse(x, y + 5, 20, 7);
+  const body = highlighted ? 0x9cff39 : 0xd8e6e2;
 
   if (vehicle.heading.x !== 0) {
     const left = Math.round(x) - 9;
     const facing = vehicle.heading.x;
     graphics.fillStyle(ink).fillRect(left - 1, y - 6, 20, 12);
-    graphics.fillStyle(0xd8e6e2).fillRect(left, y - 5, 18, 10);
+    graphics.fillStyle(body).fillRect(left, y - 5, 18, 10);
     graphics.fillStyle(vehicle.accent).fillRect(left, y - 5, 18, 3);
     graphics
       .fillStyle(0x2d4650)
@@ -181,7 +183,7 @@ function drawVehicle(
     const top = Math.round(y) - 9;
     const facing = vehicle.heading.y;
     graphics.fillStyle(ink).fillRect(x - 6, top - 1, 12, 20);
-    graphics.fillStyle(0xd8e6e2).fillRect(x - 5, top, 10, 18);
+    graphics.fillStyle(body).fillRect(x - 5, top, 10, 18);
     graphics.fillStyle(vehicle.accent).fillRect(x - 5, top, 3, 18);
     graphics
       .fillStyle(0x2d4650)
@@ -218,15 +220,17 @@ export function drawNewsCity(
   graphics: Phaser.GameObjects.Graphics,
   snapshot: NewsCitySnapshot,
   elapsedMs: number,
+  highlightVehicles = false,
 ) {
   for (const outlet of snapshot.outlets) {
     drawOutlet(graphics, outlet, elapsedMs);
   }
   for (const vehicle of snapshot.vehicles) {
-    drawVehicle(graphics, vehicle);
+    if (vehicle.waiting) continue;
+    drawVehicle(graphics, vehicle, highlightVehicles);
   }
   for (const vehicle of snapshot.vehicles) {
-    if (vehicle.delivering) {
+    if (!vehicle.waiting && vehicle.delivering) {
       drawDeliveryBurst(graphics, vehicle.accent, elapsedMs);
     }
   }

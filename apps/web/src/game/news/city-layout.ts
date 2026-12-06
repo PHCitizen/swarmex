@@ -59,6 +59,12 @@ export const outletSlots: readonly OutletSlot[] = Array.from(
   (_, index) => slotAt(index),
 );
 
+// A dedicated market-data provider plot, never claimed by a news source.
+export const coinGeckoSlot = outletSlots[2];
+export const newsOutletSlots = outletSlots.filter(
+  ({ index }) => index !== coinGeckoSlot.index,
+);
+
 export type DeliveryRoute = Readonly<{
   waypoints: readonly Position[];
   dwellIndex: number;

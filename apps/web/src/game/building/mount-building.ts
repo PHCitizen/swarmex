@@ -273,6 +273,7 @@ export function mountBuilding(
       swapLabel.setText(view.status).setVisible(view.status !== "");
     }
     drawNewsCity(graphics, game.news.snapshot, elapsedMs);
+    drawNewsCity(graphics, game.market.snapshot, elapsedMs, true);
     const delivered = game.news.delivered;
     if (delivered) {
       const title =

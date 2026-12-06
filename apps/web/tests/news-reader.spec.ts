@@ -354,6 +354,14 @@ test("News Reader batches News Items across the three-second debounce, skips sta
     () => true,
   );
 
+  // Exercise the Mailbox -> News Reader seam with controlled arrival times.
+  // Road reservations intentionally space real car deliveries farther apart;
+  // debounce behavior must not depend on the transport's trip duration.
+  const deliver = (item: Extract<Events, { type: "news:item" }>) => {
+    game.news.mailbox.append(item);
+    feed.dispatchEvent({ type: "news:delivered" });
+  };
+
   try {
     // Keep Mira busy walking to the office desk so deliveries queue behind her move.
     feed.dispatchEvent({
@@ -362,7 +370,7 @@ test("News Reader batches News Items across the three-second debounce, skips sta
       agentId: "mira",
       ...newsReaderOffice.deskPosition,
     });
-    feed.dispatchEvent({
+    deliver({
       type: "news:item",
       sourceUrl: "https://coindesk/rss",
       sourceDisplayName: "CoinDesk",
@@ -371,7 +379,7 @@ test("News Reader batches News Items across the three-second debounce, skips sta
       cursor: 1,
     });
     // A second delivery while still busy queues a stale pickup task.
-    feed.dispatchEvent({
+    deliver({
       type: "news:item",
       sourceUrl: "https://lantern/rss",
       sourceDisplayName: "Lantern Wire",
@@ -389,11 +397,11 @@ test("News Reader batches News Items across the three-second debounce, skips sta
         game.newsReader.state.position.x !== newsReaderOffice.deskPosition.x,
     );
 
-    // Advance 1 second into the pickup, then send a short-route item that arrives ~1.1s later (before the 3s timer expires).
-    game.advance(1_000);
+    // Deliver another item 2.1 seconds into pickup, before the 3s timer expires.
+    for (let elapsed = 0; elapsed < 2_100; elapsed += 50) game.advance(50);
     expect(game.news.mailbox.count).toBe(2);
 
-    feed.dispatchEvent({
+    deliver({
       type: "news:item",
       sourceUrl: "https://coindesk/rss",
       sourceDisplayName: "CoinDesk",
@@ -428,7 +436,7 @@ test("News Reader batches News Items across the three-second debounce, skips sta
     expect(firstPrompt).toContain("Queued before pickup started");
     expect(firstPrompt).toContain("Second wave story");
 
-    feed.dispatchEvent({
+    deliver({
       type: "news:item",
       sourceUrl: "https://coindesk/rss",
       sourceDisplayName: "CoinDesk",
