@@ -2,9 +2,9 @@ import type { Position } from "../building/building";
 
 // The avenue joins the main building's driveway at its west end. Two lanes
 // keep outbound deliveries and return trips from meeting head-on.
-export const avenue = { x: 393, y: 100, width: 407, height: 32 } as const;
-export const outboundLaneY = 110;
-export const returnLaneY = 122;
+export const avenue = { x: 393, y: 98, width: 407, height: 36 } as const;
+export const outboundLaneY = 105;
+export const returnLaneY = 127;
 export const deliveryPoint = { x: 372, y: outboundLaneY } as const;
 export const mailbox = { x: 344, y: 104, width: 12, height: 13 } as const;
 export const mailboxPosition = { x: 356, y: 118 } as const;

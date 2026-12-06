@@ -34,7 +34,7 @@ The API saves the last successful snapshot to `apps/api/coingecko-cache.json` (i
 
 CoinGecko has a dedicated green-accented building east of the SaucerSwap station, on the south side of the avenue. Each browser CoinGecko spot-price request or wallet-review snapshot request spawns a car there. It drives along the avenue, north up the driveway, and west along the park road into Coin Park's south entrance. It pauses on the south approach outside the central statue dais, then returns to its starting bay. This depicts request activity, including failed requests and snapshots served from the API cache, not a successful upstream refresh. Coinbase fallback requests do not spawn CoinGecko cars. Market cars do not add news to the Mailbox or call a Council.
 
-News and CoinGecko cars share a first-in, first-out traffic queue. Only one round trip occupies the road at a time; queued cars stay hidden inside their provider building until the preceding car returns. API calls continue immediately—only their visual deliveries wait.
+News and CoinGecko cars can be on the road together. A car pauses if the road ahead is occupied or if entering a crossing or narrow approach would trap another car. It resumes as soon as there is room. Cars waiting for a clear loading bay stay inside their provider building; cars that have already departed stay visible when stopped. API calls continue immediately regardless of traffic.
 
 CoinGecko cars follow right-hand traffic: northbound on the east half of the driveway, southbound on the west half, westbound above the park road's center line, and eastbound below it. The avenue likewise uses separate outbound and return lanes. The narrow park entrance is a shared approach, not a two-lane road.
 

@@ -43,11 +43,11 @@ export class DeliveryVehicle {
   readonly #dwellIndex: number;
   readonly #speed: number;
   readonly #dwellMs: number;
-  readonly #reservation?: ReturnType<DeliveryTraffic["reserve"]>;
+  readonly #traffic?: ReturnType<DeliveryTraffic["track"]>;
+
+  #departed = false;
 
   #next = 1;
-  #progress = 0;
-  #segmentLength: number;
   #position: Position;
   #heading: Position;
   #waitMs: number;
@@ -64,13 +64,9 @@ export class DeliveryVehicle {
     this.#dwellIndex = options.route.dwellIndex;
     this.#speed = options.speed ?? defaultSpeed;
     this.#dwellMs = options.dwellMs ?? defaultDwellMs;
-    this.#reservation = options.traffic?.reserve();
+    this.#traffic = options.traffic?.track(this.#waypoints);
     this.#waitMs = options.startDelayMs ?? 0;
     this.#position = this.#waypoints[0];
-    this.#segmentLength = distance(
-      this.#waypoints[0],
-      this.#waypoints[1] ?? this.#waypoints[0],
-    );
     this.#heading = direction(
       this.#position,
       this.#waypoints[1] ?? this.#position,
@@ -94,7 +90,7 @@ export class DeliveryVehicle {
   }
 
   get waiting(): boolean {
-    return this.#waitMs > 0 || !(this.#reservation?.isActive() ?? true);
+    return this.#waitMs > 0 || (!!this.#traffic && !this.#departed);
   }
 
   /**
@@ -103,7 +99,6 @@ export class DeliveryVehicle {
    */
   advance(elapsedMs: number): boolean {
     if (this.#done) return false;
-    if (!(this.#reservation?.isActive() ?? true)) return false;
     if (this.#waitMs > 0) {
       this.#waitMs = Math.max(0, this.#waitMs - elapsedMs);
       return false;
@@ -120,24 +115,23 @@ export class DeliveryVehicle {
     let budget = this.#speed * elapsedMs;
     while (budget > 0 && !this.#done) {
       const target = this.#waypoints[this.#next];
-      const remaining = this.#segmentLength - this.#progress;
-      if (budget < remaining) {
-        this.#progress += budget;
-        this.#position = {
-          x:
-            this.#waypoints[this.#next - 1].x +
-            (target.x - this.#waypoints[this.#next - 1].x) *
-              (this.#progress / this.#segmentLength),
-          y:
-            this.#waypoints[this.#next - 1].y +
-            (target.y - this.#waypoints[this.#next - 1].y) *
-              (this.#progress / this.#segmentLength),
-        };
-        return false;
-      }
+      const from = this.#position;
+      const remaining = distance(from, target);
+      const intended =
+        budget >= remaining
+          ? target
+          : {
+              x: from.x + ((target.x - from.x) * budget) / remaining,
+              y: from.y + ((target.y - from.y) * budget) / remaining,
+            };
+      const position =
+        this.#traffic?.move(from, intended, this.#next) ?? intended;
+      if (position === from) return false;
+      this.#departed = true;
+      this.#position = position;
+      if (position !== target) return false;
 
       budget -= remaining;
-      this.#position = target;
       if (this.#next === this.#dwellIndex && !this.#delivering) {
         this.#delivering = true;
         this.#dwellRemainingMs = this.#dwellMs;
@@ -145,7 +139,7 @@ export class DeliveryVehicle {
       }
       if (this.#next >= this.#waypoints.length - 1) {
         this.#done = true;
-        this.#reservation?.release();
+        this.#traffic?.leave();
         return false;
       }
       this.#beginNextSegment();
@@ -157,8 +151,6 @@ export class DeliveryVehicle {
     const from = this.#waypoints[this.#next];
     this.#next += 1;
     const to = this.#waypoints[this.#next];
-    this.#progress = 0;
-    this.#segmentLength = distance(from, to);
     this.#heading = direction(from, to);
   }
 }
