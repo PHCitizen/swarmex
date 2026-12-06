@@ -158,6 +158,8 @@ export class NewsCity {
       identity: event.identity,
       title: event.title,
       cursor: event.cursor,
+      ...(event.publishedAt ? { publishedAt: event.publishedAt } : {}),
+      ...(event.articleUrl ? { articleUrl: event.articleUrl } : {}),
     });
     this.#vehicles.push(
       new DeliveryVehicle({

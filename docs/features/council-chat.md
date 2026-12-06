@@ -9,6 +9,9 @@ speaker's Agent ID, even while closed. This is a record of emitted dialogue,
 not an acknowledgement that a Character has finished speaking.
 Dialogue remains available without a configured completion provider.
 
+The [AI Council](ai-council.md) also emits its structured role results as dialogue.
+Its code-owned risk gate and paper executor are separate from this chat guide.
+
 In **Settings → Completion Settings**, paste the provider's **API base URL**
 (for example, `https://api.openai.com/v1`, without `/chat/completions`), then
 enter the model and API key. See [Browser Settings](browser-settings.md) to

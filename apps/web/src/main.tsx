@@ -1,6 +1,12 @@
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createCoinGeckoReview } from "./agents/coingecko/review";
+import type { AiCouncil } from "./agents/council/council";
+import { CouncilControl } from "./agents/council/council-control";
+import {
+  openPaperCouncilSession,
+  type PaperCouncilSession,
+} from "./agents/council/session";
 import { startBrowserCompletionRuntime } from "./chat/browser-completion-runtime";
 import { CouncilChat } from "./chat/council-chat";
 import { CouncilChatSession } from "./chat/council-chat-session";
@@ -8,6 +14,7 @@ import { isCompleteSettings } from "./completion-settings/settings";
 import { BuildingViewport } from "./game/building/building-viewport";
 import { fittedFloorView } from "./game/building/floor-view";
 import { mountBuilding } from "./game/building/mount-building";
+import type { ChatCompletion } from "./game/completion/chat-completion";
 import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
 import { startNewsStream } from "./game/news/news-stream";
@@ -39,6 +46,10 @@ function App() {
   const [spotPrices] = useState(() => new SpotPricesSession());
   const [ready, setReady] = useState(false);
   const [chat, setChat] = useState<CouncilChatSession | null>(null);
+  const [paperSession, setPaperSession] = useState<PaperCouncilSession | null>(
+    null,
+  );
+  const [councilError, setCouncilError] = useState<string | null>(null);
 
   useEffect(() => {
     const restorePage = (event: PageTransitionEvent) => {
@@ -88,6 +99,42 @@ function App() {
     if (!parent) return;
 
     const completion = new EventChatCompletion(feed);
+    let activeCouncil: AiCouncil | undefined;
+    const newsCompletion: ChatCompletion = {
+      createChatCompletion(messages, options) {
+        if (!activeCouncil)
+          return Promise.reject(new Error("Council is unavailable."));
+        return activeCouncil.newsCompletion.createChatCompletion(
+          messages,
+          options,
+        );
+      },
+    };
+    const paperAbort = new AbortController();
+    let paperPoll: ReturnType<typeof setInterval> | undefined;
+    let disposed = false;
+    void openPaperCouncilSession({
+      events: feed,
+      completion,
+      signal: paperAbort.signal,
+    })
+      .then((session) => {
+        if (disposed) return;
+        activeCouncil = session.council;
+        setPaperSession(session);
+        setCouncilError(null);
+        const refresh = () => {
+          void session.refresh().catch(() => {});
+        };
+        refresh();
+        paperPoll = setInterval(refresh, 30_000);
+      })
+      .catch(() => {
+        if (!disposed)
+          setCouncilError(
+            "AI Council unavailable: check browser storage, HTTPS/localhost, and whether another tab owns the paper account.",
+          );
+      });
     const chatSession = new CouncilChatSession(feed, completion);
     setChat(chatSession);
     const stopRuntime = startBrowserCompletionRuntime({
@@ -96,7 +143,6 @@ function App() {
       swap,
       coingeckoReview: createCoinGeckoReview(signing),
     });
-    let disposed = false;
     let stopNewsStream: (() => void) | undefined;
     const disposeGame = mountGame(
       feed,
@@ -118,8 +164,10 @@ function App() {
         if (import.meta.env.DEV) setReady(true);
       },
       {
-        completion,
+        completion: newsCompletion,
         isCompletionConfigured: () =>
+          !!activeCouncil &&
+          activeCouncil.canReviewNews() &&
           isCompleteSettings(completionSettings.current()),
       },
     );
@@ -127,6 +175,10 @@ function App() {
     return () => {
       disposed = true;
       stopNewsStream?.();
+      clearInterval(paperPoll);
+      paperAbort.abort();
+      activeCouncil?.close();
+      setPaperSession(null);
       chatSession.close();
       disposeGame();
       stopRuntime();
@@ -151,6 +203,8 @@ function App() {
           </Suspense>
         )}
         <SettingsControl settings={settings} />
+        {paperSession && <CouncilControl session={paperSession} />}
+        {councilError && <p role="alert">{councilError}</p>}
       </div>
       <BuildingViewport host={host} view={floorView} />
       {chat && (

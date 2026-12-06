@@ -549,7 +549,14 @@ export function startBrowserCompletionRuntime({
   }
 
   async function handle(request: Request): Promise<void> {
-    const snapshot = settings();
+    const configured = settings();
+    // Only code-owned council roles may select their configured model.
+    const snapshot =
+      request.model &&
+      (request.sessionId.startsWith("ai-council:") ||
+        request.sessionId.startsWith("news-reader:"))
+        ? { ...configured, model: request.model }
+        : configured;
     if (!isCompleteSettings(snapshot)) {
       fail(request, "Completion settings are incomplete.");
       return;

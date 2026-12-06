@@ -1,0 +1,319 @@
+.ai-council-toggle,
+.ai-council-dialog button {
+  font: inherit;
+  color: inherit;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid #5c7484;
+  border-radius: 0.5rem;
+  background: #203440;
+  cursor: pointer;
+}
+
+.ai-council-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  background: #172530;
+  white-space: nowrap;
+}
+
+.council-badge {
+  display: inline-block;
+  padding: 0.2rem 0.45rem;
+  border-radius: 0.35rem;
+  background: #2c424f;
+  color: #c5d6df;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  vertical-align: middle;
+}
+
+.council-badge[data-tone="halted"] {
+  background: #553b32;
+  color: #ffd2b9;
+}
+
+.council-badge[data-tone="review"] {
+  background: #51452b;
+  color: #ffe3a2;
+}
+
+.ai-council-dialog {
+  box-sizing: border-box;
+  width: min(42rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #526d7d;
+  border-radius: 0.9rem;
+  color: #f4e6c9;
+  background: #172530;
+  box-shadow: 0 1.5rem 5rem #0009;
+  font-size: 0.875rem;
+}
+
+.ai-council-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-council-dialog::backdrop {
+  background: #08131bb3;
+}
+
+.council-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-bottom: 1px solid #344b59;
+}
+
+.council-header h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.council-header h2 .council-badge {
+  margin-left: 0.4rem;
+}
+
+.council-eyebrow {
+  margin: 0 0 0.3rem;
+  color: #adc2ce;
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ai-council-dialog .council-close {
+  flex: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  background: transparent;
+  font-size: 1.4rem;
+}
+
+.council-body {
+  display: grid;
+  gap: 1.25rem;
+  min-height: 0;
+  padding: 1.25rem;
+  overflow: auto;
+}
+
+.council-account {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0;
+}
+
+.council-account > div {
+  padding: 0.9rem;
+  border: 1px solid #344b59;
+  border-radius: 0.6rem;
+  background: #1c2f3a;
+}
+
+.council-account dt {
+  color: #adc2ce;
+  font-size: 0.75rem;
+}
+
+.council-account dd {
+  margin: 0.5rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.council-status {
+  padding: 1rem;
+  border-left: 3px solid #779ba8;
+  border-radius: 0 0.4rem 0.4rem 0;
+  background: #20343f;
+}
+
+.council-status[data-tone="halted"] {
+  border-color: #d5a379;
+}
+
+.council-status[data-tone="review"] {
+  border-color: #edc66d;
+}
+
+.ai-council-dialog h3 {
+  margin: 0 0 0.5rem;
+  font-size: 0.9rem;
+}
+
+.council-status output,
+.council-section-body p,
+.council-review p {
+  color: #bed0da;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.council-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.ai-council-dialog .council-primary {
+  border-color: #7aa3ae;
+  background: #315563;
+}
+
+.ai-council-dialog .council-danger {
+  border-color: #936452;
+  color: #ffd2b9;
+  background: #3c2c29;
+}
+
+.ai-council-dialog button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.ai-council-dialog button:not(:disabled):hover,
+.ai-council-toggle:hover {
+  filter: brightness(1.15);
+}
+
+.ai-council-dialog :focus-visible,
+.ai-council-toggle:focus-visible {
+  outline: 2px solid #edc66d;
+  outline-offset: 3px;
+}
+
+.council-section {
+  min-width: 0;
+  border-top: 1px solid #344b59;
+}
+
+.council-section > summary {
+  padding-top: 1rem;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.council-section-body {
+  display: grid;
+  gap: 1rem;
+  padding-top: 0.75rem;
+}
+
+.council-section-body p {
+  margin: 0;
+}
+
+.council-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+}
+
+.ai-council-dialog label {
+  display: grid;
+  gap: 0.45rem;
+  color: #bed0da;
+}
+
+.ai-council-dialog input,
+.ai-council-dialog textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0.65rem;
+  border: 1px solid #526d7d;
+  border-radius: 0.4rem;
+  color: #f4e6c9;
+  background: #101e27;
+  font: inherit;
+}
+
+.ai-council-dialog textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+
+.council-review {
+  display: grid;
+  gap: 0.8rem;
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid #526d7d;
+  border-radius: 0.6rem;
+}
+
+.council-review p,
+.council-review ul {
+  margin: 0;
+}
+
+.ai-council-dialog pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.ai-council-dialog a {
+  color: #a2d9ed;
+}
+
+.council-table-scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.ai-council-dialog table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-council-dialog th,
+.ai-council-dialog td {
+  padding: 0.65rem;
+  border-bottom: 1px solid #344b59;
+  text-align: left;
+}
+
+.ai-council-dialog [role="alert"] {
+  margin: 0;
+  color: #ffd2b9;
+}
+
+@media (max-width: 520px) {
+  .ai-council-dialog {
+    width: calc(100vw - 1rem);
+    max-height: calc(100dvh - 1rem);
+  }
+
+  .council-header,
+  .council-body {
+    padding: 1rem;
+  }
+
+  .council-account {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .council-account > div:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .council-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .council-primary-actions > button {
+    flex: 1;
+  }
+}

@@ -10,6 +10,8 @@ export type FeedSource = {
 export type FetchedItem = {
   identity: string;
   title: string;
+  publishedAt?: string;
+  articleUrl?: string;
 };
 
 // Workers own fetching and scheduling, never storage or event dispatch.
@@ -38,7 +40,23 @@ export function startFeedWorker(
           const atomId = typeof entry.id === "string" ? entry.id.trim() : "";
           const link = typeof entry.link === "string" ? entry.link.trim() : "";
           const identity = guid || atomId || link;
-          if (identity) items.push({ identity, title: entry.title ?? "" });
+          if (identity) {
+            const at = Date.parse(entry.isoDate ?? entry.pubDate ?? "");
+            const article = URL.parse(link);
+            items.push({
+              identity,
+              title: entry.title ?? "",
+              ...(Number.isFinite(at)
+                ? { publishedAt: new Date(at).toISOString() }
+                : {}),
+              ...(article &&
+              ["https:", "http:"].includes(article.protocol) &&
+              !article.username &&
+              !article.password
+                ? { articleUrl: article.href }
+                : {}),
+            });
+          }
         }
         if (!signal.aborted) save(items);
       } catch (error) {

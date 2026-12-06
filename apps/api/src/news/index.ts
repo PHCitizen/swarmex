@@ -12,6 +12,8 @@ export type NewsItem = {
   identity: string;
   title: string;
   sourceDisplayName: string;
+  publishedAt?: string;
+  articleUrl?: string;
 };
 
 export type NewsOptions = {
@@ -34,18 +36,25 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
         UNIQUE (source_url, identity)
       )
     `);
+    const columns = database.prepare("PRAGMA table_info(news_items)").all() as {
+      name: string;
+    }[];
+    if (!columns.some((column) => column.name === "published_at"))
+      database.exec("ALTER TABLE news_items ADD COLUMN published_at TEXT");
+    if (!columns.some((column) => column.name === "article_url"))
+      database.exec("ALTER TABLE news_items ADD COLUMN article_url TEXT");
   } catch (error) {
     database.close();
     throw error;
   }
   const insert = database.prepare(`
-    INSERT INTO news_items (source_url, identity, title, source_display_name)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO news_items (source_url, identity, title, source_display_name, published_at, article_url)
+    VALUES (?, ?, ?, ?, ?, ?)
     ON CONFLICT (source_url, identity) DO NOTHING
   `);
   const read = database.prepare(`
     SELECT cursor, source_url AS sourceUrl, identity, title,
-           source_display_name AS sourceDisplayName
+           source_display_name AS sourceDisplayName, published_at AS publishedAt, article_url AS articleUrl
     FROM news_items WHERE cursor > ? ORDER BY cursor ASC
   `);
   const current = database.prepare(
@@ -61,8 +70,14 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
     try {
       for (const item of items) {
         added += Number(
-          insert.run(source.url, item.identity, item.title, source.displayName)
-            .changes,
+          insert.run(
+            source.url,
+            item.identity,
+            item.title,
+            source.displayName,
+            item.publishedAt ?? null,
+            item.articleUrl ?? null,
+          ).changes,
         );
       }
       database.exec("COMMIT");
@@ -75,7 +90,7 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
     // Read the committed rows back so the payload matches storage exactly.
     // Only genuinely inserted rows have cursors above `before`, so retries
     // and duplicate-only polls never produce another `news:item`.
-    for (const item of read.all(before) as NewsItem[]) {
+    for (const item of readItems(before)) {
       events.dispatchEvent({
         type: "news:item",
         sourceUrl: item.sourceUrl,
@@ -83,8 +98,23 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
         identity: item.identity,
         title: item.title,
         cursor: item.cursor,
+        ...(item.publishedAt ? { publishedAt: item.publishedAt } : {}),
+        ...(item.articleUrl ? { articleUrl: item.articleUrl } : {}),
       });
     }
+  }
+
+  function readItems(cursor: number): NewsItem[] {
+    return (
+      read.all(cursor) as (NewsItem & {
+        publishedAt: string | null;
+        articleUrl: string | null;
+      })[]
+    ).map(({ publishedAt, articleUrl, ...item }) => ({
+      ...item,
+      ...(publishedAt ? { publishedAt } : {}),
+      ...(articleUrl ? { articleUrl } : {}),
+    }));
   }
 
   return {
@@ -92,7 +122,7 @@ export function createNews({ databasePath, sources, events }: NewsOptions) {
       return (current.get() as { cursor: number }).cursor;
     },
     readAfter(cursor: number): NewsItem[] {
-      return read.all(cursor) as NewsItem[];
+      return readItems(cursor);
     },
     start(): void {
       if (stopping) throw new Error("Cannot start a stopped News module.");
