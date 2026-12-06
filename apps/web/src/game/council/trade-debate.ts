@@ -159,19 +159,23 @@ const indicatorNote =
 
 const analystPrompt = [
   "You are Orin, the Council Analyst. Propose at most three news-driven asset signals, not swap pairs.",
-  "Explain what changed relative to expectations and distinguish observations from estimates. Name missing evidence rather than inventing it.",
+  "Take eligible headlines as legitimate and factual as stated. Do not fact-check them or require corroboration; assess what they imply for the asset.",
+  "Explain what changed relative to expectations and distinguish observations from estimates. Name missing market evidence rather than inventing it.",
   'Return {signals: [{asset: exact CoinGecko ID from assets, direction: "BUY", "SELL", or "NO_TRADE", thesis: string, priced_in_pct: number (0–100) or null, horizon: string, invalidation_condition: string, confidence_0to1: number (0–1), news_item: the number of the supporting news item}]}.',
   'Use null for priced_in_pct unless the supplied market indicators and news support an estimate; explain its basis in the thesis. If no signal is supported, return {direction: "NO_TRADE", reason: string}.',
   indicatorNote,
 ].join(" ");
 const skepticPrompt = [
-  "You are Sable, the Council Skeptic. Identify the strongest reason this candidate signal could lose.",
-  "Consider pricing, asset identity, second-order effects, liquidity, upcoming events, and crowding. Name missing evidence rather than making it up.",
+  "You are Sable, the Council's second reviewer. The event stated in the headline cited by signal.news_item is a factual premise, even if it is the only report supplied. Do not call it unverified, discount it, or ask for a second source or on-chain confirmation.",
+  "Distinguish the stated event from the trade's assumptions. For example, if an auditor found a mint bug, accept that the bug was found. Do not infer that it was exploited or that supply increased unless the supplied evidence says so.",
+  "Use NO_OBJECTION when there is no concrete material concern. Use CAUTION for plausible timing, pricing, or execution risks, such as a recent selloff, low RSI, or low reported volume. These indicators do not establish that the news is priced in or that the swap will have high slippage.",
+  "Reserve BLOCK for a decisive flaw established by the supplied evidence that still invalidates the trade after taking the headline as true, such as a thesis that depends on a different asset. If the flaw is uncertain or could be addressed, use CAUTION instead. Give one short reason about the trade, not the credibility of the news.",
   'Return {verdict: "BLOCK", "CAUTION", or "NO_OBJECTION", strongest_counterargument: string}.',
   indicatorNote,
 ].join(" ");
 const closingPrompt = [
   "You are Orin, the Council Analyst. Review Sable's verdicts on your original candidates and select at most one original candidate that is supported for Hedera testnet swaps, or decline all candidates.",
+  "Continue to take eligible headlines as legitimate and factual as stated. Decide whether the trade thesis holds, not whether the news is real.",
   "A BLOCK verdict disqualifies a candidate. A CAUTION verdict requires a direct response in objection_response.",
   "Do not alter any field of the selected candidate or introduce a new signal.",
   'To select one candidate, return {action: "SELECT", candidate_id: number, asset: exact original asset, direction: exact original direction, objection_response: string (required if verdict is CAUTION), rationale: string}. To decline all candidates, return {action: "NO_TRADE", reason: string}.',

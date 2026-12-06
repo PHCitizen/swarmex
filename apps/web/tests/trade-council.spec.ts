@@ -1631,9 +1631,17 @@ for (const orientation of [
       expect(JSON.stringify(tessProposal)).not.toContain("0.0.4242");
       expect(JSON.stringify(tessProposal)).not.toContain("0.0.999999");
       expect(tessProposal.holdings).toEqual([
-        expect.objectContaining({ symbol: "HBAR", balance: "10" }),
+        expect.objectContaining({
+          symbol: "HBAR",
+          balance: "10",
+          maxInputAmount: "9.99999999",
+        }),
         expect.objectContaining({ symbol: "WHBAR", balance: "5" }),
-        expect.objectContaining({ symbol: "SAUCE", balance: "100" }),
+        expect.objectContaining({
+          symbol: "SAUCE",
+          balance: "100",
+          maxInputAmount: "99.999999",
+        }),
         expect.objectContaining({ symbol: "USDC", balance: "50" }),
       ]);
 
@@ -2321,7 +2329,11 @@ test("malformed unsupported token entries are ignored while valid supported bala
     expect(tessInput.holdings).toEqual([
       expect.objectContaining({ symbol: "HBAR", balance: "10" }),
       expect.objectContaining({ symbol: "WHBAR", balance: "0" }),
-      expect.objectContaining({ symbol: "SAUCE", balance: "0" }),
+      expect.objectContaining({
+        symbol: "SAUCE",
+        balance: "0",
+        maxInputAmount: "0",
+      }),
       expect.objectContaining({ symbol: "USDC", balance: "50" }),
     ]);
     council.reply(4, {

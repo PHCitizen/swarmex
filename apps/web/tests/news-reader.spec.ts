@@ -307,7 +307,7 @@ test("News Reader leaves News Items unread while asleep, reviews the backlog at 
       sourceUrl: "https://coindesk/rss",
       sourceDisplayName: "CoinDesk",
       identity: "sleep-1",
-      title: "Analysts debate weekend volume",
+      title: "City library extends weekend opening hours",
       cursor: 1,
     });
     advanceUntil(game, () => deliveredCount() === 1);
@@ -342,11 +342,11 @@ test("News Reader leaves News Items unread while asleep, reviews the backlog at 
     expect(call.options.councilQuestion).toBeUndefined();
     const promptText = call.messages.map((m) => m.content).join("\n");
     expect(promptText).toContain("CoinDesk");
-    expect(promptText).toContain("Analysts debate weekend volume");
+    expect(promptText).toContain("City library extends weekend opening hours");
 
     completion.resolve(
       JSON.stringify({
-        summary: "Routine market commentary.",
+        summary: "Local library hours changed, with no crypto market impact.",
         qualifyingHeadlines: [],
       }),
     );
