@@ -1,0 +1,34 @@
+main.manual-news {
+  box-sizing: border-box;
+  height: auto;
+  max-width: 48rem;
+  margin-inline: auto;
+  padding: 1.5rem;
+}
+
+.manual-news a {
+  color: inherit;
+}
+
+.manual-news form,
+.manual-news label {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.manual-news form {
+  max-width: 34rem;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid #5c7484;
+  border-radius: 0.5rem;
+}
+
+.manual-news :is(input, button) {
+  font: inherit;
+  padding: 0.5rem;
+}
+
+.manual-news button {
+  justify-self: start;
+}

@@ -1,7 +1,7 @@
 import * as t from "@sinclair/typebox";
 import { Value } from "@sinclair/typebox/value";
 import {
-  assertNewsSourceUrls,
+  assertNewsConfig,
   fakeNewsConfigSchema,
   newsConfigSchema,
 } from "./news/config";
@@ -23,6 +23,6 @@ export function parseApiConfig(value: unknown) {
       `Invalid API config at ${error?.path || "/"}: ${error?.message ?? "invalid value"}.`,
     );
   }
-  if (value.news) assertNewsSourceUrls(value.news);
+  if (value.news) assertNewsConfig(value.news);
   return value;
 }

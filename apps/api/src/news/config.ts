@@ -12,7 +12,8 @@ const sourceSchema = t.Object(
 export const newsConfigSchema = t.Object(
   {
     databasePath: t.String({ pattern: "\\S" }),
-    sources: t.Array(sourceSchema, { minItems: 1 }),
+    sources: t.Array(sourceSchema),
+    manualTestIngestion: t.Optional(t.Boolean()),
   },
   { additionalProperties: false },
 );
@@ -27,18 +28,27 @@ export const fakeNewsConfigSchema = t.Object(
 
 export type FakeNewsConfig = t.Static<typeof fakeNewsConfigSchema>;
 
-export function assertNewsSourceUrls(
+export function isNewsSourceUrl(url: string): boolean {
+  const parsed = URL.parse(url);
+  return Boolean(
+    /^https?:\/\//i.test(url) &&
+      parsed &&
+      !parsed.username &&
+      !parsed.password &&
+      !url.includes("#"),
+  );
+}
+
+export function assertNewsConfig(
   config: t.Static<typeof newsConfigSchema>,
 ): void {
+  if (!config.manualTestIngestion && config.sources.length === 0) {
+    throw new Error(
+      "Invalid API config at /news/sources: expected at least one feed unless manual test ingestion is enabled.",
+    );
+  }
   for (const [index, { url }] of config.sources.entries()) {
-    const parsed = URL.parse(url);
-    if (
-      !parsed ||
-      !["http:", "https:"].includes(parsed.protocol) ||
-      parsed.username ||
-      parsed.password ||
-      parsed.hash
-    ) {
+    if (!isNewsSourceUrl(url)) {
       throw new Error(
         `Invalid API config at /news/sources/${index}/url: expected an absolute HTTP(S) URL without credentials or a fragment.`,
       );

@@ -65,14 +65,18 @@ test("the API streams fake News Items without real News ingestion", async (t) =>
     );
     assert.ok(response.body);
     let buffer = "";
+    let frame: string | undefined;
     for await (const chunk of response.body.pipeThrough(
       new TextDecoderStream(),
     )) {
       buffer += chunk;
-      if (buffer.includes("\n\n")) break;
+      const frames = buffer.split("\n\n");
+      buffer = frames.pop() ?? "";
+      frame = frames.find((entry) => entry.startsWith("data: "));
+      if (frame) break;
     }
-    assert.match(buffer, /^data: /);
-    const item = JSON.parse(buffer.split("\n\n")[0].slice("data: ".length));
+    assert.ok(frame);
+    const item = JSON.parse(frame.slice("data: ".length));
     assert.equal(item.type, "news:item");
     assert.equal(item.sourceDisplayName, "Lantern Wire");
     assert.match(item.title, /^\[Fake\] /);

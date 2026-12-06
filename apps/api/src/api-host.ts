@@ -12,6 +12,7 @@ import {
 import { createNews } from "./news";
 import { startFakeNews } from "./news/fake-news";
 import { registerNewsLogger } from "./news/logger";
+import { createManualNewsRoute } from "./news/manual-route";
 import { createApi } from "./provider/proxy";
 
 type HostOptions = {
@@ -71,6 +72,10 @@ export async function startApiHost({
       );
     }
     unsubscribe = registerNewsLogger(events, news, logger);
+  }
+
+  if (newsConfig?.manualTestIngestion && news) {
+    app.use(createManualNewsRoute(news.submitManual));
   }
 
   let server: Server | undefined;
