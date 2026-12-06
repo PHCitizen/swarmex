@@ -31,10 +31,18 @@ const speak = t.Object({
   durationMs: t.Optional(t.Integer({ minimum: 1 })),
 });
 
+const thinking = t.Object({
+  type: t.Literal("character:thinking"),
+  agentId: t.String(),
+  requestId: t.String(),
+  active: t.Boolean(),
+});
+
 export const eventValidation = t.Union([
   move,
   moveSucceeded,
   moveFailed,
   speak,
+  thinking,
 ]);
 export type Events = t.Static<typeof eventValidation>;

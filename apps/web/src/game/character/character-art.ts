@@ -94,6 +94,13 @@ const portraits = {
 } as const;
 type PortraitName = keyof typeof portraits;
 
+export function characterPortrait(name: string) {
+  const key = (Object.keys(portraits) as PortraitName[]).find(
+    (key) => key.toLowerCase() === name.toLowerCase(),
+  );
+  return key ? portraits[key] : undefined;
+}
+
 export function drawSleepingMira(
   graphics: Phaser.GameObjects.Graphics,
   bed: Area,

@@ -49,10 +49,11 @@ export class EventChatCompletion implements ChatCompletion {
     ];
   }
 
-  createChatCompletion(
+  async createChatCompletion(
     messages: readonly ChatMessage[],
     {
       sessionId,
+      agentId,
       intent,
       councilQuestion,
       councilDialogueOffset,
@@ -73,19 +74,38 @@ export class EventChatCompletion implements ChatCompletion {
       messages: messages.map(({ role, content }) => ({ role, content })),
     };
 
-    return new Promise<string>((resolve, reject) => {
-      const timer = setTimeout(() => {
-        if (!this.#pending.delete(requestId)) return;
-        reject(new Error("Chat completion timed out."));
-      }, this.#timeoutMs);
+    if (agentId) {
+      this.#events.dispatchEvent({
+        type: "character:thinking",
+        agentId,
+        requestId,
+        active: true,
+      });
+    }
+    try {
+      return await new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          if (!this.#pending.delete(requestId)) return;
+          reject(new Error("Chat completion timed out."));
+        }, this.#timeoutMs);
 
-      this.#pending.set(requestId, { sessionId, resolve, reject, timer });
-      if (!this.#events.dispatchEvent(request)) {
-        this.#pending.delete(requestId);
-        clearTimeout(timer);
-        reject(new Error("Chat completion could not be requested."));
+        this.#pending.set(requestId, { sessionId, resolve, reject, timer });
+        if (!this.#events.dispatchEvent(request)) {
+          this.#pending.delete(requestId);
+          clearTimeout(timer);
+          reject(new Error("Chat completion could not be requested."));
+        }
+      });
+    } finally {
+      if (agentId) {
+        this.#events.dispatchEvent({
+          type: "character:thinking",
+          agentId,
+          requestId,
+          active: false,
+        });
       }
-    });
+    }
   }
 
   close(): void {
