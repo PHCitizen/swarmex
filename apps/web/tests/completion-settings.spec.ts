@@ -181,3 +181,80 @@ test("settings callbacks remain usable when passed directly to an external store
   store.update(defaultCompletionSettings);
   expect(changes).toBe(1);
 });
+
+test("rolls back completion storage when writing council settings fails", () => {
+  const values = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => values.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (key === "swarmex.council-settings.v1") {
+        throw new Error("QuotaExceededError");
+      }
+      values.set(key, value);
+    },
+    removeItem: (key: string) => {
+      values.delete(key);
+    },
+  };
+  const app = new AppSettings(storage);
+  expect(() =>
+    app.save(settings, "0.0.42", "secret", false, { sleepSeconds: 15 }),
+  ).toThrow(/Could not save settings/);
+  expect(values.size).toBe(0);
+  expect(app.council.current()).toEqual({ sleepSeconds: 30 });
+  expect(app.completion.current()).toEqual(defaultCompletionSettings);
+});
+
+test("defaults the News Reader post-Council sleep duration to 30 seconds and persists valid updates including zero", () => {
+  const storage = memoryStorage();
+  const app = new AppSettings(storage);
+  expect(app.council.current()).toEqual({ sleepSeconds: 30 });
+
+  app.save(settings, "0.0.42", "secret", false, { sleepSeconds: 0 });
+  expect(app.council.current()).toEqual({ sleepSeconds: 0 });
+  expect(new AppSettings(storage).council.current()).toEqual({
+    sleepSeconds: 0,
+  });
+
+  app.save(settings, "0.0.42", "secret", false, { sleepSeconds: "12.5" });
+  expect(app.council.current()).toEqual({ sleepSeconds: 12.5 });
+  expect(new AppSettings(storage).council.current()).toEqual({
+    sleepSeconds: 12.5,
+  });
+});
+
+test("rejects negative, blank, or non-finite sleep durations before writing settings", () => {
+  const storage = memoryStorage();
+  const app = new AppSettings(storage);
+  for (const sleepSeconds of [
+    -1,
+    -0.1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+    "",
+    "   ",
+    "-5",
+    "abc",
+  ]) {
+    expect(() =>
+      app.save(settings, "0.0.42", "secret", false, { sleepSeconds }),
+    ).toThrow(/non-negative/i);
+  }
+  expect(app.council.current()).toEqual({ sleepSeconds: 30 });
+  expect(app.completion.current()).toEqual(defaultCompletionSettings);
+  expect(storage.values.size).toBe(0);
+});
+
+test("falls back to 30 seconds when stored council settings are malformed or invalid", () => {
+  for (const raw of [
+    "{",
+    JSON.stringify({ sleepSeconds: -5 }),
+    JSON.stringify({ sleepSeconds: "30" }),
+    JSON.stringify({ sleepSeconds: null }),
+  ]) {
+    const app = new AppSettings(
+      memoryStorage({ "swarmex.council-settings.v1": raw }),
+    );
+    expect(app.council.current()).toEqual({ sleepSeconds: 30 });
+  }
+});

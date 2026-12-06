@@ -3,11 +3,11 @@ import {
   type CompletionSettings,
   isRemoteHttp,
 } from "../completion-settings/settings";
-import type { AppSettings } from "./app-settings";
+import { type AppSettings, defaultCouncilSleepSeconds } from "./app-settings";
 import "./style.css";
 
 export function SettingsControl({ settings }: { settings: AppSettings }) {
-  const { completion, signing } = settings;
+  const { completion, signing, council } = settings;
   const title = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [draft, setDraft] = useState<CompletionSettings>(() =>
@@ -17,6 +17,9 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
   const [saved, setSaved] = useState(false);
   const [accountId, setAccountId] = useState(() => signing.current().accountId);
   const [remember, setRemember] = useState(settings.rememberCredentials);
+  const [sleepSeconds, setSleepSeconds] = useState(() =>
+    String(council.current().sleepSeconds),
+  );
   const keyInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -39,8 +42,11 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
   function saveSettings() {
     try {
       const input = keyInput.current;
-      settings.save(draft, accountId, input?.value ?? "", remember);
+      settings.save(draft, accountId, input?.value ?? "", remember, {
+        sleepSeconds,
+      });
       if (input) input.value = signing.credentials().privateKey;
+      setSleepSeconds(String(council.current().sleepSeconds));
       setError("");
       setSaved(true);
     } catch (reason) {
@@ -60,6 +66,7 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
           const { accountId, privateKey } = signing.credentials();
           setAccountId(accountId);
           if (keyInput.current) keyInput.current.value = privateKey;
+          setSleepSeconds(String(council.current().sleepSeconds));
           setError("");
           setSaved(false);
           dialog.current?.showModal();
@@ -160,6 +167,30 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 spellCheck={false}
                 onChange={() => setSaved(false)}
               />
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Council Settings</legend>
+            <div className="completion-settings-field">
+              <label htmlFor={`${title}-sleep-seconds`}>
+                Mira post-meeting sleep (seconds)
+              </label>
+              <input
+                id={`${title}-sleep-seconds`}
+                type="number"
+                min={0}
+                step="any"
+                value={sleepSeconds}
+                aria-describedby={`${title}-sleep-help`}
+                onChange={(event) => {
+                  setSleepSeconds(event.currentTarget.value);
+                  setSaved(false);
+                }}
+              />
+              <small id={`${title}-sleep-help`}>
+                Default: {defaultCouncilSleepSeconds} seconds. Set to 0 to skip
+                the cooldown.
+              </small>
             </div>
           </fieldset>
           <label>

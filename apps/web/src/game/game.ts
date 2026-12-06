@@ -16,6 +16,7 @@ export type GameOptions = Readonly<{
   readMarketSnapshot?: DebateOptions["readMarketSnapshot"];
   isCompletionConfigured?: () => boolean;
   onHandoff?: CouncilOptions["onHandoff"];
+  newsReaderCooldownMs?: () => number;
 }>;
 
 const regularCharacters = [
@@ -63,6 +64,7 @@ export class Game {
       isCompletionConfigured: options.isCompletionConfigured ?? (() => false),
       mailbox: this.news.mailbox,
       completion: options.completion,
+      cooldownMs: options.newsReaderCooldownMs,
     });
     this.inhabitants = [this.newsReader, ...this.characters];
     this.#council = new Council({

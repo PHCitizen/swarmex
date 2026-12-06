@@ -34,7 +34,11 @@ function App() {
   const showObstacles = useRef(false);
   const [feed] = useState(() => new SyntheticEventFeed());
   const [settings] = useState(() => new AppSettings());
-  const { completion: completionSettings, signing } = settings;
+  const {
+    completion: completionSettings,
+    signing,
+    council: councilSettings,
+  } = settings;
   const [swap] = useState(() => createSwapSession({ signing }));
   const [treasury] = useState(() => new PortfolioSession());
   const [spotPrices] = useState(() => new SpotPricesSession());
@@ -123,6 +127,8 @@ function App() {
         readMarketSnapshot,
         isCompletionConfigured: () =>
           isCompleteSettings(completionSettings.current()),
+        newsReaderCooldownMs: () =>
+          councilSettings.current().sleepSeconds * 1_000,
       },
     );
 
@@ -135,7 +141,15 @@ function App() {
       completion.close();
       setReady(false);
     };
-  }, [feed, completionSettings, signing, treasury, swap, spotPrices]);
+  }, [
+    feed,
+    completionSettings,
+    councilSettings,
+    signing,
+    treasury,
+    swap,
+    spotPrices,
+  ]);
 
   return (
     <main>

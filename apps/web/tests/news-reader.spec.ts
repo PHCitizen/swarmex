@@ -70,12 +70,16 @@ function advanceUntil(
   }
 }
 
-function openGame(isCompletionConfigured: () => boolean) {
+function openGame(
+  isCompletionConfigured: () => boolean,
+  newsReaderCooldownMs?: () => number,
+) {
   const completion = new DeferredCompletion();
   const feed = new SyntheticEventFeed();
   const game = new Game({
     completion,
     isCompletionConfigured,
+    newsReaderCooldownMs,
   });
   const disconnect = game.connect(feed);
   const moves: Extract<Events, { type: "character:move" }>[] = [];
@@ -926,7 +930,10 @@ test("Council briefing waits until all three are seated for this gathering, disp
     speeches,
     deliveredCount,
     disconnect,
-  } = openGame(() => true);
+  } = openGame(
+    () => true,
+    () => 0,
+  );
 
   try {
     feed.dispatchEvent({
@@ -1041,7 +1048,10 @@ test("Council stays seated with no automatic return trip and handles a second qu
     councilEnds,
     deliveredCount,
     disconnect,
-  } = openGame(() => true);
+  } = openGame(
+    () => true,
+    () => 0,
+  );
 
   try {
     feed.dispatchEvent({
@@ -1254,7 +1264,10 @@ test("Council seating timeout at 30 seconds ends without a briefing, restores th
     speeches,
     deliveredCount,
     disconnect,
-  } = openGame(() => configured);
+  } = openGame(
+    () => configured,
+    () => 0,
+  );
 
   try {
     feed.dispatchEvent({
@@ -1363,7 +1376,10 @@ test("an external council:start during a Mailbox review does not wedge Mira's qu
     councilEnds,
     deliveredCount,
     disconnect,
-  } = openGame(() => true);
+  } = openGame(
+    () => true,
+    () => 0,
+  );
 
   try {
     feed.dispatchEvent({

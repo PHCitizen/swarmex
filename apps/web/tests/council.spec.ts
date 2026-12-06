@@ -27,7 +27,7 @@ function mountSession(
       };
     },
     onReady,
-    { isCompletionConfigured: () => true },
+    { isCompletionConfigured: () => true, newsReaderCooldownMs: () => 0 },
   );
   return { game, sceneReady, dispose, isDestroyed: () => destroyed };
 }

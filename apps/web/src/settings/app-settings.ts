@@ -7,13 +7,86 @@ import { SigningSession } from "../swap-settings/signing-session";
 
 // Keep using the existing record so previously saved provider settings still load.
 export const settingsStorageKey = "swarmex.completion-settings.v1";
-type SettingsStorage = Pick<Storage, "getItem" | "setItem">;
+export const councilSettingsStorageKey = "swarmex.council-settings.v1";
+export const defaultCouncilSleepSeconds = 30;
+type SettingsStorage = Pick<Storage, "getItem" | "setItem"> &
+  Partial<Pick<Storage, "removeItem">>;
+
+export type CouncilSettings = Readonly<{
+  sleepSeconds: number;
+}>;
+
+export type CouncilSettingsInput = Readonly<{
+  sleepSeconds: number | string;
+}>;
+
+/** Reactive store for Council runtime settings such as Mira's sleep duration. */
+export class CouncilSettingsStore {
+  #settings: CouncilSettings;
+  readonly #listeners = new Set<() => void>();
+
+  constructor(
+    initial: CouncilSettings = { sleepSeconds: defaultCouncilSleepSeconds },
+  ) {
+    this.#settings = initial;
+  }
+
+  current = (): CouncilSettings => {
+    return this.#settings;
+  };
+
+  update(settings: CouncilSettings): void {
+    this.#settings = settings;
+    for (const listener of this.#listeners) listener();
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  };
+}
 
 function browserStorage(): SettingsStorage | undefined {
   try {
     return globalThis.localStorage;
   } catch {
     return undefined;
+  }
+}
+
+function isValidSleepSeconds(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
+}
+
+function normalizeSleepSeconds(value: number): number {
+  return value === 0 ? 0 : value;
+}
+
+function parseSleepSeconds(value: number | string): number {
+  const numeric =
+    typeof value === "string"
+      ? value.trim()
+        ? Number(value.trim())
+        : Number.NaN
+      : value;
+  if (!isValidSleepSeconds(numeric)) {
+    throw new Error("Enter a non-negative sleep duration in seconds.");
+  }
+  return normalizeSleepSeconds(numeric);
+}
+
+function readCouncilSettings(storage?: SettingsStorage): CouncilSettings {
+  try {
+    const stored = JSON.parse(
+      storage?.getItem(councilSettingsStorageKey) ?? "null",
+    );
+    return {
+      sleepSeconds: isValidSleepSeconds(stored?.sleepSeconds)
+        ? normalizeSleepSeconds(stored.sleepSeconds)
+        : defaultCouncilSleepSeconds,
+    };
+  } catch {
+    return { sleepSeconds: defaultCouncilSleepSeconds };
   }
 }
 
@@ -44,6 +117,7 @@ function text(value: unknown): string {
 export class AppSettings {
   readonly completion: CompletionSettingsStore;
   readonly signing = new SigningSession();
+  readonly council: CouncilSettingsStore;
   #rememberCredentials: boolean;
 
   constructor(private readonly storage = browserStorage()) {
@@ -57,6 +131,7 @@ export class AppSettings {
     }
     this.completion = new CompletionSettingsStore(provider);
     this.signing.update(credentials?.accountId ?? "", credentials?.privateKey);
+    this.council = new CouncilSettingsStore(readCouncilSettings(storage));
     this.#rememberCredentials = credentials !== undefined;
   }
 
@@ -69,6 +144,7 @@ export class AppSettings {
     accountId: string,
     privateKey: string,
     rememberCredentials: boolean,
+    council?: CouncilSettingsInput,
   ) {
     const baseUrl = completion.baseUrl.trim()
       ? completionProviderUrl(completion)
@@ -76,11 +152,17 @@ export class AppSettings {
     const { model, apiKey } = completion;
     accountId = accountId.trim();
     privateKey = privateKey.trim();
+    const nextCouncil: CouncilSettings =
+      council !== undefined
+        ? { sleepSeconds: parseSleepSeconds(council.sleepSeconds) }
+        : this.council.current();
 
-    // Write all settings together before notifying either runtime consumer.
+    // Write all settings together before notifying runtime consumers.
     if (!this.storage && (rememberCredentials || this.#rememberCredentials)) {
       throw new Error("Browser storage is unavailable.");
     }
+    const previousCompletion =
+      this.storage?.getItem(settingsStorageKey) ?? null;
     try {
       this.storage?.setItem(
         settingsStorageKey,
@@ -95,13 +177,29 @@ export class AppSettings {
           }),
         }),
       );
+      if (council !== undefined) {
+        this.storage?.setItem(
+          councilSettingsStorageKey,
+          JSON.stringify(nextCouncil),
+        );
+      }
     } catch {
+      try {
+        if (previousCompletion !== null) {
+          this.storage?.setItem(settingsStorageKey, previousCompletion);
+        } else {
+          this.storage?.removeItem?.(settingsStorageKey);
+        }
+      } catch {
+        // Best-effort rollback when storage itself is failing.
+      }
       throw new Error("Could not save settings to browser storage.");
     }
 
     this.#rememberCredentials = rememberCredentials;
     this.completion.update({ baseUrl, model, apiKey });
     this.signing.update(accountId, privateKey);
+    this.council.update(nextCouncil);
   }
 
   /** Page exit scrubs the live signing key, even if the page is cached. */

@@ -8,6 +8,7 @@ import type {
 } from "../src/game/completion/chat-completion";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { Game } from "../src/game/game";
+import { AppSettings } from "../src/settings/app-settings";
 
 type NewsItem = Extract<Events, { type: "news:item" }>;
 const source = "Lantern Wire";
@@ -60,7 +61,7 @@ const btcObservation = {
   closes: [],
 } as const;
 
-function openCouncil() {
+function openCouncil(options?: { newsReaderCooldownMs?: () => number }) {
   const calls: {
     messages: readonly ChatMessage[];
     options: ChatCompletionOptions;
@@ -101,15 +102,18 @@ function openCouncil() {
     onHandoff: (signal) => {
       handoffs.push(signal);
     },
+    newsReaderCooldownMs: options?.newsReaderCooldownMs,
   });
   const feed = new SyntheticEventFeed();
   const disconnect = game.connect(feed);
   const chat = new CouncilChatSession(feed, completion);
   const speeches: { agentId: string; text: string }[] = [];
+  let started = 0;
   let ended = 0;
   feed.addEventListener("character:speak", ({ agentId, text }) =>
     speeches.push({ agentId, text }),
   );
+  feed.addEventListener("council:start", () => started++);
   feed.addEventListener("council:end", () => ended++);
   feed.start();
 
@@ -154,6 +158,8 @@ function openCouncil() {
     expect(ended).toBe(1);
   }
   return {
+    game,
+    feed,
     calls,
     market,
     handoffs,
@@ -170,6 +176,7 @@ function openCouncil() {
       disconnect();
       feed.stop();
     },
+    started: () => started,
     ended: () => ended,
   };
 }
@@ -852,4 +859,327 @@ test("a late Orin closing completion cannot speak or hand off after timeout", as
   expect(council.handoffs).toEqual([]);
   expect(council.ended()).toBe(1);
   expect(council.chat.current().dialogue).toEqual(council.speeches);
+});
+
+test("queued News Items wait in the Mailbox through an active Council and 30-second default sleep, then trigger pickup on wake-up", async ({
+  council,
+}) => {
+  await council.brief();
+  await council.roleInput(1, "orin");
+
+  const duringMeeting: NewsItem = {
+    ...news,
+    identity: "queued-during-meeting",
+    cursor: 2,
+    title: "Exchange upgrades HBAR custody",
+  };
+  expect(council.feed.dispatchEvent(duringMeeting)).toBe(true);
+  await council.until(() => council.game.news.mailbox.count === 1);
+  expect(council.calls).toHaveLength(2);
+
+  council.reply(1, { signals: [proposal] });
+  await council.roleInput(2, "sable");
+  council.reply(2, { verdict: "NO_OBJECTION", strongest_counterargument });
+  await council.roleInput(3, "orin");
+  council.reply(3, {
+    action: "SELECT",
+    candidate_id: 1,
+    asset: proposal.asset,
+    direction: proposal.direction,
+    rationale: "Proceeding with custody thesis.",
+  });
+  await council.finish();
+  expect(council.game.news.mailbox.count).toBe(1);
+  expect(council.calls).toHaveLength(4);
+
+  const duringCooldown: NewsItem = {
+    ...news,
+    identity: "queued-during-cooldown",
+    cursor: 3,
+    title: "Second HBAR institutional mandate",
+  };
+  expect(council.feed.dispatchEvent(duringCooldown)).toBe(true);
+  let cooldownElapsedMs = 0;
+  while (council.game.news.mailbox.count < 2) {
+    await council.tick(100);
+    cooldownElapsedMs += 100;
+  }
+
+  // Right before 30 seconds elapse, Mira is still sleeping and mail remains unread.
+  const remainingBeforeWake = 29_999 - cooldownElapsedMs;
+  expect(remainingBeforeWake).toBeGreaterThan(0);
+  await council.tick(remainingBeforeWake);
+  expect(council.game.newsReader.state.activity).toBe("sleeping");
+  expect(council.game.news.mailbox.count).toBe(2);
+  expect(council.calls).toHaveLength(4);
+  expect(council.started()).toBe(1);
+
+  // At exactly 30 seconds, Mira wakes up and checks the Mailbox without another delivery.
+  await council.tick(1);
+  expect(council.game.newsReader.state.activity).not.toBe("sleeping");
+  await council.until(() => !council.game.news.mailbox.hasUnread());
+  await council.until(() => council.calls.length === 5);
+  const wakeupPrompt = council.calls[4].messages
+    .map((m) => m.content)
+    .join("\n");
+  expect(wakeupPrompt).toContain("Exchange upgrades HBAR custody");
+  expect(wakeupPrompt).toContain("Second HBAR institutional mandate");
+  expect(council.started()).toBe(1);
+
+  council.reply(4, {
+    summary: "Second custody wave.",
+    qualifyingHeadlines: [
+      {
+        source,
+        headline: "Exchange upgrades HBAR custody",
+        whyItMatters: reason,
+      },
+    ],
+  });
+  await council.until(() => council.started() === 2);
+  expect(council.ended()).toBe(1);
+});
+
+test("an overlapping council:start during an active Council is ignored and does not interrupt the debate", async ({
+  council,
+}) => {
+  await council.brief();
+  await council.roleInput(1, "orin");
+
+  expect(
+    council.feed.dispatchEvent({
+      type: "council:start",
+      headlines: "Overlapping Council attempt",
+    }),
+  ).toBe(true);
+  await council.tick(5_000);
+  expect(
+    council.speeches.some((s) => s.text === "Overlapping Council attempt"),
+  ).toBe(false);
+  expect(council.ended()).toBe(0);
+
+  council.reply(1, { signals: [proposal] });
+  await council.roleInput(2, "sable");
+  council.reply(2, { verdict: "NO_OBJECTION", strongest_counterargument });
+  await council.roleInput(3, "orin");
+  council.reply(3, {
+    action: "SELECT",
+    candidate_id: 1,
+    asset: proposal.asset,
+    direction: proposal.direction,
+    rationale: "Proceeding without interruption.",
+  });
+  await council.finish();
+  expect(council.handoffs).toHaveLength(1);
+});
+
+test("zero cooldown skips sleeping and processes queued News Items serially after council:end", async () => {
+  const settings = new AppSettings();
+  settings.save(
+    { baseUrl: "https://api.example.com/v1", model: "m", apiKey: "k" },
+    "",
+    "",
+    false,
+    { sleepSeconds: 0 },
+  );
+  const council = openCouncil({
+    newsReaderCooldownMs: () => settings.council.current().sleepSeconds * 1_000,
+  });
+
+  try {
+    await council.brief();
+    await council.roleInput(1, "orin");
+
+    const queued: NewsItem = {
+      ...news,
+      identity: "zero-cooldown-queued",
+      cursor: 2,
+      title: "HBAR liquidity program expands",
+    };
+    expect(council.feed.dispatchEvent(queued)).toBe(true);
+    await council.until(() => council.game.news.mailbox.count === 1);
+    expect(council.calls).toHaveLength(2);
+    expect(council.started()).toBe(1);
+
+    council.reply(1, { signals: [proposal] });
+    await council.roleInput(2, "sable");
+    council.reply(2, { verdict: "NO_OBJECTION", strongest_counterargument });
+    await council.roleInput(3, "orin");
+    council.reply(3, {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: proposal.asset,
+      direction: proposal.direction,
+      rationale: "Proceeding.",
+    });
+    await council.finish();
+
+    expect(council.game.newsReader.state.activity).not.toBe("sleeping");
+    await council.until(() => !council.game.news.mailbox.hasUnread());
+    await council.until(() => council.calls.length === 5);
+    expect(
+      council.calls[4].messages.map((m) => m.content).join("\n"),
+    ).toContain("HBAR liquidity program expands");
+    expect(council.started()).toBe(1);
+
+    council.reply(4, {
+      summary: "Liquidity program.",
+      qualifyingHeadlines: [
+        {
+          source,
+          headline: "HBAR liquidity program expands",
+          whyItMatters: reason,
+        },
+      ],
+    });
+    await council.until(() => council.started() === 2);
+  } finally {
+    council.close();
+  }
+});
+
+test("lowering sleep duration to 0 in Settings wakes a sleeping News Reader immediately", async () => {
+  const settings = new AppSettings();
+  const council = openCouncil({
+    newsReaderCooldownMs: () => settings.council.current().sleepSeconds * 1_000,
+  });
+
+  try {
+    await council.brief();
+    await council.roleInput(1, "orin");
+    council.reply(1, {
+      signals: [
+        {
+          asset: "hedera-hashgraph",
+          direction: "NO_TRADE",
+          reason: "Insufficient catalyst.",
+        },
+      ],
+    });
+    await council.finish();
+
+    expect(
+      council.feed.dispatchEvent({
+        ...news,
+        identity: "wake-on-settings-change",
+        cursor: 2,
+        title: "HBAR treasury integration",
+      }),
+    ).toBe(true);
+    await council.until(() => council.game.news.mailbox.count === 1);
+    await council.tick(5_000);
+    expect(council.game.newsReader.state.activity).toBe("sleeping");
+    expect(council.calls).toHaveLength(2);
+
+    settings.save(
+      { baseUrl: "https://api.example.com/v1", model: "m", apiKey: "k" },
+      "",
+      "",
+      false,
+      { sleepSeconds: 0 },
+    );
+    await council.tick(100);
+    expect(council.game.newsReader.state.activity).not.toBe("sleeping");
+    await council.until(() => council.calls.length === 3);
+    expect(
+      council.calls[2].messages.map((m) => m.content).join("\n"),
+    ).toContain("HBAR treasury integration");
+  } finally {
+    council.close();
+  }
+});
+
+test("cooldown applies after NO_TRADE and debate timeout without automatically rerunning the failed Council", async () => {
+  // 1. Debate stage timeout: cools down for 30s and does not rerun without new mail.
+  const timedOut = openCouncil();
+  try {
+    await timedOut.brief();
+    await timedOut.roleInput(1, "orin");
+    await timedOut.tick(45_000);
+    await timedOut.finish();
+    expect(timedOut.speeches.at(-1)?.text).toMatch(/^NO_TRADE:.*timed out/);
+
+    await timedOut.tick(10_000);
+    expect(timedOut.game.newsReader.state.activity).toBe("sleeping");
+    await timedOut.tick(30_000);
+    expect(timedOut.game.newsReader.state.activity).toBe("idle");
+    expect(timedOut.calls).toHaveLength(2);
+    expect(timedOut.started()).toBe(1);
+  } finally {
+    timedOut.close();
+  }
+
+  // 2. NO_TRADE meeting: holds new mail through 30s cooldown, then checks on wake-up.
+  const noTrade = openCouncil();
+  try {
+    await noTrade.brief();
+    await noTrade.roleInput(1, "orin");
+    noTrade.reply(1, { signals: [proposal] });
+    await noTrade.roleInput(2, "sable");
+    noTrade.reply(2, { verdict: "BLOCK", strongest_counterargument });
+    await noTrade.finish();
+    expect(noTrade.speeches.at(-1)?.text).toMatch(/^NO_TRADE:/);
+
+    expect(
+      noTrade.feed.dispatchEvent({
+        ...news,
+        identity: "after-no-trade",
+        cursor: 2,
+        title: "HBAR clearing approval",
+      }),
+    ).toBe(true);
+    let elapsedMs = 0;
+    while (noTrade.game.news.mailbox.count < 1) {
+      await noTrade.tick(100);
+      elapsedMs += 100;
+    }
+    await noTrade.tick(29_999 - elapsedMs);
+    expect(noTrade.game.newsReader.state.activity).toBe("sleeping");
+    expect(noTrade.game.news.mailbox.count).toBe(1);
+    expect(noTrade.calls).toHaveLength(3);
+
+    await noTrade.tick(1);
+    await noTrade.until(() => noTrade.calls.length === 4);
+    expect(
+      noTrade.calls[3].messages.map((m) => m.content).join("\n"),
+    ).toContain("HBAR clearing approval");
+  } finally {
+    noTrade.close();
+  }
+});
+
+test("Council seating timeout applies cooldown without automatically rerunning the failed Council", async () => {
+  const council = openCouncil();
+  try {
+    expect(council.feed.dispatchEvent(news)).toBe(true);
+    await council.until(() => council.calls.length === 1);
+
+    for (let i = 0; i < 13; i++) {
+      council.feed.dispatchEvent({
+        type: "character:speak",
+        agentId: "orin",
+        text: `Busy ${i}`,
+      });
+    }
+    council.reply(0, {
+      summary: "News relevant to HBAR.",
+      qualifyingHeadlines: [
+        { source, headline: news.title, whyItMatters: reason },
+      ],
+    });
+    await council.until(() => council.started() === 1);
+
+    await council.tick(30_000);
+    await council.finish();
+    expect(council.game.news.mailbox.count).toBe(1);
+
+    await council.tick(10_000);
+    expect(council.game.newsReader.state.activity).toBe("sleeping");
+    await council.tick(30_000);
+    expect(council.game.newsReader.state.activity).toBe("idle");
+    expect(council.calls).toHaveLength(1);
+    expect(council.started()).toBe(1);
+  } finally {
+    council.close();
+  }
 });
