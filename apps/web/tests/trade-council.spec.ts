@@ -1,6 +1,6 @@
 import { test as base, expect } from "@playwright/test";
 import type { Events } from "@swarmex/events";
-import type { MarketSnapshot } from "@swarmex/market-data";
+import { dayMs, type MarketSnapshot, utcDay } from "@swarmex/market-data";
 import { CouncilChatSession } from "../src/chat/council-chat-session";
 import type {
   ChatCompletionOptions,
@@ -192,16 +192,24 @@ for (const verdict of ["NO_OBJECTION", "BLOCK", "CAUTION"] as const) {
             volume24hUsd: 20_000_000,
             marketCapUsd: 4_500_000_000,
             fdvUsd: null,
-            closes: [],
+            indicators: {
+              return1d: null,
+              return7d: null,
+              return30d: null,
+              sma50Usd: null,
+              sma200Usd: null,
+              rsi14: null,
+              meanAbsDailyMove14: null,
+            },
           },
-          missing: ["daily close history", "fully diluted valuation"],
+          missing: ["daily close indicators", "fully diluted valuation"],
         },
       ],
       notProvided: expect.arrayContaining([
         expect.stringContaining("route liquidity"),
       ]),
     });
-    council.reply(1, proposal);
+    council.reply(1, { ...proposal, priced_in_pct: 60 });
     const sable = await council.roleInput(2, "sable");
     expect(sable).toEqual({ ...orin, signal: proposal });
     council.reply(2, { verdict, strongest_counterargument });
@@ -224,6 +232,41 @@ for (const verdict of ["NO_OBJECTION", "BLOCK", "CAUTION"] as const) {
     expect(council.chat.current().dialogue).toEqual(council.speeches);
   });
 }
+
+test("Orin and Sable receive indicators, not the daily close series", async ({
+  council,
+}) => {
+  const observedAt = council.market.snapshot.observedAt;
+  const today = utcDay(Date.parse(observedAt));
+  council.market.snapshot = {
+    observedAt,
+    assets: {
+      "hedera-hashgraph": {
+        priceUsd: 150,
+        volume24hUsd: null,
+        marketCapUsd: null,
+        fdvUsd: null,
+        // Six closes at $100, then $125 and $150: +50% in 7d, +20% in 1d.
+        closes: [100, 100, 100, 100, 100, 100, 125, 150].map((priceUsd, i) => ({
+          at: today - (8 - i) * dayMs,
+          priceUsd,
+        })),
+      },
+    },
+  };
+  await council.brief();
+  const orin = await council.roleInput(1, "orin");
+  expect(orin.assets[0].market.indicators.return1d).toBeCloseTo(0.2);
+  expect(orin.assets[0].market.indicators.return7d).toBe(0.5);
+  expect(orin.assets[0].market.indicators.return30d).toBeNull();
+  expect(orin.assets[0].market.indicators.rsi14).toBeNull();
+  expect(orin.assets[0].market).not.toHaveProperty("closes");
+  const signal = { ...proposal, priced_in_pct: 50 };
+  council.reply(1, signal);
+  expect(await council.roleInput(2, "sable")).toEqual({ ...orin, signal });
+  council.reply(2, { verdict: "NO_OBJECTION", strongest_counterargument });
+  await council.finish();
+});
 
 test("only delivered, eligible news can support a signal even when Mira selects excluded items", async ({
   council,
