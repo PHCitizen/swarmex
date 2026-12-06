@@ -45,6 +45,20 @@ const proposal = {
 };
 const strongest_counterargument = "The launch may already be priced in.";
 const reason = "Institutional access could increase demand.";
+const sauceObservation = {
+  priceUsd: 0.04,
+  volume24hUsd: 2_000_000,
+  marketCapUsd: 30_000_000,
+  fdvUsd: 40_000_000,
+  closes: [],
+} as const;
+const btcObservation = {
+  priceUsd: 90_000,
+  volume24hUsd: 30_000_000_000,
+  marketCapUsd: 1_800_000_000_000,
+  fdvUsd: 1_900_000_000_000,
+  closes: [],
+} as const;
 
 function openCouncil() {
   const calls: {
@@ -76,12 +90,16 @@ function openCouncil() {
     },
   };
   const market = { snapshot, signals: [] as AbortSignal[] };
+  const handoffs: unknown[] = [];
   const game = new Game({
     completion,
     isCompletionConfigured: () => true,
     readMarketSnapshot: async (signal) => {
       market.signals.push(signal);
       return market.snapshot;
+    },
+    onHandoff: (signal) => {
+      handoffs.push(signal);
     },
   });
   const feed = new SyntheticEventFeed();
@@ -138,6 +156,7 @@ function openCouncil() {
   return {
     calls,
     market,
+    handoffs,
     speeches,
     chat,
     tick,
@@ -209,12 +228,36 @@ for (const verdict of ["NO_OBJECTION", "BLOCK", "CAUTION"] as const) {
         expect.stringContaining("route liquidity"),
       ]),
     });
-    council.reply(1, { ...proposal, priced_in_pct: 60 });
+    council.reply(1, { signals: [{ ...proposal, priced_in_pct: 60 }] });
     const sable = await council.roleInput(2, "sable");
     expect(sable).toEqual({ ...orin, signal: proposal });
     council.reply(2, { verdict, strongest_counterargument });
+    if (verdict !== "BLOCK") {
+      const closing = await council.roleInput(3, "orin");
+      expect(closing).toEqual({
+        ...orin,
+        candidates: [
+          {
+            candidate_id: 1,
+            signal: proposal,
+            supported_for_swap: true,
+            review: { verdict, strongest_counterargument },
+          },
+        ],
+      });
+      council.reply(3, {
+        action: "SELECT",
+        candidate_id: 1,
+        asset: proposal.asset,
+        direction: proposal.direction,
+        ...(verdict === "CAUTION"
+          ? { objection_response: "Staking custody expands structural demand." }
+          : {}),
+        rationale: "Custody demand outweighs the objection.",
+      });
+    }
     await council.finish();
-    expect(council.calls).toHaveLength(3);
+    expect(council.calls).toHaveLength(verdict === "BLOCK" ? 3 : 4);
     expect(council.market.signals).toHaveLength(1);
     expect(council.speeches).toEqual([
       { agentId: "mira", text: `${news.title} (${source}): ${reason}` },
@@ -223,15 +266,140 @@ for (const verdict of ["NO_OBJECTION", "BLOCK", "CAUTION"] as const) {
       {
         agentId: "orin",
         text: expect.stringMatching(
-          verdict === "NO_OBJECTION" ? /received no objection/ : /^NO_TRADE:/,
+          verdict === "BLOCK" ? /^NO_TRADE:/ : /^Selected signal:/,
         ),
       },
     ]);
+    expect(council.handoffs).toHaveLength(verdict === "BLOCK" ? 0 : 1);
     expect(council.speeches[1].text).toContain("Priced in: not supported");
     expect(council.speeches[1].text).toContain("fully diluted valuation");
     expect(council.chat.current().dialogue).toEqual(council.speeches);
   });
 }
+
+test("Orin narrows up to three signals to one original candidate after Sable reviews each separately", async ({
+  council,
+}) => {
+  const observedAt = council.market.snapshot.observedAt;
+  council.market.snapshot = {
+    observedAt,
+    assets: {
+      "hedera-hashgraph": council.market.snapshot.assets["hedera-hashgraph"],
+      saucerswap: sauceObservation,
+      bitcoin: btcObservation,
+    },
+  };
+  const sauceProposal = {
+    ...proposal,
+    asset: "saucerswap",
+    direction: "SELL" as const,
+    thesis: "Staking shifts flows away from DEX emissions.",
+    confidence_0to1: 0.55,
+  };
+  const btcProposal = {
+    ...proposal,
+    asset: "bitcoin",
+    direction: "BUY" as const,
+    thesis: "Institutional custody spills over into BTC.",
+    confidence_0to1: 0.4,
+  };
+  await council.brief();
+  const orin = await council.roleInput(1, "orin");
+  council.reply(1, { signals: [proposal, sauceProposal, btcProposal] });
+
+  const sable1 = await council.roleInput(2, "sable");
+  expect(sable1).toEqual({ ...orin, signal: proposal });
+  council.reply(2, {
+    verdict: "CAUTION",
+    strongest_counterargument: "Fee capture could lag custody onboarding.",
+  });
+
+  const sable2 = await council.roleInput(3, "sable");
+  expect(sable2).toEqual({ ...orin, signal: sauceProposal });
+  council.reply(3, {
+    verdict: "BLOCK",
+    strongest_counterargument:
+      "News is about HBAR custody, not SAUCE emissions.",
+  });
+
+  const sable3 = await council.roleInput(4, "sable");
+  expect(sable3).toEqual({ ...orin, signal: btcProposal });
+  council.reply(4, {
+    verdict: "NO_OBJECTION",
+    strongest_counterargument:
+      "No direct thesis flaw, though BTC is not on SaucerSwap.",
+  });
+
+  const closing = await council.roleInput(5, "orin");
+  expect(closing.candidates).toEqual([
+    {
+      candidate_id: 1,
+      signal: proposal,
+      supported_for_swap: true,
+      review: {
+        verdict: "CAUTION",
+        strongest_counterargument: "Fee capture could lag custody onboarding.",
+      },
+    },
+    {
+      candidate_id: 2,
+      signal: sauceProposal,
+      supported_for_swap: true,
+      review: {
+        verdict: "BLOCK",
+        strongest_counterargument:
+          "News is about HBAR custody, not SAUCE emissions.",
+      },
+    },
+    {
+      candidate_id: 3,
+      signal: btcProposal,
+      supported_for_swap: false,
+      review: {
+        verdict: "NO_OBJECTION",
+        strongest_counterargument:
+          "No direct thesis flaw, though BTC is not on SaucerSwap.",
+      },
+    },
+  ]);
+  council.reply(5, {
+    action: "SELECT",
+    candidate_id: 1,
+    asset: proposal.asset,
+    direction: proposal.direction,
+    objection_response:
+      "Custody lockups reduce circulating supply regardless of short-term fees.",
+    rationale:
+      "HBAR is directly supported by the news and quotable on Hedera testnet.",
+  });
+  await council.finish();
+  expect(council.handoffs).toEqual([
+    expect.objectContaining({
+      candidateId: 1,
+      asset: "hedera-hashgraph",
+      swapAsset: "HBAR",
+      direction: "BUY",
+      thesis: proposal.thesis,
+      newsItem: {
+        sourceUrl: news.sourceUrl,
+        identity: news.identity,
+        sourceDisplayName: news.sourceDisplayName,
+        title: news.title,
+      },
+      review: {
+        verdict: "CAUTION",
+        strongestCounterargument: "Fee capture could lag custody onboarding.",
+        objectionResponse:
+          "Custody lockups reduce circulating supply regardless of short-term fees.",
+      },
+    }),
+  ]);
+  expect(council.speeches.at(-1)).toEqual({
+    agentId: "orin",
+    text: expect.stringContaining("Selected signal: BUY hedera-hashgraph"),
+  });
+  expect(council.chat.current().dialogue).toEqual(council.speeches);
+});
 
 test("Orin and Sable receive indicators, not the daily close series", async ({
   council,
@@ -262,9 +430,17 @@ test("Orin and Sable receive indicators, not the daily close series", async ({
   expect(orin.assets[0].market.indicators.rsi14).toBeNull();
   expect(orin.assets[0].market).not.toHaveProperty("closes");
   const signal = { ...proposal, priced_in_pct: 50 };
-  council.reply(1, signal);
+  council.reply(1, { signals: [signal] });
   expect(await council.roleInput(2, "sable")).toEqual({ ...orin, signal });
   council.reply(2, { verdict: "NO_OBJECTION", strongest_counterargument });
+  await council.roleInput(3, "orin");
+  council.reply(3, {
+    action: "SELECT",
+    candidate_id: 1,
+    asset: signal.asset,
+    direction: signal.direction,
+    rationale: "Supported signal.",
+  });
   await council.finish();
 });
 
@@ -280,7 +456,7 @@ test("only delivered, eligible news can support a signal even when Mira selects 
       title: news.title,
     }),
   ]);
-  council.reply(1, { ...proposal, news_item: 2 });
+  council.reply(1, { signals: [{ ...proposal, news_item: 2 }] });
   await council.finish();
   expect(council.speeches.at(-1)?.text).toMatch(/^NO_TRADE:.*news evidence/);
   expect(council.calls).toHaveLength(2);
@@ -331,7 +507,7 @@ test("a late Sable completion cannot speak or restart a timed-out Council", asyn
 }) => {
   await council.brief();
   await council.roleInput(1, "orin");
-  council.reply(1, proposal);
+  council.reply(1, { signals: [proposal] });
   await council.roleInput(2, "sable");
   await council.tick(44_999);
   expect(council.speeches).toHaveLength(2);
@@ -346,7 +522,334 @@ test("a late Sable completion cannot speak or restart a timed-out Council", asyn
     "orin",
     "orin",
   ]);
+  expect(council.handoffs).toEqual([]);
   expect(council.chat.current().dialogue).toEqual(council.speeches);
   expect(council.ended()).toBe(1);
   expect(council.calls).toHaveLength(3);
+});
+
+test("Orin can decline all candidates at proposal or closing without calling unnecessary roles", async ({
+  council,
+}) => {
+  await council.brief();
+  await council.roleInput(1, "orin");
+  council.reply(1, {
+    signals: [
+      {
+        asset: "hedera-hashgraph",
+        direction: "NO_TRADE",
+        reason: "Headline lacks concrete demand impact.",
+      },
+    ],
+  });
+  await council.finish();
+  expect(council.calls).toHaveLength(2);
+  expect(council.handoffs).toEqual([]);
+  expect(council.speeches.at(-1)).toEqual({
+    agentId: "orin",
+    text: "NO_TRADE: Headline lacks concrete demand impact.",
+  });
+});
+
+test("Orin declining all candidates after Sable review speaks NO_TRADE and produces no handoff", async ({
+  council,
+}) => {
+  await council.brief();
+  await council.roleInput(1, "orin");
+  council.reply(1, { signals: [proposal] });
+  await council.roleInput(2, "sable");
+  council.reply(2, { verdict: "CAUTION", strongest_counterargument });
+  await council.roleInput(3, "orin");
+  council.reply(3, {
+    action: "NO_TRADE",
+    reason: "The objection outweighs the expected upside.",
+  });
+  await council.finish();
+  expect(council.calls).toHaveLength(4);
+  expect(council.handoffs).toEqual([]);
+  expect(council.speeches.at(-1)).toEqual({
+    agentId: "orin",
+    text: "NO_TRADE: The objection outweighs the expected upside.",
+  });
+  expect(council.chat.current().dialogue).toEqual(council.speeches);
+});
+
+test("unsupported assets can be discussed by Orin and Sable but cannot reach the handoff", async ({
+  council,
+}) => {
+  council.market.snapshot = {
+    observedAt: council.market.snapshot.observedAt,
+    assets: {
+      bitcoin: btcObservation,
+    },
+  };
+  const btcSignal = {
+    ...proposal,
+    asset: "bitcoin",
+    thesis: "Institutional custody lifts BTC sentiment.",
+  };
+  await council.brief();
+  await council.roleInput(1, "orin");
+  council.reply(1, { signals: [btcSignal] });
+  await council.roleInput(2, "sable");
+  council.reply(2, {
+    verdict: "NO_OBJECTION",
+    strongest_counterargument: "Macro sensitivity remains high.",
+  });
+  const closing = await council.roleInput(3, "orin");
+  expect(closing.candidates[0].supported_for_swap).toBe(false);
+  council.reply(3, {
+    action: "SELECT",
+    candidate_id: 1,
+    asset: "bitcoin",
+    direction: "BUY",
+    rationale: "Attempting to hand off unsupported BTC.",
+  });
+  await council.finish();
+  expect(council.handoffs).toEqual([]);
+  expect(council.speeches).toEqual([
+    { agentId: "mira", text: `${news.title} (${source}): ${reason}` },
+    { agentId: "orin", text: expect.stringContaining(btcSignal.thesis) },
+    {
+      agentId: "sable",
+      text: "NO_OBJECTION: Macro sensitivity remains high.",
+    },
+    {
+      agentId: "orin",
+      text: expect.stringMatching(/^NO_TRADE:.*bitcoin.*not supported/),
+    },
+  ]);
+});
+
+for (const rejection of [
+  {
+    name: "a blocked candidate",
+    review: { verdict: "BLOCK", strongest_counterargument },
+    closing: {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: proposal.asset,
+      direction: proposal.direction,
+      rationale: "Trying to override Sable's block.",
+    },
+    pattern: /^NO_TRADE:.*blocked/,
+  },
+  {
+    name: "a CAUTION candidate without an objection response",
+    review: { verdict: "CAUTION", strongest_counterargument },
+    closing: {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: proposal.asset,
+      direction: proposal.direction,
+      rationale: "Ignoring the caution.",
+    },
+    pattern: /^NO_TRADE:.*respond to Sable's caution/,
+  },
+  {
+    name: "a CAUTION candidate with a blank objection response",
+    review: { verdict: "CAUTION", strongest_counterargument },
+    closing: {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: proposal.asset,
+      direction: proposal.direction,
+      objection_response: "   ",
+      rationale: "Blank response.",
+    },
+    pattern: /^NO_TRADE:/,
+  },
+  {
+    name: "an altered direction at closing",
+    review: { verdict: "NO_OBJECTION", strongest_counterargument },
+    closing: {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: proposal.asset,
+      direction: "SELL",
+      rationale: "Flipped direction.",
+    },
+    pattern: /^NO_TRADE:.*altered/,
+  },
+  {
+    name: "an altered asset at closing",
+    review: { verdict: "NO_OBJECTION", strongest_counterargument },
+    closing: {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: "saucerswap",
+      direction: proposal.direction,
+      rationale: "Substituted asset.",
+    },
+    pattern: /^NO_TRADE:.*altered/,
+  },
+  {
+    name: "an altered thesis at closing",
+    review: { verdict: "NO_OBJECTION", strongest_counterargument },
+    closing: {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: proposal.asset,
+      direction: proposal.direction,
+      thesis: "Rewritten thesis at the last second.",
+      rationale: "Changed thesis.",
+    },
+    pattern: /^NO_TRADE:.*altered/,
+  },
+  {
+    name: "a newly introduced candidate_id at closing",
+    review: { verdict: "NO_OBJECTION", strongest_counterargument },
+    closing: {
+      action: "SELECT",
+      candidate_id: 3,
+      asset: "saucerswap",
+      direction: "BUY",
+      rationale: "Invented new candidate.",
+    },
+    pattern: /^NO_TRADE:.*did not match an original candidate/,
+  },
+  {
+    name: "multiple closing selections or nested signal tampering",
+    review: { verdict: "NO_OBJECTION", strongest_counterargument },
+    closing: {
+      action: "SELECT",
+      candidate_id: 1,
+      signal: { asset: "saucerswap", direction: "SELL" },
+      rationale: "Nested override.",
+    },
+    pattern: /^NO_TRADE:/,
+  },
+] as const) {
+  test(`the handoff gate rejects ${rejection.name}`, async ({ council }) => {
+    const sauceSignal = {
+      ...proposal,
+      asset: "saucerswap",
+      direction: "SELL" as const,
+      thesis: "DEX volumes compress.",
+    };
+    council.market.snapshot = {
+      observedAt: council.market.snapshot.observedAt,
+      assets: {
+        ...council.market.snapshot.assets,
+        saucerswap: sauceObservation,
+      },
+    };
+    await council.brief();
+    await council.roleInput(1, "orin");
+    council.reply(1, { signals: [proposal, sauceSignal] });
+    await council.roleInput(2, "sable");
+    council.reply(2, rejection.review);
+    await council.roleInput(3, "sable");
+    council.reply(3, {
+      verdict: "NO_OBJECTION",
+      strongest_counterargument: "Minor liquidity risk.",
+    });
+    await council.roleInput(4, "orin");
+    council.reply(4, rejection.closing);
+    await council.finish();
+    expect(council.handoffs).toEqual([]);
+    expect(council.speeches.at(-1)?.text).toMatch(rejection.pattern);
+  });
+}
+
+for (const malformed of [
+  {
+    name: "more than three signals",
+    reply: {
+      signals: [
+        proposal,
+        { ...proposal, thesis: "Second." },
+        { ...proposal, thesis: "Third." },
+        { ...proposal, thesis: "Fourth." },
+      ],
+    },
+  },
+  {
+    name: "a swap pair instead of an asset signal",
+    reply: {
+      signals: [{ ...proposal, asset: "HBAR/USDC" }],
+    },
+  },
+  {
+    name: "an empty signals list",
+    reply: { signals: [] },
+  },
+  {
+    name: "a shortlist mixing a valid signal with an ungrounded one",
+    reply: {
+      signals: [proposal, { ...proposal, asset: "nonexistent-asset" }],
+    },
+  },
+  {
+    name: "a malformed JSON string",
+    raw: "{not valid json",
+  },
+] as const) {
+  test(`no eligible candidate is fabricated from ${malformed.name}`, async ({
+    council,
+  }) => {
+    await council.brief();
+    await council.roleInput(1, "orin");
+    if ("raw" in malformed) {
+      council.calls[1].resolve(malformed.raw ?? "");
+    } else {
+      council.reply(1, malformed.reply);
+    }
+    await council.finish();
+    expect(council.calls).toHaveLength(2);
+    expect(council.handoffs).toEqual([]);
+    expect(council.speeches.at(-1)?.text).toMatch(/^NO_TRADE:/);
+  });
+}
+
+test("a failed Sable review on the second candidate ends with NO_TRADE and skips closing", async ({
+  council,
+}) => {
+  await council.brief();
+  await council.roleInput(1, "orin");
+  council.reply(1, {
+    signals: [
+      proposal,
+      { ...proposal, direction: "SELL", thesis: "Alt view." },
+    ],
+  });
+  await council.roleInput(2, "sable");
+  council.reply(2, { verdict: "NO_OBJECTION", strongest_counterargument });
+  await council.roleInput(3, "sable");
+  council.calls[3].resolve(
+    JSON.stringify({ verdict: "MAYBE", strongest_counterargument }),
+  );
+  await council.finish();
+  expect(council.calls).toHaveLength(4);
+  expect(council.handoffs).toEqual([]);
+  expect(council.speeches.at(-1)?.text).toMatch(/^NO_TRADE: Sable/);
+});
+
+test("a late Orin closing completion cannot speak or hand off after timeout", async ({
+  council,
+}) => {
+  await council.brief();
+  await council.roleInput(1, "orin");
+  council.reply(1, { signals: [proposal] });
+  await council.roleInput(2, "sable");
+  council.reply(2, { verdict: "NO_OBJECTION", strongest_counterargument });
+  await council.roleInput(3, "orin");
+  await council.tick(44_999);
+  expect(council.speeches).toHaveLength(3);
+  await council.tick(1);
+  expect(council.speeches.at(-1)?.text).toMatch(
+    /^NO_TRADE:.*timed out.*Orin's closing choice/,
+  );
+  await council.finish();
+  council.reply(3, {
+    action: "SELECT",
+    candidate_id: 1,
+    asset: proposal.asset,
+    direction: proposal.direction,
+    rationale: "Too late.",
+  });
+  await council.tick(50_000);
+  expect(council.handoffs).toEqual([]);
+  expect(council.ended()).toBe(1);
+  expect(council.chat.current().dialogue).toEqual(council.speeches);
 });

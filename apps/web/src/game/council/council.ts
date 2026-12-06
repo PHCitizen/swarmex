@@ -8,6 +8,7 @@ import {
   debateTrade,
   firstDebateTurn,
   noTrade,
+  type TradeSignalHandoff,
 } from "./trade-debate";
 
 export const councilSeatingTimeoutMs = 30_000;
@@ -33,6 +34,7 @@ export type CouncilOptions = Readonly<{
   roster: readonly CouncilMember[];
   brieferAgentId: string;
   debate?: DebateOptions;
+  onHandoff?: (signal: TradeSignalHandoff) => void;
 }>;
 
 type PendingMove = Readonly<{
@@ -64,11 +66,13 @@ export class Council {
   readonly #roster: readonly CouncilMember[];
   readonly #brieferAgentId: string;
   readonly #debate: DebateOptions | undefined;
+  readonly #onHandoff: ((signal: TradeSignalHandoff) => void) | undefined;
   #events: Pick<AppEvent, "addEventListener" | "dispatchEvent"> | undefined;
   #state: CouncilState = { phase: "idle" };
 
-  constructor({ roster, brieferAgentId, debate }: CouncilOptions) {
+  constructor({ roster, brieferAgentId, debate, onHandoff }: CouncilOptions) {
     this.#debate = debate;
+    this.#onHandoff = onHandoff;
     this.#roster = roster;
     this.#brieferAgentId = brieferAgentId;
   }
@@ -227,7 +231,7 @@ export class Council {
 
   #showLine(
     debate: DebateState,
-    { agentId, text, closesDebate, nextTurn }: DebateLine,
+    { agentId, text, closesDebate, nextTurn, handoff }: DebateLine,
   ): void {
     debate.turn = closesDebate ? "closing" : "speaking";
     debate.waitingFor = nextTurn ?? "the closing outcome";
@@ -238,6 +242,7 @@ export class Council {
       text,
       durationMs: councilBriefingDurationMs,
     });
+    if (handoff) this.#onHandoff?.(handoff);
   }
 
   #startBriefing(meeting: CouncilStart): void {

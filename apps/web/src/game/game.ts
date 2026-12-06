@@ -7,7 +7,7 @@ import {
   newsReaderAgentId,
 } from "./character/news-reader/news-reader";
 import type { ChatCompletion } from "./completion/chat-completion";
-import { Council } from "./council/council";
+import { Council, type CouncilOptions } from "./council/council";
 import type { DebateOptions } from "./council/trade-debate";
 import { NewsCity } from "./news/news-city";
 
@@ -15,6 +15,7 @@ export type GameOptions = Readonly<{
   completion?: ChatCompletion;
   readMarketSnapshot?: DebateOptions["readMarketSnapshot"];
   isCompletionConfigured?: () => boolean;
+  onHandoff?: CouncilOptions["onHandoff"];
 }>;
 
 const regularCharacters = [
@@ -67,6 +68,7 @@ export class Game {
     this.#council = new Council({
       roster: councilRoster,
       brieferAgentId: newsReaderAgentId,
+      onHandoff: options.onHandoff,
       debate:
         options.completion && options.readMarketSnapshot
           ? {
