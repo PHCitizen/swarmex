@@ -8,6 +8,8 @@ import {
 } from "./character/news-reader/news-reader";
 import type { ChatCompletion } from "./completion/chat-completion";
 import { Council } from "./council/council";
+import { MarketDelivery } from "./market/market-delivery";
+import { DeliveryTraffic } from "./news/delivery-traffic";
 import { NewsCity } from "./news/news-city";
 
 export type GameOptions = Readonly<{
@@ -50,7 +52,9 @@ export class Game {
       new Character(name, agentId, start, findPath),
   );
 
-  readonly news = new NewsCity();
+  readonly #traffic = new DeliveryTraffic();
+  readonly news = new NewsCity(this.#traffic);
+  readonly market = new MarketDelivery(this.#traffic);
   readonly newsReader: NewsReader;
   readonly inhabitants: readonly (NewsReader | Character)[];
   readonly #council: Council;
@@ -76,7 +80,9 @@ export class Game {
     );
     const disconnectCouncil = this.#council.connect(events);
     const disconnectNews = this.news.connect(events);
+    const disconnectMarket = this.market.connect(events);
     return () => {
+      disconnectMarket();
       disconnectNews();
       disconnectCouncil();
       for (const disconnect of disconnectInhabitants) disconnect();
@@ -87,5 +93,6 @@ export class Game {
     for (const inhabitant of this.inhabitants) inhabitant.advance(elapsedMs);
     this.#council.advance(elapsedMs);
     this.news.advance(elapsedMs);
+    this.market.advance(elapsedMs);
   }
 }

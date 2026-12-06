@@ -12,7 +12,7 @@ import { EventChatCompletion } from "./game/completion/event-chat-completion";
 import { SyntheticEventFeed } from "./game/events/event-feed";
 import { startNewsStream } from "./game/news/news-stream";
 import { mountGame } from "./game-session";
-import { SpotPricesSession } from "./market/spot-prices";
+import { readSpotPrices, SpotPricesSession } from "./market/spot-prices";
 import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
 import { createSwapSession } from "./swap/swap-session";
@@ -36,7 +36,17 @@ function App() {
   const { completion: completionSettings, signing } = settings;
   const [swap] = useState(() => createSwapSession({ signing }));
   const [treasury] = useState(() => new PortfolioSession());
-  const [spotPrices] = useState(() => new SpotPricesSession());
+  const [spotPrices] = useState(
+    () =>
+      new SpotPricesSession((signal) =>
+        readSpotPrices(signal, fetch, () =>
+          feed.dispatchEvent({
+            type: "market:requested",
+            provider: "coingecko",
+          }),
+        ),
+      ),
+  );
   const [ready, setReady] = useState(false);
   const [chat, setChat] = useState<CouncilChatSession | null>(null);
 
@@ -73,17 +83,6 @@ function App() {
   }, [signing, treasury]);
 
   useEffect(() => {
-    void spotPrices.load();
-    const refresh = window.setInterval(() => {
-      void spotPrices.load();
-    }, 60_000);
-    return () => {
-      window.clearInterval(refresh);
-      spotPrices.cancel();
-    };
-  }, [spotPrices]);
-
-  useEffect(() => {
     const parent = host.current;
     if (!parent) return;
 
@@ -94,7 +93,13 @@ function App() {
       events: feed,
       settings: () => completionSettings.current(),
       swap,
-      coingeckoReview: createCoinGeckoReview(signing),
+      coingeckoReview: createCoinGeckoReview(signing, {
+        onMarketRequest: () =>
+          feed.dispatchEvent({
+            type: "market:requested",
+            provider: "coingecko",
+          }),
+      }),
     });
     let disposed = false;
     let stopNewsStream: (() => void) | undefined;
@@ -115,6 +120,7 @@ function App() {
       () => {
         if (disposed) return;
         stopNewsStream = startNewsStream(feed);
+        void spotPrices.load();
         if (import.meta.env.DEV) setReady(true);
       },
       {
@@ -134,6 +140,17 @@ function App() {
       setReady(false);
     };
   }, [feed, completionSettings, signing, treasury, swap, spotPrices]);
+
+  // The first load runs when the scene and event feed are ready.
+  useEffect(() => {
+    const refresh = window.setInterval(() => {
+      void spotPrices.load();
+    }, 60_000);
+    return () => {
+      window.clearInterval(refresh);
+      spotPrices.cancel();
+    };
+  }, [spotPrices]);
 
   return (
     <main>
