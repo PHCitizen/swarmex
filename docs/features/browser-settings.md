@@ -7,3 +7,5 @@ To restore all three credentials on reload, check **Remember credentials on this
 To remove the stored credentials, uncheck the box and select **Save**. They remain usable on the current page but won't be restored on reload. Closing Settings without saving doesn't change the stored credentials.
 
 Requesting a [CoinGecko wallet review](coingecko-agent.md) can save short notes in this browser independently of credential storage. The notes are keyed by a hash of the reviewer and selected account, not by a stored account ID. Clear this site's browser data to remove notes.
+
+Under **Council Settings**, you can also edit **Tess memory (recommendation notes)** scoped to the selected testnet wallet. Switching wallets does not copy notes across, Tess only reads her own memory without write access, and Settings discloses that Tess's notes may be sent to the configured completion provider during an automatic meeting.

@@ -1,6 +1,8 @@
 import * as t from "@sinclair/typebox";
 import { Check } from "@sinclair/typebox/value";
+import type { Events } from "@swarmex/events";
 import type { ChatMessage } from "../../completion/chat-completion";
+import { parseCompletionJson } from "../../completion/parse-completion-json";
 import type { MailboxItem } from "../../news/mailbox";
 
 const qualifyingHeadlineSchema = t.Object({
@@ -42,12 +44,6 @@ function cleanText(value: string): string {
   return value.trim().replace(/\s+/g, " ");
 }
 
-function unwrapJsonFence(raw: string): string {
-  const trimmed = raw.trim();
-  const match = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-  return match ? match[1].trim() : trimmed;
-}
-
 export function buildNewsReviewMessages(
   batch: readonly MailboxItem[],
 ): readonly ChatMessage[] {
@@ -69,7 +65,7 @@ export function buildNewsReviewMessages(
 export function parseNewsReviewResponse(raw: string): NewsReviewResult {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(unwrapJsonFence(raw));
+    parsed = parseCompletionJson(raw);
   } catch {
     return { status: "invalid", reason: "Review output is not valid JSON." };
   }
@@ -109,6 +105,35 @@ export function parseNewsReviewResponse(raw: string): NewsReviewResult {
     summary,
     qualifyingHeadlines: items,
   };
+}
+
+// Match the model's relevance selections back to the delivered items. Where
+// labels conflict for an indistinguishable headline, don't use it as evidence.
+export function selectEligibleNews(
+  batch: readonly MailboxItem[],
+  selections: readonly QualifyingHeadline[],
+): NonNullable<Extract<Events, { type: "council:start" }>["eligibleNews"]> {
+  return selections.flatMap(({ source, headline }) => {
+    const items = batch.filter(
+      ({ sourceDisplayName, title }) =>
+        cleanText(sourceDisplayName) === source &&
+        cleanText(title) === headline,
+    );
+    if (
+      items.some(
+        ({ verificationStatus }) =>
+          verificationStatus === "UNCONFIRMED" ||
+          verificationStatus === "FALSE",
+      )
+    )
+      return [];
+    return items.map(({ sourceUrl, identity, sourceDisplayName, title }) => ({
+      sourceUrl,
+      identity,
+      sourceDisplayName,
+      title,
+    }));
+  });
 }
 
 /** Formats qualifying headlines and their market relevance for a Council briefing. */

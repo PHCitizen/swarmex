@@ -4,7 +4,7 @@ Status: implemented (independent News Reader office, Mailbox batching and review
 
 Mira is an independent inhabitant, not part of the regular Character roster. Her behavior and state belong under `apps/web/src/game/character/news-reader/`. Her office replaces the upper-right construction room and contains a desk and a bed. See the [Game glossary](../../contexts/game/GLOSSARY.md).
 
-Mira sleeps at the bed when Completion Settings are incomplete, even if the game has a completion adapter. Saving complete settings wakes her on the next game update. While the scripted Council still exists, explicitly queued moves and speech can take her away from the bed; when the queue empties without a configured provider, she returns to sleep.
+Mira sleeps at the bed when Completion Settings are incomplete, even if the game has a completion adapter. Saving complete settings wakes her on the next game update. Explicitly queued moves and speech can take her away from the bed; when the queue empties without a configured provider, she returns to sleep.
 
 ## Delivery and review
 
@@ -16,6 +16,6 @@ Mira sleeps at the bed when Completion Settings are incomplete, even if the game
 ## Council briefing
 
 - A batch with no qualifying headlines ends the pickup task without calling a Council. Otherwise, Mira emits one `council:start` with a `headlines` string containing the qualifying headlines and why they matter. This replaces the scripted Council demo and joke.
-- Orin and Sable go to their existing seats; Mira takes her own seat on arrival without rejoining the regular roster. Once all three are seated, Mira displays the briefing for five seconds, then emits `council:end`. There is no generated discussion or automatic return-to-desk trip.
-- Other tasks, including moves for Mira, wait until the review finishes without a Council or the Council ends.
+- The five Characters take their seats. Once everyone is seated, Mira displays the briefing for five seconds before the [Trade Council](trade-council.md) begins. The meeting ends with `council:end`; there is no automatic return-to-desk trip.
+- Other tasks, including moves for Mira, wait until the review finishes without a Council or the Council ends. New deliveries wait in the Mailbox through the meeting and Mira's configured post-meeting sleep.
 - If completion fails or returns an invalid result, or Council seating fails or takes longer than 30 seconds, put the original batch back ahead of newer unread items and release Mira’s task. Emit `council:end` only if a Council had started. Do not retry immediately; wait for a later delivery or wake-up.
