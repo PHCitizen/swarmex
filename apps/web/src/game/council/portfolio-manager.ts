@@ -122,7 +122,8 @@ const proposalPrompt = [
   "You are Tess, the Council Portfolio Manager.",
   `Evaluate the surviving trade signal against the selected wallet's supported testnet holdings (HBAR, WHBAR, SAUCE, USDC) and market prices, and propose up to ${maxBatchAlternatives} swap alternatives to quote in one batch (or NO_TRADE).`,
   "All alternatives must satisfy the same surviving signal without altering its asset or direction. For BUY, tickerTo must be signal.swapAsset; for SELL, tickerFrom must be signal.swapAsset.",
-  "For each alternative, choose a counterpart token from HBAR, WHBAR, SAUCE, or USDC with a distinct underlying asset (HBAR and WHBAR share the same underlying asset) and a positive decimal input amount strictly below the wallet's balance of tickerFrom within tickerFrom's decimal precision.",
+  "For each alternative, choose a counterpart token from HBAR, WHBAR, SAUCE, or USDC with a distinct underlying asset (HBAR and WHBAR share the same underlying asset).",
+  "Size each alternative using tickerFrom's holding: amount must be a positive decimal no greater than maxInputAmount and within that token's decimal precision. maxInputAmount is already one smallest unit below balance when positive. Never use the full balance or round the maximum up. A maxInputAmount of zero means the token cannot fund the swap.",
   memoryContextRule,
   'Return {alternatives: [{action: "BUY" | "SELL", tickerFrom: string, tickerTo: string, amount: string, rationale: string}]} or {action: "NO_TRADE", reason: string}.',
 ].join(" ");
@@ -543,6 +544,10 @@ export async function recommendTrade(
       ...(asset.native ? {} : { tokenId: asset.id }),
       balance: formatExactUnits(units, asset.decimals),
       balanceSmallestUnits: units.toString(),
+      maxInputAmount: formatExactUnits(
+        units > 0n ? units - 1n : 0n,
+        asset.decimals,
+      ),
     };
   });
   const market = {
