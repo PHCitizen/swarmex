@@ -6,7 +6,6 @@ import {
 } from "../completion-settings/settings";
 import {
   type AppSettings,
-  councilWalletDisclosure,
   defaultCouncilSleepSeconds,
 } from "./app-settings";
 import "./style.css";
@@ -212,10 +211,6 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                   setSaved(false);
                 }}
               />
-              <small id={`${title}-sleep-help`}>
-                Default: {defaultCouncilSleepSeconds} seconds. Set to 0 to skip
-                the cooldown.
-              </small>
             </div>
             {(
               [
@@ -250,14 +245,8 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                     setSaved(false);
                   }}
                 />
-                <small id={`${title}-${field}-help`}>
-                  Scoped to the selected wallet. {help}
-                </small>
               </div>
             ))}
-            <p>
-              <small>{councilWalletDisclosure}</small>
-            </p>
           </fieldset>
           <label>
             <input

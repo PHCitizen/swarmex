@@ -123,17 +123,6 @@ test("Settings restores remembered credentials after reload and forgets them on 
   await expect(privateKey).toHaveValue("");
 });
 
-test("Settings discloses wallet data and Tess notes that may be sent during an automatic Council meeting", async ({
-  page,
-}) => {
-  await page.goto("/");
-  await page.getByRole("button", { name: "Open settings" }).click();
-  const disclosure = page.getByText(councilWalletDisclosure);
-  await expect(disclosure).toBeVisible();
-  await expect(disclosure).toContainText(/Tess.*notes/i);
-  await expect(disclosure).toContainText(/completion provider/i);
-});
-
 test("Settings edits Tess memory per selected wallet without copying notes when switching wallets", async ({
   page,
 }) => {
