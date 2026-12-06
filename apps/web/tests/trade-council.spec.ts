@@ -1364,8 +1364,9 @@ function openPortfolioCouncil(options?: {
   };
 }
 
-async function recommendFourHbar(
+async function recommendHbarSale(
   council: ReturnType<typeof openPortfolioCouncil>,
+  amount = "4",
 ) {
   await council.surviveDebate("SELL");
   await council.roleInput(4, "tess");
@@ -1375,7 +1376,7 @@ async function recommendFourHbar(
         action: "SELL",
         tickerFrom: "HBAR",
         tickerTo: "USDC",
-        amount: "4",
+        amount,
         rationale: "Reduce exposure.",
       },
     ],
@@ -1396,13 +1397,13 @@ test("Ward sees a 40% input share and only the selected quote and Ward's rules, 
     wardMemory: { read: () => rules },
   });
   try {
-    await recommendFourHbar(council);
+    await recommendHbarSale(council);
     expect(await council.roleInput(6, "ward")).toEqual({
       rules,
       tickerFrom: "HBAR",
       tickerTo: "USDC",
       amount: "4",
-      inputBalanceSharePct: 40,
+      inputBalanceSharePct: "40",
       quote: {
         amountOut: "100",
         minAmountOut: "99.5",
@@ -1417,7 +1418,11 @@ test("Ward sees a 40% input share and only the selected quote and Ward's rules, 
           messages.every(({ content }) => !content.includes(rules)),
         ),
     ).toBe(true);
-    council.reply(6, { verdict: "PASS", rationale: "40% is below my limit." });
+    council.reply(6, {
+      verdict: "PASS",
+      informationSufficient: true,
+      rationale: "40% is below my limit.",
+    });
     await council.finish();
     expect(council.speeches.at(-1)).toEqual({
       agentId: "ward",
@@ -1433,6 +1438,30 @@ test("Ward sees a 40% input share and only the selected quote and Ward's rules, 
       confirmation: undefined,
       attempt: undefined,
       canExecute: false,
+    });
+  } finally {
+    council.close();
+  }
+});
+
+test("Ward sees a sale one tinybar above half as greater than 50% even for large balances", async () => {
+  const council = openPortfolioCouncil({
+    balances: { tinybars: 18_014_398_509_481_984n, tokens: [] },
+    wardMemory: { read: () => "Flag sales above half my HBAR balance." },
+  });
+  try {
+    await recommendHbarSale(council, "90071992.54740993");
+    const input = await council.roleInput(6, "ward");
+    expect(input.inputBalanceSharePct).toBe("50.000000000000005551115123");
+    council.reply(6, {
+      verdict: "REVIEW_REQUIRED",
+      informationSufficient: true,
+      rationale: "The sale uses more than half.",
+    });
+    await council.finish();
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "ward",
+      text: "REVIEW_REQUIRED: The sale uses more than half.",
     });
   } finally {
     council.close();
@@ -1468,6 +1497,7 @@ test("Ward does not read rules or review when Tess says NO_TRADE", async () => {
 for (const failure of [
   "missing rules",
   "invalid verdict",
+  "insufficient information",
   "provider failure",
   "timeout",
   "wallet switch",
@@ -1475,19 +1505,31 @@ for (const failure of [
   test(`Ward defaults to REVIEW_REQUIRED on ${failure} without retracting Tess's quote`, async () => {
     const council = openPortfolioCouncil({
       wardMemory: {
-        read: () =>
-          failure === "missing rules" ? " " : "Flag sales over half.",
+        read: () => {
+          if (failure === "missing rules") return " ";
+          if (failure === "insufficient information")
+            return "Flag a sale if it leaves me with more USDC than HBAR.";
+          return "Flag sales over half.";
+        },
       },
     });
     try {
-      await recommendFourHbar(council);
+      await recommendHbarSale(council);
       const quoteSpeech = council.speeches.at(-1);
       if (failure !== "missing rules") await council.roleInput(6, "ward");
       switch (failure) {
         case "invalid verdict":
           council.reply(6, {
             verdict: "APPROVED",
+            informationSufficient: true,
             rationale: "Execute immediately.",
+          });
+          break;
+        case "insufficient information":
+          council.reply(6, {
+            verdict: "PASS",
+            informationSufficient: false,
+            rationale: "I do not have both token balances.",
           });
           break;
         case "provider failure":
@@ -1504,7 +1546,10 @@ for (const failure of [
       await council.finish();
       expect(council.speeches.at(-1)).toEqual({
         agentId: "ward",
-        text: expect.stringMatching(/^REVIEW_REQUIRED: \S/),
+        text:
+          failure === "insufficient information"
+            ? "REVIEW_REQUIRED: I do not have both token balances."
+            : expect.stringMatching(/^REVIEW_REQUIRED: \S/),
       });
       expect(council.chat.current().dialogue.at(-2)).toEqual(quoteSpeech);
       expect(council.quoteRequests).toHaveLength(1);
@@ -1512,7 +1557,11 @@ for (const failure of [
 
       if (failure === "timeout" || failure === "wallet switch") {
         const speeches = [...council.speeches];
-        council.reply(6, { verdict: "PASS", rationale: "Late result." });
+        council.reply(6, {
+          verdict: "PASS",
+          informationSufficient: true,
+          rationale: "Late result.",
+        });
         await council.tick(1_000);
         expect(council.speeches).toEqual(speeches);
       }
@@ -1527,7 +1576,7 @@ test("switching away and back during Tess's speech does not send the old quote t
     wardMemory: { read: () => "Flag sales over half." },
   });
   try {
-    await recommendFourHbar(council);
+    await recommendHbarSale(council);
     council.setWallet("0.0.5252");
     council.setWallet("0.0.4242");
     await council.finish();

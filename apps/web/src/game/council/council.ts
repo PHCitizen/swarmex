@@ -1,5 +1,6 @@
 import type { Events } from "@swarmex/events";
 import type { AppEvent } from "../../app-event";
+import type { ReadonlyCouncilMemory } from "../../settings/council-memory";
 import type { Position } from "../building/building";
 import { createMoveId } from "../character/move-id";
 import {
@@ -47,7 +48,7 @@ type PortfolioState = {
 type WalletCouncilOptions = PortfolioManagerOptions &
   Readonly<{
     selectedWallet: SelectedWallet;
-    wardMemory?: Parameters<typeof reviewRecommendation>[1];
+    wardMemory?: ReadonlyCouncilMemory;
   }>;
 
 const walletChanged = "The selected wallet changed.";
@@ -315,12 +316,7 @@ export class Council {
     debate.handoff = handoff;
     debate.waitingFor = nextTurn ?? "the closing outcome";
     debate.remainingMs = councilBriefingDurationMs;
-    this.#events?.dispatchEvent({
-      type: "character:speak",
-      agentId,
-      text,
-      durationMs: councilBriefingDurationMs,
-    });
+    this.#speak(agentId, text);
     if (handoff) this.#onHandoff?.(handoff);
   }
 
@@ -386,12 +382,7 @@ export class Council {
     portfolio.turn = "recommendation";
     portfolio.recommendation = recommendation;
     portfolio.remainingMs = councilBriefingDurationMs;
-    this.#events?.dispatchEvent({
-      type: "character:speak",
-      agentId,
-      text,
-      durationMs: councilBriefingDurationMs,
-    });
+    this.#speak(agentId, text);
     if (recommendation) this.#onRecommendation?.(recommendation);
   }
 
@@ -425,12 +416,7 @@ export class Council {
   #showVerdict(portfolio: PortfolioState, text: string): void {
     portfolio.turn = "verdict";
     portfolio.remainingMs = councilBriefingDurationMs;
-    this.#events?.dispatchEvent({
-      type: "character:speak",
-      agentId: "ward",
-      text,
-      durationMs: councilBriefingDurationMs,
-    });
+    this.#speak("ward", text);
   }
 
   #startBriefing(meeting: CouncilStart): void {
@@ -440,10 +426,14 @@ export class Council {
       remainingMs: councilBriefingDurationMs,
       justStarted: true,
     };
+    this.#speak(this.#brieferAgentId, meeting.headlines);
+  }
+
+  #speak(agentId: string, text: string): void {
     this.#events?.dispatchEvent({
       type: "character:speak",
-      agentId: this.#brieferAgentId,
-      text: meeting.headlines,
+      agentId,
+      text,
       durationMs: councilBriefingDurationMs,
     });
   }

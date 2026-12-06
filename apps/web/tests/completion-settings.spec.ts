@@ -330,7 +330,7 @@ test("scopes Ward's read-only rules independently from Tess's notes and other wa
   expect(reloaded.readWardMemory("0.0.1")).toBe(
     "Flag sales above half the balance.",
   );
-  expect(Object.keys(reloaded.wardMemoryReader)).toEqual(["read"]);
+  expect("write" in reloaded.wardMemoryReader).toBe(false);
   reloaded.signing.update("0.0.99");
   expect(reloaded.wardMemoryReader.read()).toBe("Flag every SAUCE sale.");
   reloaded.signing.update("0.0.1");

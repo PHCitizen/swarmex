@@ -55,7 +55,7 @@ export type PortfolioRecommendation = Readonly<{
   tickerFrom: SupportedSwapAsset;
   tickerTo: SupportedSwapAsset;
   amount: string;
-  inputBalanceSharePct: number;
+  inputBalanceSharePct: string;
   quote: SwapQuote & { mode: "exact-in" };
   rationale: string;
 }>;
@@ -147,6 +147,15 @@ function formatExactUnits(units: bigint, decimals: number): string {
   return fraction
     ? `${padded.slice(0, split)}.${fraction}`
     : padded.slice(0, split);
+}
+
+function balanceSharePct(inputUnits: bigint, balanceUnits: bigint): string {
+  // Keep enough decimal places to distinguish a single smallest unit at
+  // Hedera's signed 64-bit amount limit without floating-point rounding.
+  const decimals = 24;
+  const scaledShare =
+    (inputUnits * 100n * 10n ** BigInt(decimals)) / balanceUnits;
+  return formatExactUnits(scaledShare, decimals);
 }
 
 function parseTokenUnits(amount: string, decimals: number): bigint | null {
@@ -645,8 +654,10 @@ export async function recommendTrade(
     tickerFrom: selected.fromAsset.symbol,
     tickerTo: selected.toAsset.symbol,
     amount: selected.quote.amountIn,
-    inputBalanceSharePct:
-      (Number(selected.amountUnits) / Number(selected.balanceUnits)) * 100,
+    inputBalanceSharePct: balanceSharePct(
+      selected.amountUnits,
+      selected.balanceUnits,
+    ),
     quote: selected.quote,
     rationale: decision.rationale,
   };

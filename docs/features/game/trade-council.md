@@ -10,11 +10,11 @@ The recommendation defaults to `NO_TRADE`. Tess alone reads the selected Hedera 
 
 The supported swap assets are HBAR, WHBAR, SAUCE, and testnet USDC. The Council can discuss other assets but cannot recommend swaps it cannot quote. Limit orders are out of scope.
 
-Tess and Ward each have separate, wallet-scoped memory shown in Settings for the selected wallet. Only the user can edit it; both Characters have read-only access to their own memory. A wallet switch discards the pending recommendation. Tess uses hers as context for recommendations, not as current evidence or a way around Council rules. Ward uses theirs as review rules.
+Tess and Ward each have separate, wallet-scoped memory shown in Settings for the selected wallet. Only the user can edit it; both Characters have read-only access to their own memory. A wallet switch discards a pending Tess result. If Tess already spoke, her quote remains historical dialogue, but the switch invalidates any pending Ward review, even if the user switches back. Tess uses hers as context for recommendations, not as current evidence or a way around Council rules. Ward uses theirs as review rules.
 
 Settings disclose that automated Council meetings may send the holdings and memory needed by each role to the configured model provider. Ward receives the proposed pair, input amount, quote details, and share of the input-token balance used, not the full wallet.
 
-Ward reviews Tess’s actionable recommendation after a quote is available and returns `{ verdict: PASS | REVIEW_REQUIRED, rationale }`. `PASS` means no concern was found under the configured rules, not that the user approved a swap. `REVIEW_REQUIRED` shows the reason next to the recommendation and quote. If Ward has no configured rules, lacks the information needed to evaluate a rule, or cannot finish the review, the result is `REVIEW_REQUIRED`.
+Ward reviews Tess’s actionable recommendation after a quote is available and reports whether the evidence was sufficient and speaks a `PASS` or `REVIEW_REQUIRED` verdict with a rationale. `PASS` means no concern was found under the configured rules, not that the user approved a swap. `REVIEW_REQUIRED` shows the reason next to the recommendation and quote. If Ward has no configured rules, lacks the information needed to evaluate a rule, or cannot finish the review, the result is `REVIEW_REQUIRED`.
 
 The Characters speak on the floor, and Council chat logs those same lines verbatim. No extra completion summarizes or rewrites the dialogue.
 
