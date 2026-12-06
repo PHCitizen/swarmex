@@ -604,6 +604,80 @@ test("Ward-reviewed quote ignores REJECT/missing quotes, expires without refresh
   }
 });
 
+test("a live Council PASS reaches signing validation with Ward's exact quote", async () => {
+  const settings = new AppSettings();
+  const accountId = "0.0.42";
+  const rules = "Ask for approval when spending more than 0.5 HBAR.";
+  settings.save(
+    { baseUrl: "https://api.example.com/v1", model: "test", apiKey: "test" },
+    accountId,
+    "not-a-signing-key",
+    false,
+    { sleepSeconds: 30, wardMemory: rules, autoSpend: true },
+  );
+  const session = new SwapEntries({
+    signing: settings.signing,
+    autoSpend: settings.autoSpendPolicy,
+  });
+  const originalFetch = globalThis.fetch;
+  const pool = "0x37814edc1ae88cf27c0c346648721fb04e7e0ae7";
+  const word = (value: number) => value.toString(16).padStart(64, "0");
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.endsWith(`/accounts/${accountId}`)) {
+      // Stop before any transaction can be submitted.
+      return Response.json({ account: accountId, key: null });
+    }
+    if (url.endsWith("/contracts/0.0.2661057")) {
+      return Response.json({ contract_id: "0.0.2661057", evm_address: pool });
+    }
+    if (url.endsWith("/contracts/call")) {
+      const { to } = JSON.parse(String(init?.body));
+      if (to.endsWith("1243ee")) {
+        return Response.json({
+          result: `0x${pool.slice(2).padStart(64, "0")}`,
+        });
+      }
+      if (to.endsWith("1535b2")) {
+        return Response.json({
+          result: `0x${[600396381, 128, 160, 0, 0, 0].map(word).join("")}`,
+        });
+      }
+    }
+    throw new Error("Unexpected testnet request");
+  };
+  try {
+    const reviewedQuote = await session.quoteForCouncil({
+      from: "SAUCE",
+      to: "HBAR",
+      mode: "exact-in",
+      amount: "315.275817",
+    });
+    expect(session.current().entries).toEqual([]);
+    expect(
+      session.addWardReview({
+        accountId,
+        verdict: "PASS",
+        rationale: "The swap spends no HBAR.",
+        quote: reviewedQuote,
+        rules,
+      }),
+    ).toBeDefined();
+    expect(session.current().selected?.state.activeQuote).toBe(reviewedQuote);
+    await expect
+      .poll(() => session.current().selected?.state.attempt)
+      .toEqual({
+        status: "failed",
+        message:
+          "Enter the matching ED25519 or ECDSA private key for this testnet account.",
+        transactions: [],
+      });
+  } finally {
+    globalThis.fetch = originalFetch;
+    session.dispose();
+  }
+});
+
 test("auto-spend executes a live PASS without disturbing manual reviews, ignores duplicates, and does not promote prior PASS or REVIEW_REQUIRED", async () => {
   const settings = new AppSettings();
   const completionConfig = {
