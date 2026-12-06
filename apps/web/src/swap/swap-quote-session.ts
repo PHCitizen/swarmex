@@ -26,8 +26,13 @@ export class SwapQuoteSession {
     for (const listener of this.#listeners) listener();
   }
 
-  invalidate() {
+  /** Ignore an in-flight response while retaining the visible quote. */
+  discardPending() {
     this.#revision++;
+  }
+
+  invalidate() {
+    this.discardPending();
     this.#publish({ status: "idle" });
   }
 

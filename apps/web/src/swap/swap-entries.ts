@@ -30,17 +30,20 @@ type Entry = Readonly<{
 export class SwapEntries {
   readonly #client: SwapClient;
   readonly #signing: SigningSession;
-  readonly #now?: () => number;
+  readonly #quoteOptions: Pick<SwapSessionOptions, "now" | "autoRefreshMs">;
   readonly #entries = new Map<string, Entry>();
   readonly #listeners = new Set<() => void>();
   #selectedId?: string;
   #nextId = 0;
   #view: SwapEntriesView = { entries: [] };
 
-  constructor(options: Omit<SwapSessionOptions, "autoRefreshMs"> = {}) {
+  constructor(options: SwapSessionOptions = {}) {
     this.#client = options.client ?? createSaucerSwap({ network: "testnet" });
     this.#signing = options.signing ?? new SigningSession();
-    this.#now = options.now;
+    this.#quoteOptions = {
+      now: options.now,
+      autoRefreshMs: options.autoRefreshMs,
+    };
   }
 
   get supportedAssets() {
@@ -83,20 +86,24 @@ export class SwapEntries {
     const session = new SwapSession({
       client: this.#client,
       signing: this.#signing,
-      now: this.#now,
-      autoRefreshMs: false,
+      ...this.#quoteOptions,
     });
     const terms = Object.freeze({ ...request });
     const unsubscribe = session.subscribe(this.#notify);
     this.#entries.set(id, { id, request: terms, session, unsubscribe });
     this.#selectedId ??= id;
+    session.setAutoRefreshEnabled(this.#selectedId === id);
     await session.quote(terms);
     return { id, quoteState: session.current().quoteState };
   }
 
   select(id: string) {
     if (id === this.#selectedId || !this.#entries.has(id)) return;
+    const previousId = this.#selectedId;
     this.#selectedId = id;
+    if (previousId !== undefined)
+      this.#entries.get(previousId)?.session.setAutoRefreshEnabled(false);
+    this.#entries.get(id)?.session.setAutoRefreshEnabled(true);
     this.#notify();
   }
 

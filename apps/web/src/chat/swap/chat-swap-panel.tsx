@@ -44,7 +44,7 @@ export function ChatSwapPanel({ session }: { session: SwapEntries }) {
   );
   if (!selected) return null;
   const { id: entryId, state: swap } = selected;
-  const { quoteState, activeQuote, confirmation, attempt } = swap;
+  const { quoteState, activeQuote, refreshing, confirmation, attempt } = swap;
 
   return (
     <section aria-label="Chat swaps">
@@ -67,12 +67,12 @@ export function ChatSwapPanel({ session }: { session: SwapEntries }) {
         <p>Quote unavailable: {quoteState.message}</p>
       )}
       {quoteState.status === "expired" && (
-        <p>Quote expired. Ask for a fresh quote.</p>
+        <p>Quote expired. Wait for updated terms or ask for a fresh quote.</p>
       )}
 
       {activeQuote && (
         <>
-          <h3>Hedera testnet swap</h3>
+          <h3>Hedera testnet swap{refreshing ? " (updating quote…)" : ""}</h3>
           {renderAmounts(activeQuote)}
           <p>Route: {activeQuote.route.join(" → ")}</p>
           <p>USD means testnet USDC, not fiat dollars.</p>

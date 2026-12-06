@@ -215,6 +215,47 @@ test("auto-update refreshes active quotes without losing the visible quote, and 
   }
 });
 
+test("a refresh already in flight cannot replace the terms opened for review", async () => {
+  const issued = makeQuote();
+  let finishRefresh!: (quote: SwapQuote) => void;
+  let refreshStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    refreshStarted = resolve;
+  });
+  let quoting = false;
+  const session = createSwapSession({
+    now: () => Date.parse("2030-01-01T00:00:00Z"),
+    autoRefreshMs: 1,
+    client: createFakeClient({
+      quoteSwap: async () => {
+        if (!quoting) {
+          quoting = true;
+          return issued;
+        }
+        return new Promise((resolve) => {
+          finishRefresh = resolve;
+          refreshStarted();
+        });
+      },
+    }),
+  });
+  session.setAccount("0.0.42");
+  session.setKey("page-only-key");
+  try {
+    await session.quote({ from: "HBAR", to: "SAUCE", amount: "0.01" });
+    await started;
+    const review = session.confirm();
+    expect(review?.quote).toBe(issued);
+    finishRefresh(makeQuote({ amountOut: "0.125" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(session.current().confirmation).toBe(review);
+    expect(session.current().activeQuote).toBe(issued);
+    expect(await session.execute(review)).toBe(true);
+  } finally {
+    session.dispose();
+  }
+});
+
 test("quote transitions to expired automatically at its deadline when polling is disabled", async () => {
   let clock = Date.parse("2030-01-01T00:00:00.000Z");
   const expiresAt = new Date(clock + 30).toISOString();

@@ -75,9 +75,10 @@ dismiss a pending review. Browsing does not authorize a trade.
 
 The tool cannot sign or submit transactions. Use **Review testnet swap**, then
 **Confirm testnet swap** to authorize one attempt for the selected quote and
-signing account. If the quote expires, ask for a fresh one. Changing the signing
-account or key invalidates pending reviews, even if you switch back. A wallet
-can have only one attempt running at a time, including swaps in the Debugger.
+signing account. The selected quote refreshes when it is not under review. If a
+quote expires during review, inspect the fresh terms before confirming. Changing
+the signing account or key invalidates pending reviews, even if you switch back.
+A wallet can have only one attempt running at a time, including swaps in the Debugger.
 
 Closing chat preserves the entries for the current page. Page exit stops
 unsubmitted steps where possible; no trade is replayed automatically.

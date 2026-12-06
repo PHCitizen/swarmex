@@ -104,6 +104,7 @@ export class SwapSession {
   #snapshot: SwapSessionState;
   #activeRequest?: SwapRequest;
   #autoUpdateActive = true;
+  #autoRefreshEnabled = true;
   #refreshing = false;
   #refreshToken = 0;
   #expiryTimer?: ReturnType<typeof setTimeout>;
@@ -225,6 +226,7 @@ export class SwapSession {
   }
 
   #isAutoRefreshPaused() {
+    if (!this.#autoRefreshEnabled || this.#refreshing) return true;
     const state = this.#buildState();
     return (
       state.attempt?.status === "running" || state.confirmation !== undefined
@@ -273,14 +275,15 @@ export class SwapSession {
     const request = this.#activeRequest;
     const token = ++this.#refreshToken;
     this.#setRefreshing(true);
+    if (token !== this.#refreshToken) return;
     try {
       await this.#quotes.getQuote(request, { background: true });
     } finally {
       if (token === this.#refreshToken) {
         this.#setRefreshing(false);
-      }
-      if (this.#autoUpdateActive && this.#activeRequest === request) {
-        this.#scheduleTimers();
+        if (this.#autoUpdateActive && this.#activeRequest === request) {
+          this.#scheduleTimers();
+        }
       }
     }
   }
@@ -304,6 +307,13 @@ export class SwapSession {
     this.#autoUpdateActive = true;
     this.#scheduleTimers();
   };
+
+  /** Control polling without pausing quote expiry. */
+  setAutoRefreshEnabled(enabled: boolean) {
+    if (enabled === this.#autoRefreshEnabled) return;
+    this.#autoRefreshEnabled = enabled;
+    this.#scheduleTimers();
+  }
 
   /** Pause timers without discarding the active request or credentials. */
   stop = () => {
@@ -365,7 +375,12 @@ export class SwapSession {
       quote: state.activeQuote,
     });
     this.#confirmation = confirmation;
-    // Pause background refresh while the user reviews this exact quote.
+    // Even a refresh already in flight cannot replace the terms under review.
+    if (this.#refreshing) {
+      this.#quotes.discardPending();
+      this.#refreshToken++;
+      this.#refreshing = false;
+    }
     if (this.#refreshTimer !== undefined) {
       clearTimeout(this.#refreshTimer);
       this.#refreshTimer = undefined;

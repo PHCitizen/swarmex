@@ -13,7 +13,7 @@ import {
   prepareChatSwap,
 } from "../src/chat/swap/swap-tools";
 import { SwapEntries } from "../src/swap/swap-entries";
-import type { SwapClient } from "../src/swap/swap-session";
+import type { SwapClient, SwapSessionOptions } from "../src/swap/swap-session";
 import { SigningSession } from "../src/swap-settings/signing-session";
 
 const quote: SwapQuote = {
@@ -27,7 +27,10 @@ const quote: SwapQuote = {
   expiresAt: "2030-01-01T00:00:00Z",
 };
 
-function setup(overrides: Partial<SwapClient> = {}, now?: () => number) {
+function setup(
+  overrides: Partial<SwapClient> = {},
+  options: Pick<SwapSessionOptions, "now" | "autoRefreshMs"> = {},
+) {
   const signing = new SigningSession();
   signing.update("0.0.42", "page-only-secret");
   const requests: SwapRequest[] = [];
@@ -36,7 +39,7 @@ function setup(overrides: Partial<SwapClient> = {}, now?: () => number) {
   const client = createSaucerSwap({ network: "testnet" });
   const session = new SwapEntries({
     signing,
-    now,
+    ...options,
     client: {
       ...client,
       quoteSwap: async (request) => {
@@ -73,9 +76,8 @@ test("Swap 0.01 HBAR to USD prepares USDC and signs the original quote only afte
     expect(JSON.stringify(result)).not.toContain("page-only-secret");
     expect(executions).toEqual([]);
     expect(await session.execute(result.entryId, undefined)).toBe(false);
-    expect(
-      await session.execute(result.entryId, session.confirm(result.entryId)),
-    ).toBe(true);
+    const review = session.confirm(result.entryId);
+    expect(await session.execute(result.entryId, review)).toBe(true);
     expect(executions).toEqual([
       {
         quote: result.quote,
@@ -83,9 +85,8 @@ test("Swap 0.01 HBAR to USD prepares USDC and signs the original quote only afte
       },
     ]);
     expect(executions[0].quote).toBe(result.quote);
-    expect(
-      await session.execute(result.entryId, session.confirm(result.entryId)),
-    ).toBe(false);
+    expect(await session.execute(result.entryId, review)).toBe(false);
+    expect(executions).toHaveLength(1);
   } finally {
     session.dispose();
   }
@@ -105,9 +106,16 @@ test("manual swap entries retain their quote and review while browsing", async (
       ...request,
       amount: "0.02",
     });
-    expect(
-      session.current().entries.map(({ request }) => request.amount),
-    ).toEqual(["0.01", "0.02"]);
+    expect(session.current().entries).toHaveLength(2);
+    expect(session.current().entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: first.entryId, request }),
+        expect.objectContaining({
+          id: second.entryId,
+          request: { ...request, amount: "0.02" },
+        }),
+      ]),
+    );
     expect(session.current().selected?.id).toBe(first.entryId);
     expect(session.current().selected?.state.confirmation).toBe(review);
     session.select(second.entryId);
@@ -128,6 +136,42 @@ test("manual swap entries retain their quote and review while browsing", async (
   }
 });
 
+test("the selected unreviewed quote refreshes without changing another entry's review", async () => {
+  let secondQuotes = 0;
+  const { session } = setup(
+    {
+      quoteSwap: async ({ amount }) => ({
+        ...quote,
+        amountIn: amount,
+        amountOut: amount === "0.02" && ++secondQuotes > 1 ? "0.002" : "0.001",
+      }),
+    },
+    { autoRefreshMs: 5 },
+  );
+  try {
+    const request = { from: "HBAR", to: "USDC", amount: "0.01" };
+    const first = await prepareChatSwap(session, request);
+    const review = session.confirm(first.entryId);
+    const second = await prepareChatSwap(session, {
+      ...request,
+      amount: "0.02",
+    });
+    expect(second.quote.amountOut).toBe("0.001");
+    session.select(second.entryId);
+    await expect
+      .poll(() => session.current().selected?.state.activeQuote?.amountOut)
+      .toBe("0.002");
+
+    session.select(first.entryId);
+    expect(session.current().selected?.state.confirmation).toBe(review);
+    expect(session.current().selected?.state.activeQuote?.amountOut).toBe(
+      "0.001",
+    );
+  } finally {
+    session.dispose();
+  }
+});
+
 test("expiry and signing changes invalidate reviews even while another entry is selected", async () => {
   let now = Date.parse("2029-12-31T23:59:00Z");
   const { session, signing, executions } = setup(
@@ -139,7 +183,7 @@ test("expiry and signing changes invalidate reviews even while another entry is 
           request.amount === "0.01" ? quote.expiresAt : "2030-01-01T00:01:00Z",
       }),
     },
-    () => now,
+    { now: () => now },
   );
   try {
     const request = { from: "HBAR", to: "USDC", amount: "0.01" };
@@ -158,13 +202,21 @@ test("expiry and signing changes invalidate reviews even while another entry is 
     session.select(first.entryId);
     expect(await session.execute(first.entryId, firstReview)).toBe(false);
     expect(session.current().selected?.state.confirmation).toBeUndefined();
-    expect(session.current().entries[1].state.confirmation).toBe(secondReview);
+    expect(
+      session.current().entries.find(({ id }) => id === second.entryId)?.state
+        .confirmation,
+    ).toBe(secondReview);
 
-    signing.update("0.0.99", "other-key");
-    signing.update("0.0.42", "page-only-secret");
+    signing.update("0.0.42", "rotated-key");
     session.select(second.entryId);
     expect(session.current().selected?.state.confirmation).toBeUndefined();
     expect(await session.execute(second.entryId, secondReview)).toBe(false);
+    const updatedReview = session.confirm(second.entryId);
+    expect(updatedReview).toBeDefined();
+
+    signing.update("0.0.99");
+    signing.update("0.0.42");
+    expect(await session.execute(second.entryId, updatedReview)).toBe(false);
     expect(executions).toEqual([]);
   } finally {
     session.dispose();
@@ -291,7 +343,10 @@ test("another entry can be reviewed but cannot submit while the same wallet is b
     finish();
     await attempt;
     expect(session.current().selected?.state.canExecute).toBe(true);
-    expect(session.current().entries[0].state.attempt?.status).toBe("unknown");
+    expect(
+      session.current().entries.find(({ id }) => id === first.entryId)?.state
+        .attempt?.status,
+    ).toBe("unknown");
   } finally {
     finish?.();
     session.dispose();

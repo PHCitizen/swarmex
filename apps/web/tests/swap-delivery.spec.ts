@@ -33,6 +33,7 @@ function fixture() {
     supportedAssets: [],
     maxFee: 2,
   };
+  let selectedId = "1";
   const listeners = new Set<() => void>();
   const delivery = new SwapDelivery({
     current: () => {
@@ -41,7 +42,21 @@ function fixture() {
         state,
         request: { from: "HBAR", to: "SAUCE", amount: "1" } as const,
       };
-      return { entries: [selected], selected };
+      const other = {
+        id: "2",
+        state: {
+          ...state,
+          activeQuote: undefined,
+          confirmation: undefined,
+          attempt: undefined,
+          quoteState: { status: "idle" } as const,
+        },
+        request: { from: "HBAR", to: "USDC", amount: "2" } as const,
+      };
+      return {
+        entries: [selected, other],
+        selected: selectedId === "1" ? selected : other,
+      };
     },
     subscribe: (listener) => {
       listeners.add(listener);
@@ -69,11 +84,15 @@ function fixture() {
     expect(delivery.current().status).toBe(status);
     return delivery.current();
   };
-  return { delivery, update, review, execute, until, listeners };
+  const select = (id: string) => {
+    selectedId = id;
+    for (const listener of listeners) listener();
+  };
+  return { delivery, update, review, execute, until, select, listeners };
 }
 
 test("the guard holds the offered token, returns it on cancellation, and spawns no courier", () => {
-  const { delivery, review, update, until } = fixture();
+  const { delivery, review, update, until, select } = fixture();
   review();
   expect(delivery.current().guardItem).toBe("HBAR");
   expect(delivery.current().courier).toBeUndefined();
@@ -83,7 +102,9 @@ test("the guard holds the offered token, returns it on cancellation, and spawns 
   until("");
   expect(delivery.current().returningItem).toBeUndefined();
   expect(delivery.current().guardPosition).toEqual(swapDeliveryPoints.guard);
-  // Background quote refresh must not undo the user's cancellation.
+  // Neither browsing nor quote refresh undoes the user's cancellation.
+  select("2");
+  select("1");
   update({ activeQuote: { ...quote, amountOut: "50" } });
   expect(delivery.current().guardItem).toBeUndefined();
 });
