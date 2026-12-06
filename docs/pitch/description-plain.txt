@@ -1,0 +1,20 @@
+SWARMEX is a crypto city you can walk around in your browser - a pixel-art, top-down world where the market and the news are drawn as places instead of numbers.
+
+The problem it answers: crypto dashboards are boring and scattered. Prices live in one tab, headlines in another, trading in a third, and all of it is tables and charts you have to interpret. In a game the meaning is instant - a crowded street reads as a busy chain, a van pulling up reads as fresh data arriving.
+
+So SWARMEX turns the whole thing into a city. You open the site on a welcome screen and press "Explore the city", and you land in a city that is already alive: twenty pedestrians walk a real sidewalk network, cars drive the avenue and brake for anyone crossing, and every district is a place with a purpose:
+
+- The main building holds the Council chamber, the Treasury and the News Reader's office, with characters at their desks you can visit.
+- The News District has eight outlets publishing into their own plots - BBC and CoinDesk-shaped buildings appear as real feeds arrive.
+- The Swap Station quotes SaucerSwap on Hedera testnet, and the Coin Park keeps statues of the top three coins.
+- The World of SWARMEX fairground has nine animated attractions - Token Wheel, Coin Coaster, Gas Fee Drop, Whale Hunt, Block Bumpers and more.
+- The park has a Token Garden, a Trading Arcade, an NFT Gallery, a Mining Zone with rig halls, a Crypto Plaza with SHOP / CAFE / SWAP / MINT kiosks, and a playground.
+- A GPU farm and a solar farm keep the lights on.
+
+An AI agent runs the place. It keeps itself updated on two things all day: CoinGecko spot prices and market movements, and the crypto news feeds. Headlines become articles in the News District, and every CoinGecko price call physically arrives as a courier van at the news building, so you can see the data being fetched. Ask the Council guide a question in the chat panel and it delegates to its reviewer, reads the market, and comes back with a signal - BUY, SELL or NO_SIGNAL - with the reasons behind it rather than a wall of prose. When a signal survives review, the Council recommends one trade, and you can quote and prepare a SaucerSwap swap on Hedera testnet and sign it yourself.
+
+Nothing here is a mockup. The prices, the headlines, the quotes and the walkers are all live; the only thing staged is the money, and it is testnet HBAR, WHBAR and USDC.
+
+Visually it is one screen, edge to edge: the whole city fits on a laptop, drag to pan, scroll to zoom, and every pixel is drawn in code in the same palette - deep teal nights, mint accents, amber lights. It is built as a crypto-themed entertainment park rather than a dashboard with a theme on top, because the point is comprehension at a glance: you should be able to see whether today is busy, quiet, or in trouble without reading a single number.
+
+The inspiration is TXStreet, which showed blockchain activity as a living street of buses. SWARMEX takes that idea and raises it into a city: more places for the same data to appear, and an agent that does the reading for you.

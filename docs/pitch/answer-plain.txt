@@ -1,0 +1,14 @@
+The stack. SWARMEX is a pnpm monorepo: apps/web (React 19 + Phaser 3.90 + Vite 8 + strict TypeScript), apps/api (Elysia on Node), and shared packages - @swarmex/events (TypeBox event contracts), @swarmex/market-data, @swarmex/saucerswap.
+
+How it's pieced together. One typed event bus is the spine. The API runs an RSS worker plus a CoinGecko poller and republishes both as Server-Sent Events at /api/news/events; the browser validates every frame against the shared TypeBox schemas before dispatching, so the wire format can't silently drift. The Phaser scene subscribes to that same bus: a news:item paints an outlet in the News District, a market:requested rolls a courier van up to the news building, a finished review updates the Council panel. React owns the panels (chat, swap settings), Phaser owns the world - they never touch each other's DOM, they only exchange events.
+
+The agent. It runs in the browser on @earendil-works/pi-ai (OpenAI-compatible completions), with pi-durable keeping tool-call memory in IndexedDB and chord/context carrying abort signals. Its network calls go through an allowlisted /api/provider-proxy on our own origin, so keys stay server-side and CORS disappears. Tools are typed handlers - read CoinGecko, submit a review verdict, quote a SaucerSwap testnet swap - and the runtime enforces ordering: a follow-up can delegate a review but cannot chain into a swap in the same turn.
+
+Partner tech. CoinGecko is what gives the city a body: every price call spawns a visible delivery and a lit building instead of a number in a table. SaucerSwap on Hedera testnet lets us quote and move HBAR/WHBAR/USDC for real without real money. pi-ai + pi-durable gave us a browser-side agent with durable tool memory for free.
+
+The hacky bits we're proud of:
+- Every pixel is code, no sprite sheets. Buildings, rides, sidewalks, even the sign lettering are Phaser Graphics.fillRect calls, rendered with image-rendering: pixelated.
+- Sidewalks have exactly one source of truth. The rectangles that paint the pavement also define the walk graph, and a test walks every node and edge against the drawn pavement - if a walker could step off the kerb, the suite fails.
+- Pedestrians use a hand-authored waypoint graph with explicit crossing pads, not a navmesh: a few hundred lines instead of a pathfinder, and they can never cut a corner through a building. Cars brake for them.
+- The camera fits the entire city on one laptop screen. The leftover padding ring is painted as a carpet of rooftops, so zooming all the way out never reveals bare canvas - and roads are clamped to the city border so nothing spills off the map.
+- Tests are geometry, not screenshots: 330 Playwright specs assert coordinates and rectangles (crossings, overlaps, camera bounds), so the art can keep changing without rewriting golden images.
