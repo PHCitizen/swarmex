@@ -18,6 +18,7 @@ export type GameOptions = Readonly<{
   selectedWallet?: PortfolioManagerOptions["selectedWallet"];
   readWalletBalances?: PortfolioManagerOptions["readWalletBalances"];
   quoteSwap?: PortfolioManagerOptions["quoteSwap"];
+  tessMemory?: PortfolioManagerOptions["tessMemory"];
   now?: () => number;
   isCompletionConfigured?: () => boolean;
   onHandoff?: CouncilOptions["onHandoff"];
@@ -97,6 +98,7 @@ export class Game {
               selectedWallet: options.selectedWallet,
               readWalletBalances: options.readWalletBalances,
               quoteSwap: options.quoteSwap,
+              tessMemory: options.tessMemory,
               now: options.now,
             }
           : undefined,

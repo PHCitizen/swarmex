@@ -1,3 +1,4 @@
+import { isNumericTestnetAccountId } from "@swarmex/saucerswap";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   type CompletionSettings,
@@ -24,7 +25,12 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
   const [sleepSeconds, setSleepSeconds] = useState(() =>
     String(council.current().sleepSeconds),
   );
+  const [tessMemory, setTessMemory] = useState(
+    () => settings.readTessMemory(signing.current().accountId) ?? "",
+  );
   const keyInput = useRef<HTMLInputElement>(null);
+  const trimmedAccountId = accountId.trim();
+  const hasValidWallet = isNumericTestnetAccountId(trimmedAccountId);
 
   useEffect(() => {
     function leavePage() {
@@ -48,9 +54,13 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
       const input = keyInput.current;
       settings.save(draft, accountId, input?.value ?? "", remember, {
         sleepSeconds,
+        ...(hasValidWallet ? { tessMemory } : {}),
       });
       if (input) input.value = signing.credentials().privateKey;
       setSleepSeconds(String(council.current().sleepSeconds));
+      if (hasValidWallet) {
+        setTessMemory(settings.readTessMemory(trimmedAccountId) ?? "");
+      }
       setError("");
       setSaved(true);
     } catch (reason) {
@@ -71,6 +81,7 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
           setAccountId(accountId);
           if (keyInput.current) keyInput.current.value = privateKey;
           setSleepSeconds(String(council.current().sleepSeconds));
+          setTessMemory(settings.readTessMemory(accountId) ?? "");
           setError("");
           setSaved(false);
           dialog.current?.showModal();
@@ -154,7 +165,9 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 value={accountId}
                 placeholder="0.0.…"
                 onChange={(event) => {
-                  setAccountId(event.currentTarget.value);
+                  const nextAccountId = event.currentTarget.value;
+                  setAccountId(nextAccountId);
+                  setTessMemory(settings.readTessMemory(nextAccountId) ?? "");
                   setSaved(false);
                 }}
               />
@@ -194,6 +207,31 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
               <small id={`${title}-sleep-help`}>
                 Default: {defaultCouncilSleepSeconds} seconds. Set to 0 to skip
                 the cooldown.
+              </small>
+            </div>
+            <div className="completion-settings-field">
+              <label htmlFor={`${title}-tess-memory`}>
+                Tess memory (recommendation notes)
+              </label>
+              <textarea
+                id={`${title}-tess-memory`}
+                rows={3}
+                disabled={!hasValidWallet}
+                value={hasValidWallet ? tessMemory : ""}
+                placeholder={
+                  hasValidWallet
+                    ? "Optional recommendation context for Tess on this wallet"
+                    : "Enter a valid testnet account ID (0.0.…) to edit Tess’s memory"
+                }
+                aria-describedby={`${title}-tess-memory-help`}
+                onChange={(event) => {
+                  setTessMemory(event.currentTarget.value);
+                  setSaved(false);
+                }}
+              />
+              <small id={`${title}-tess-memory-help`}>
+                Scoped to the selected wallet. Read-only context for Tess;
+                cannot override Council rules or balance checks.
               </small>
             </div>
             <p>

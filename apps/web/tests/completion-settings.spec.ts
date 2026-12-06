@@ -182,12 +182,13 @@ test("settings callbacks remain usable when passed directly to an external store
   expect(changes).toBe(1);
 });
 
-test("rolls back completion storage when writing council settings fails", () => {
+function failingStorage(failOnPrefix: string) {
   const values = new Map<string, string>();
-  const storage = {
+  return {
+    values,
     getItem: (key: string) => values.get(key) ?? null,
     setItem: (key: string, value: string) => {
-      if (key === "swarmex.council-settings.v1") {
+      if (key.startsWith(failOnPrefix)) {
         throw new Error("QuotaExceededError");
       }
       values.set(key, value);
@@ -196,11 +197,15 @@ test("rolls back completion storage when writing council settings fails", () => 
       values.delete(key);
     },
   };
+}
+
+test("rolls back completion storage when writing council settings fails", () => {
+  const storage = failingStorage("swarmex.council-settings.v1");
   const app = new AppSettings(storage);
   expect(() =>
     app.save(settings, "0.0.42", "secret", false, { sleepSeconds: 15 }),
   ).toThrow(/Could not save settings/);
-  expect(values.size).toBe(0);
+  expect(storage.values.size).toBe(0);
   expect(app.council.current()).toEqual({ sleepSeconds: 30 });
   expect(app.completion.current()).toEqual(defaultCompletionSettings);
 });
@@ -257,4 +262,76 @@ test("falls back to 30 seconds when stored council settings are malformed or inv
     );
     expect(app.council.current()).toEqual({ sleepSeconds: 30 });
   }
+});
+
+test("scopes Tess memory per wallet without copying across or exposing write capability on the reader", () => {
+  const storage = memoryStorage();
+  const app = new AppSettings(storage);
+
+  expect(app.readTessMemory("0.0.1")).toBeNull();
+  expect(app.readTessMemory("")).toBeNull();
+
+  app.save(settings, "0.0.1", "secret", false, {
+    sleepSeconds: 30,
+    tessMemory: "  Prefer USDC; allow 0.0.15 HBAR test size.  ",
+  });
+  app.save(settings, "0.0.99", "secret", false, {
+    sleepSeconds: 30,
+    tessMemory: "Use SAUCE first on dips.",
+  });
+
+  expect(app.readTessMemory("0.0.1")).toBe(
+    "Prefer USDC; allow 0.0.15 HBAR test size.",
+  );
+  expect(app.readTessMemory("0.0.99")).toBe("Use SAUCE first on dips.");
+  expect(app.readTessMemory("0.0.777")).toBeNull();
+
+  const reloaded = new AppSettings(storage);
+  expect(reloaded.readTessMemory("0.0.1")).toBe(
+    "Prefer USDC; allow 0.0.15 HBAR test size.",
+  );
+  expect(reloaded.readTessMemory("0.0.99")).toBe("Use SAUCE first on dips.");
+
+  const reader = reloaded.tessMemoryReader;
+  expect(Object.isFrozen(reader)).toBe(true);
+  expect(Object.keys(reader)).toEqual(["read"]);
+  expect(reader.read()).toBeNull();
+
+  reloaded.signing.update("0.0.1");
+  expect(reader.read()).toBe("Prefer USDC; allow 0.0.15 HBAR test size.");
+
+  reloaded.signing.update("0.0.99");
+  expect(reader.read()).toBe("Use SAUCE first on dips.");
+
+  reloaded.save(settings, "0.0.1", "secret", false, {
+    sleepSeconds: 30,
+    tessMemory: "   ",
+  });
+  expect(reloaded.readTessMemory("0.0.1")).toBeNull();
+  expect(reloaded.readTessMemory("0.0.99")).toBe("Use SAUCE first on dips.");
+});
+
+test("rejects Tess memory without a valid wallet and rolls back other settings if memory storage fails", () => {
+  const storage = memoryStorage();
+  const app = new AppSettings(storage);
+
+  expect(() =>
+    app.save(settings, "", "", false, {
+      sleepSeconds: 30,
+      tessMemory: "Should fail without wallet.",
+    }),
+  ).toThrow(/account ID/i);
+  expect(storage.values.size).toBe(0);
+
+  const failingMemoryStorage = failingStorage("swarmex.council-memory.v1:");
+  const rollbackApp = new AppSettings(failingMemoryStorage);
+  expect(() =>
+    rollbackApp.save(settings, "0.0.42", "secret", false, {
+      sleepSeconds: 15,
+      tessMemory: "Prefer USDC.",
+    }),
+  ).toThrow(/Could not save settings/);
+  expect(failingMemoryStorage.values.size).toBe(0);
+  expect(rollbackApp.council.current()).toEqual({ sleepSeconds: 30 });
+  expect(rollbackApp.completion.current()).toEqual(defaultCompletionSettings);
 });

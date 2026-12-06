@@ -123,10 +123,57 @@ test("Settings restores remembered credentials after reload and forgets them on 
   await expect(privateKey).toHaveValue("");
 });
 
-test("Settings discloses wallet data Tess may send during an automatic Council meeting", async ({
+test("Settings discloses wallet data and Tess notes that may be sent during an automatic Council meeting", async ({
   page,
 }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Open settings" }).click();
-  await expect(page.getByText(councilWalletDisclosure)).toBeVisible();
+  const disclosure = page.getByText(councilWalletDisclosure);
+  await expect(disclosure).toBeVisible();
+  await expect(disclosure).toContainText(/Tess.*notes/i);
+  await expect(disclosure).toContainText(/completion provider/i);
+});
+
+test("Settings edits Tess memory per selected wallet without copying notes when switching wallets", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const open = page.getByRole("button", { name: "Open settings" });
+  const account = page.getByLabel("Testnet account ID");
+  const tessMemory = page.getByLabel("Tess memory");
+  const remember = page.getByRole("checkbox", {
+    name: "Remember credentials on this browser",
+  });
+  const save = page.getByRole("button", { name: "Save", exact: true });
+
+  await open.click();
+  await expect(tessMemory).toBeDisabled();
+
+  await account.fill("0.0.42");
+  await expect(tessMemory).toBeEnabled();
+  await tessMemory.fill("Prefer USDC over SAUCE.");
+  await remember.check();
+  await save.click();
+  await expect(
+    page.getByText("Settings saved for new requests and swaps."),
+  ).toBeVisible();
+
+  await account.fill("0.0.99");
+  await expect(tessMemory).toHaveValue("");
+  await tessMemory.fill("Hold at least 50% HBAR.");
+  await save.click();
+
+  await account.fill("0.0.42");
+  await expect(tessMemory).toHaveValue("Prefer USDC over SAUCE.");
+
+  await account.fill("0.0.99");
+  await expect(tessMemory).toHaveValue("Hold at least 50% HBAR.");
+  await save.click();
+
+  await page.reload();
+  await open.click();
+  await expect(account).toHaveValue("0.0.99");
+  await expect(tessMemory).toHaveValue("Hold at least 50% HBAR.");
+  await account.fill("0.0.42");
+  await expect(tessMemory).toHaveValue("Prefer USDC over SAUCE.");
 });
