@@ -57,5 +57,17 @@ The **News Reader**’s room in the upper-right of the main building, with a des
 **Council**:
 A gathering of council **Characters** and the **News Reader** to consider headlines she brings to their attention.
 
+**Analyst**:
+Orin, the **Council** member responsible for building a trade thesis from verified news and market evidence.
+
+**Skeptic**:
+Sable, the **Council** member responsible for challenging the trade thesis and blocking it when warranted.
+
+**Portfolio Manager**:
+Tess, the **Council** member responsible for weighing the **Analyst**’s thesis and the **Skeptic**’s objections against current holdings. The role recommends a market swap or no trade; it does not execute swaps.
+
+**Risk Reviewer**:
+Ward, the **Council** member who checks the **Portfolio Manager**’s swap recommendation against the user's review rules. A pass is not authorization to trade.
+
 **Coin Park**:
 The same-width compound north of the main building across a connecting road, featuring a circular park with central statues for BTC, ETH, and HBAR encircled by smaller statues for the selected account's token holdings.
