@@ -120,7 +120,7 @@ test("orchestrator appends native chat and memory turns until chat is cleared", 
       const { startBrowserCompletionRuntime } = await load(
         "/src/chat/browser-completion-runtime.ts",
       );
-      const { createSwapSession } = await load("/src/swap/swap-session.ts");
+      const { SwapEntries } = await load("/src/swap/swap-entries.ts");
       const settings = new AppSettings(localStorage);
       settings.signing.update("0.0.424242", undefined);
       settings.writeCouncilMemory("ward", "0.0.424242", "Avoid SAUCE.");
@@ -131,7 +131,7 @@ test("orchestrator appends native chat and memory turns until chat is cleared", 
       const stop = startBrowserCompletionRuntime({
         events,
         councilMemory: settings,
-        swap: createSwapSession({ signing: settings.signing }),
+        swap: new SwapEntries({ signing: settings.signing }),
         settings: () => ({
           baseUrl: "https://api.openai.com/v1",
           model: "test-model",

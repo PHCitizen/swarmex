@@ -38,7 +38,7 @@ import {
   isCompleteSettings,
 } from "../completion-settings/settings";
 import type { AppSettings } from "../settings/app-settings";
-import type { SwapSession } from "../swap/swap-session";
+import type { SwapEntries } from "../swap/swap-entries";
 import { createChatReviewTurn } from "./coingecko-review-turn";
 import { createCouncilMemoryHandler } from "./council-memory";
 import { createChatSwapHandler } from "./swap/swap-tools";
@@ -50,7 +50,7 @@ type MessageInput = Request["messages"][number];
 export type BrowserCompletionRuntimeOptions = Readonly<{
   events: Pick<AppEvent, "addEventListener" | "dispatchEvent">;
   settings: () => CompletionSettings;
-  swap?: SwapSession;
+  swap?: SwapEntries;
   coingeckoReview?: CoinGeckoReview;
   councilMemory?: AppSettings;
 }>;
@@ -223,7 +223,7 @@ class Runtime {
     readonly settings: CompletionSettings,
     readonly baseUrl: string,
     registry: Registry,
-    swap?: SwapSession,
+    swap?: SwapEntries,
     readonly coingeckoReview?: CoinGeckoReview,
     readonly councilMemory?: AppSettings,
   ) {
@@ -577,7 +577,7 @@ async function openRuntime(
   settings: CompletionSettings,
   baseUrl: string,
   fingerprint: string,
-  swap?: SwapSession,
+  swap?: SwapEntries,
   coingeckoReview?: CoinGeckoReview,
   councilMemory?: AppSettings,
 ): Promise<Runtime> {

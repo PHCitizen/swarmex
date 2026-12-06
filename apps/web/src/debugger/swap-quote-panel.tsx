@@ -230,9 +230,11 @@ export function SwapQuotePanel({ signing }: { signing: SigningSession }) {
             (up to {swap.maxFee} HBAR per transaction). Fees are not included in
             the swap amounts.
           </p>
+          {!swap.canExecute && <p>Another swap is running for this account.</p>}
           <div className="debugger-controls">
             <button
               type="button"
+              disabled={!swap.canExecute}
               onClick={() => void swap.execute(confirmation)}
             >
               Confirm testnet swap

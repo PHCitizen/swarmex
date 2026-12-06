@@ -45,7 +45,7 @@ Keep domain logic and session adapters in the consuming feature module (for exam
 - Export the testable core action returning structured data (`prepareChatSwap(swap, request)`).
 - Export a thin handler adapter returning `Promise<string>` (`createChatSwapHandler(swap)`).
 
-Accept only the domain session (`swap?: SwapSession`) at the feature boundary (`apps/web/src/chat/browser-completion-runtime.ts`). Instantiate `createAgentTools({ swap: createChatSwapHandler(swap) })` inside the feature runtime rather than in `main.tsx`, and attach extensions only to the conversations authorized to call them. The browser completion runtime checks the active conversation ID, one-use grant, and recognized action (if any) at execution; schemas do not authorize calls. The routing pass uses only user questions, not Character dialogue or tool results from earlier turns.
+Accept only the domain session (`swap?: SwapEntries`) at the feature boundary (`apps/web/src/chat/browser-completion-runtime.ts`). Instantiate `createAgentTools({ swap: createChatSwapHandler(swap) })` inside the feature runtime rather than in `main.tsx`, and attach extensions only to the conversations authorized to call them. The browser completion runtime checks the active conversation ID, one-use grant, and recognized action (if any) at execution; schemas do not authorize calls. The routing pass uses only user questions, not Character dialogue or tool results from earlier turns.
 
 A reusable memory builder takes a scope string and a binder at setup. The binder supplies the consumer's already-scoped args-only handler; the scope is not part of the model-facing arguments. Storage and wire formatting stay in the consumer.
 

@@ -69,12 +69,18 @@ An explicit request such as “Swap 0.01 HBAR to USD” or “Swap 1 HBAR to USD
 1% slippage” prepares a live Hedera testnet quote in the chat panel. `USD` means
 the reviewed testnet USDC, not fiat dollars. HBAR, WHBAR, SAUCE, and USDC are supported.
 
+Each request adds a swap entry. Use the **Testnet swap** selector to see one
+entry's quote, review, or outcome. New entries don't change your selection or
+dismiss a pending review. Browsing does not authorize a trade.
+
 The tool cannot sign or submit transactions. Use **Review testnet swap**, then
-**Confirm testnet swap** in chat to authorize one attempt using Swap Settings.
-Chat and the Debugger reuse the same quote, review, and execution implementation.
-They share the page-local Signing Session, but keep independent quotes and attempts.
-Changing credentials or replacing a quote invalidates its confirmation. Closing
-chat preserves its swap state; page exit stops unsubmitted steps where possible. No trade is replayed automatically.
+**Confirm testnet swap** to authorize one attempt for the selected quote and
+signing account. If the quote expires, ask for a fresh one. Changing the signing
+account or key invalidates pending reviews, even if you switch back. A wallet
+can have only one attempt running at a time, including swaps in the Debugger.
+
+Closing chat preserves the entries for the current page. Page exit stops
+unsubmitted steps where possible; no trade is replayed automatically.
 Transaction outcomes and HashScan links appear in chat. For fees, prerequisites,
 and unknown outcomes, see [SaucerSwap in the Debugger](saucerswap-debugger.md).
 

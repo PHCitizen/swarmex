@@ -17,7 +17,7 @@ import { readMarketSnapshot } from "./market/read-market-snapshot";
 import { readSpotPrices, SpotPricesSession } from "./market/spot-prices";
 import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
-import { createSwapSession } from "./swap/swap-session";
+import { SwapEntries } from "./swap/swap-entries";
 import { PortfolioSession } from "./treasury/portfolio-session";
 import { readTestnetBalances } from "./wallet/testnet-balances";
 import { rememberEntry, shouldShowWelcome } from "./welcome/welcome-gate";
@@ -47,7 +47,7 @@ function App() {
     tessMemoryReader,
     wardMemoryReader,
   } = settings;
-  const [swap] = useState(() => createSwapSession({ signing }));
+  const [swap] = useState(() => new SwapEntries({ signing }));
   const [councilQuoter] = useState(() =>
     createSaucerSwap({ network: "testnet" }),
   );
@@ -73,13 +73,17 @@ function App() {
 
   useEffect(() => {
     const restorePage = (event: PageTransitionEvent) => {
-      if (event.persisted) settings.restoreSigningKey();
+      if (event.persisted) {
+        settings.restoreSigningKey();
+        swap.resume();
+      }
     };
     window.addEventListener("pagehide", swap.leavePage);
     window.addEventListener("pageshow", restorePage);
     return () => {
       window.removeEventListener("pagehide", swap.leavePage);
       window.removeEventListener("pageshow", restorePage);
+      swap.dispose();
     };
   }, [settings, swap]);
 

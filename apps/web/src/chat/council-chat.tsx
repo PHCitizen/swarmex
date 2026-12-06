@@ -3,7 +3,7 @@ import {
   type CompletionSettingsStore,
   isCompleteSettings,
 } from "../completion-settings/settings";
-import type { SwapSession } from "../swap/swap-session";
+import type { SwapEntries } from "../swap/swap-entries";
 import type { CouncilChatSession } from "./council-chat-session";
 import { ChatSwapPanel } from "./swap/chat-swap-panel";
 import "./style.css";
@@ -15,7 +15,7 @@ export function CouncilChat({
 }: {
   session: CouncilChatSession;
   settings: CompletionSettingsStore;
-  swap: SwapSession;
+  swap: SwapEntries;
 }) {
   const view = useSyncExternalStore(session.subscribe, session.current);
   const configuration = useSyncExternalStore(

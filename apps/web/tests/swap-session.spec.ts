@@ -123,6 +123,52 @@ test("createSwapSession exposes quote -> confirmation -> execute flow and blocks
   }
 });
 
+test("an active wallet slot follows the submitted account, not the current signing settings", async () => {
+  const signing = new SigningSession();
+  signing.update("0.0.42", "first-key");
+  let finish!: () => void;
+  const held = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  const submitted: string[] = [];
+  const client = createFakeClient({
+    executeQuotedSwap: async (_quote, { accountId }) => {
+      submitted.push(accountId);
+      if (submitted.length === 1) await held;
+      return { status: "confirmed", transactions: [] };
+    },
+  });
+  const options = { client, signing, autoRefreshMs: false as const };
+  const first = createSwapSession(options);
+  const second = createSwapSession(options);
+  let attempt: Promise<boolean> | undefined;
+  try {
+    const request = { from: "HBAR", to: "SAUCE", amount: "0.01" } as const;
+    await first.quote(request);
+    await second.quote(request);
+    attempt = first.execute(first.confirm());
+    expect(await second.execute(second.confirm())).toBe(false);
+
+    signing.update("0.0.99", "second-key");
+    expect(await second.execute(second.confirm())).toBe(true);
+    expect(submitted).toEqual(["0.0.42", "0.0.99"]);
+
+    signing.update("0.0.42", "first-key");
+    await second.quote(request);
+    const review = second.confirm();
+    expect(await second.execute(review)).toBe(false);
+    finish();
+    expect(await attempt).toBe(true);
+    expect(await second.execute(review)).toBe(true);
+    expect(submitted).toEqual(["0.0.42", "0.0.99", "0.0.42"]);
+  } finally {
+    finish();
+    await attempt;
+    first.dispose();
+    second.dispose();
+  }
+});
+
 test("auto-update refreshes active quotes without losing the visible quote, and pauses during confirmation", async () => {
   let count = 0;
   const requests: SwapRequest[] = [];

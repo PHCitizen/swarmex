@@ -1,9 +1,6 @@
 import type { SwapQuote } from "@swarmex/saucerswap";
-import type {
-  Attempt,
-  SwapSession,
-  SwapSessionState,
-} from "../swap/swap-session";
+import type { SwapEntries, SwapEntriesView } from "../swap/swap-entries";
+import type { Attempt } from "../swap/swap-session";
 import { type Position, swapDeliveryPoints } from "./building/building";
 import {
   findFloorPath,
@@ -19,6 +16,7 @@ type Phase =
   | "returning"
   | "received";
 type Delivery = {
+  entryId: string;
   quote: SwapQuote;
   outcome?: Attempt["status"];
   phase: Phase;
@@ -69,7 +67,7 @@ function followRoute(
 export class SwapDelivery {
   readonly #unsubscribe: () => void;
   readonly #deliveries: Delivery[] = [];
-  #previous?: SwapSessionState;
+  #previous?: SwapEntriesView;
   #preview?: SwapQuote;
   #dismissed = false;
   #returningItem?: string;
@@ -77,37 +75,55 @@ export class SwapDelivery {
   #guardRoute: Position[] = [];
   #guardReturn?: "deposit" | "home";
 
-  constructor(source: Pick<SwapSession, "current" | "subscribe">) {
+  constructor(source: Pick<SwapEntries, "current" | "subscribe">) {
     const sync = () => this.#sync(source.current());
     this.#unsubscribe = source.subscribe(sync);
     sync();
   }
 
-  #sync(state: SwapSessionState) {
-    const previous = this.#previous;
-    const starting =
-      state.attempt?.status === "running" &&
-      previous?.attempt?.status !== "running";
-    const executionQuote = previous?.confirmation?.quote ?? state.activeQuote;
-    if (starting && executionQuote) {
-      this.#deliveries.push({
-        quote: executionQuote,
-        phase: "handoff",
-        position: swapDeliveryPoints.courier,
-        route: [],
-        remaining: 600,
-      });
-      this.#preview = undefined;
-      this.#dismissed = true;
+  #sync(view: SwapEntriesView) {
+    const previousView = this.#previous;
+    this.#previous = view;
+    let selectedStarting = false;
+    for (const [index, { id, state }] of view.entries.entries()) {
+      const previous = previousView?.entries[index];
+      if (
+        !state.attempt ||
+        (previous?.id === id && state.attempt === previous.state.attempt)
+      )
+        continue;
+      if (
+        state.attempt.status === "running" &&
+        previous?.state.attempt?.status !== "running" &&
+        state.activeQuote
+      ) {
+        this.#deliveries.push({
+          entryId: id,
+          quote: state.activeQuote,
+          phase: "handoff",
+          position: swapDeliveryPoints.courier,
+          route: [],
+          remaining: 600,
+        });
+        selectedStarting ||= view.selected?.id === id;
+      }
+      const delivery = this.#deliveries
+        .filter(({ entryId }) => entryId === id)
+        .at(-1);
+      if (delivery) delivery.outcome = state.attempt.status;
     }
-    const latest = this.#deliveries.at(-1);
-    if (latest && state.attempt !== previous?.attempt && state.attempt) {
-      latest.outcome = state.attempt.status;
+
+    const state = view.selected?.state;
+    if (view.selected?.id !== previousView?.selected?.id || selectedStarting) {
+      this.#preview = state?.attempt ? undefined : state?.activeQuote;
+      this.#dismissed = !!state?.attempt;
+      return;
     }
+    if (!state) return;
+    const previous = previousView?.selected?.state;
     if (
-      !starting &&
-      ((previous?.confirmation && !state.confirmation) ||
-        (previous?.activeQuote && !state.activeQuote))
+      (previous?.confirmation && !state.confirmation) ||
+      (previous?.activeQuote && !state.activeQuote)
     ) {
       if (this.#preview) {
         this.#returningItem = this.#preview.from;
@@ -126,10 +142,9 @@ export class SwapDelivery {
     ) {
       this.#dismissed = false;
     }
-    if (state.activeQuote && !this.#dismissed && !starting) {
+    if (state.activeQuote && !this.#dismissed) {
       this.#preview = state.activeQuote;
     }
-    this.#previous = state;
   }
 
   #travel(delivery: Delivery, phase: Phase, destination: Position) {

@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import type { CompletionSettings } from "../../completion-settings/settings";
 import type { SpotPricesView } from "../../market/spot-prices";
-import type { SwapSession } from "../../swap/swap-session";
+import type { SwapEntries } from "../../swap/swap-entries";
 import type { PortfolioView } from "../../treasury/portfolio-session";
 import { vaultTooltip } from "../../treasury/vault-tooltip";
 import {
@@ -66,7 +66,7 @@ export function mountBuilding(
   readView: () => FloorView,
   showObstacles?: () => boolean,
   treasury?: () => PortfolioView,
-  swap?: Pick<SwapSession, "current" | "subscribe">,
+  swap?: Pick<SwapEntries, "current" | "subscribe">,
   completionSettings?: () => CompletionSettings,
   spotPrices?: () => SpotPricesView,
 ): () => void {

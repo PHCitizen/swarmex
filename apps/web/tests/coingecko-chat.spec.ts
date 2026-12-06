@@ -198,11 +198,11 @@ async function reviewHarness(
       const { SigningSession } = await load(
         "/src/swap-settings/signing-session.ts",
       );
-      const { createSwapSession } = await load("/src/swap/swap-session.ts");
+      const { SwapEntries } = await load("/src/swap/swap-entries.ts");
       const events = new AppEvent();
       const selected = new SigningSession();
       selected.update(accountId, signingKey);
-      const swap = createSwapSession({ signing: selected });
+      const swap = new SwapEntries({ signing: selected });
       const completion = new EventChatCompletion(events);
       const stop = startBrowserCompletionRuntime({
         events,
@@ -477,7 +477,7 @@ test("an explicit swap with slippage can request a quote without prior review or
   const before = chat.providerInputs.length;
   await chat.ask("Swap 1 HBAR to USDC with 1% slippage");
   expect(chat.reads().quoteReads).toBeGreaterThan(0);
-  expect(await chat.swap()).toMatchObject({
+  expect((await chat.swap()).selected?.state).toMatchObject({
     quoteState: { status: "error" },
     canExecute: false,
   });
@@ -575,11 +575,7 @@ test("chat waits for an isolated CoinGecko reviewer and publishes approved BUY a
     balanceReads: 1,
     quoteReads: 0,
   });
-  expect(await chat.swap()).toMatchObject({
-    canConfirm: false,
-    canExecute: false,
-  });
-  expect((await chat.swap()).attempt).toBeUndefined();
+  expect((await chat.swap()).entries).toEqual([]);
 });
 
 test("review notes survive reload, stay with the selected account, and reach only the reviewer", async ({

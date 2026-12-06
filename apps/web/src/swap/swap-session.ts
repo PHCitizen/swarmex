@@ -53,6 +53,14 @@ export type SwapSessionState = Readonly<{
   maxFee: number;
 }>;
 
+// All SwapSessions in this page use Hedera testnet, including the Debugger.
+const executingWallets = new Set<string>();
+const executionListeners = new Set<() => void>();
+
+function notifyWalletExecutionChanged() {
+  for (const listener of executionListeners) listener();
+}
+
 const DEFAULT_AUTO_REFRESH_MS = 15_000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
@@ -152,7 +160,9 @@ export class SwapSession {
       confirmation,
       attempt: this.#attempt,
       canConfirm,
-      canExecute: confirmation !== undefined,
+      canExecute:
+        confirmation !== undefined &&
+        !executingWallets.has(signingView.accountId),
       supportedAssets: this.#client.supportedAssets,
       maxFee: this.#client.maxTransactionFeeHbar,
     };
@@ -167,7 +177,10 @@ export class SwapSession {
     }
   }
 
+  #onWalletExecutionChanged = () => this.#sync(true);
+
   #attachSources() {
+    executionListeners.add(this.#onWalletExecutionChanged);
     if (!this.#unsubQuotes) {
       this.#unsubQuotes = this.#quotes.subscribe(() => this.#sync(true));
     }
@@ -187,6 +200,7 @@ export class SwapSession {
 
   #detachSourcesIfUnused() {
     if (this.#listeners.size > 0) return;
+    executionListeners.delete(this.#onWalletExecutionChanged);
     this.#unsubQuotes?.();
     this.#unsubQuotes = undefined;
     this.#unsubSigning?.();
@@ -299,14 +313,15 @@ export class SwapSession {
     this.#setRefreshing(false);
   };
 
-  /** Permanently tear down timers, active quote requests, and listeners. */
+  /** Tear down pending work and listeners without changing shared credentials. */
   dispose = () => {
+    this.#listeners.clear();
+    this.#detachSourcesIfUnused();
     this.stop();
     this.#activeRequest = undefined;
-    this.#unsubQuotes?.();
-    this.#unsubQuotes = undefined;
-    this.#unsubSigning?.();
-    this.#unsubSigning = undefined;
+    this.#confirmation = undefined;
+    this.#quotes.invalidate();
+    this.#active?.abort();
   };
 
   /** Request a live quote and keep it auto-updated while active. */
@@ -372,7 +387,7 @@ export class SwapSession {
   execute = async (confirmation?: Confirmation): Promise<boolean> => {
     const state = this.current();
     const target = confirmation ?? state.confirmation;
-    if (!target || target !== state.confirmation) {
+    if (!state.canExecute || !target || target !== state.confirmation) {
       return false;
     }
 
@@ -386,11 +401,13 @@ export class SwapSession {
     this.#used.add(target.quote);
     this.#confirmation = undefined;
     this.#attempt = { status: "running", transactions: [] };
-    this.#sync(true);
+    executingWallets.add(credentials.accountId);
 
     let transactions: readonly SwapTransaction[] = [];
     try {
-      const outcome = await this.#client.executeQuotedSwap(
+      this.#sync(true);
+      notifyWalletExecutionChanged();
+      this.#attempt = await this.#client.executeQuotedSwap(
         target.quote,
         credentials,
         {
@@ -406,11 +423,7 @@ export class SwapSession {
           },
         },
       );
-      this.#active = undefined;
-      this.#attempt = outcome;
-      this.#sync(true);
     } catch {
-      this.#active = undefined;
       const uncertain = transactions.some(
         ({ status }) => status === "submitting" || status === "unknown",
       );
@@ -421,7 +434,11 @@ export class SwapSession {
           : "Could not start the swap. Get a fresh quote.",
         transactions,
       };
+    } finally {
+      this.#active = undefined;
+      executingWallets.delete(credentials.accountId);
       this.#sync(true);
+      notifyWalletExecutionChanged();
     }
     return true;
   };
@@ -442,7 +459,7 @@ export class SwapSession {
     this.stop();
     this.#activeRequest = undefined;
     this.#active?.abort();
-    this.clearKey();
+    if (this.#signing.current().hasKey) this.clearKey();
   };
 }
 

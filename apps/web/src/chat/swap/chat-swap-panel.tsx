@@ -1,7 +1,6 @@
 import type { SwapQuote, SwapTransaction } from "@swarmex/saucerswap";
-import { useId } from "react";
-import type { SwapSession } from "../../swap/swap-session";
-import { useSwapSession } from "../../swap/use-swap-session";
+import { useId, useSyncExternalStore } from "react";
+import type { SwapEntries } from "../../swap/swap-entries";
 
 const stepLabels: Record<SwapTransaction["step"], string> = {
   "associate-output": "Receiving-token association",
@@ -37,16 +36,32 @@ function renderAmounts(quote: SwapQuote) {
   );
 }
 
-export function ChatSwapPanel({ session }: { session: SwapSession }) {
+export function ChatSwapPanel({ session }: { session: SwapEntries }) {
   const id = useId();
-  const swap = useSwapSession({
-    session,
-    manageLifecycle: false,
-  });
-  const { quoteState, activeQuote, refreshing, confirmation, attempt } = swap;
+  const { entries, selected } = useSyncExternalStore(
+    session.subscribe,
+    session.current,
+  );
+  if (!selected) return null;
+  const { id: entryId, state: swap } = selected;
+  const { quoteState, activeQuote, confirmation, attempt } = swap;
 
   return (
-    <section aria-label="Chat swap">
+    <section aria-label="Chat swaps">
+      <label htmlFor={`${id}-entry`}>Testnet swap</label>
+      <select
+        id={`${id}-entry`}
+        value={entryId}
+        onChange={(event) => session.select(event.target.value)}
+      >
+        {entries.map(({ id, request }) => (
+          <option key={id} value={id}>
+            {id}. {request.from} → {request.to} · {request.amount}{" "}
+            {request.mode === "exact-out" ? request.to : request.from}
+            {request.mode === "exact-out" ? " to receive" : " to spend"}
+          </option>
+        ))}
+      </select>
       {quoteState.status === "loading" && <p>Fetching testnet quote…</p>}
       {quoteState.status === "error" && (
         <p>Quote unavailable: {quoteState.message}</p>
@@ -57,21 +72,21 @@ export function ChatSwapPanel({ session }: { session: SwapSession }) {
 
       {activeQuote && (
         <>
-          <h3>Hedera testnet swap{refreshing ? " (updating quote…)" : ""}</h3>
+          <h3>Hedera testnet swap</h3>
           {renderAmounts(activeQuote)}
           <p>Route: {activeQuote.route.join(" → ")}</p>
           <p>USD means testnet USDC, not fiat dollars.</p>
-          {!swap.canConfirm && !confirmation && (
+          {!attempt && !swap.canConfirm && (
             <p>Configure Swap Settings to enable review and confirmation.</p>
           )}
         </>
       )}
 
-      {activeQuote && !confirmation && (
+      {activeQuote && !confirmation && !attempt && (
         <button
           type="button"
           disabled={!swap.canConfirm}
-          onClick={() => swap.confirm()}
+          onClick={() => session.confirm(entryId)}
         >
           Review testnet swap
         </button>
@@ -89,10 +104,18 @@ export function ChatSwapPanel({ session }: { session: SwapSession }) {
             (up to {swap.maxFee} HBAR per transaction). Fees are not included in
             the swap amounts.
           </p>
-          <button type="button" onClick={() => void swap.execute(confirmation)}>
+          {!swap.canExecute && <p>Another swap is running for this account.</p>}
+          <button
+            type="button"
+            disabled={!swap.canExecute}
+            onClick={() => void session.execute(entryId, confirmation)}
+          >
             Confirm testnet swap
           </button>
-          <button type="button" onClick={() => swap.cancelConfirmation()}>
+          <button
+            type="button"
+            onClick={() => session.cancelConfirmation(entryId)}
+          >
             Cancel
           </button>
         </section>

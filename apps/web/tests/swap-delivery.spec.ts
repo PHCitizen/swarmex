@@ -35,7 +35,14 @@ function fixture() {
   };
   const listeners = new Set<() => void>();
   const delivery = new SwapDelivery({
-    current: () => state,
+    current: () => {
+      const selected = {
+        id: "1",
+        state,
+        request: { from: "HBAR", to: "SAUCE", amount: "1" } as const,
+      };
+      return { entries: [selected], selected };
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
