@@ -21,6 +21,7 @@ import type { Events } from "@swarmex/events";
 import {
   type CoinGeckoReviewToolHandler,
   createAgentTools,
+  createWardTools,
 } from "../agent-tools";
 import {
   type CouncilMemoryHandler,
@@ -37,6 +38,7 @@ import {
   completionProviderUrl,
   isCompleteSettings,
 } from "../completion-settings/settings";
+import { createCompletionRequestId } from "../game/completion/completion-request-id";
 import type { AppSettings } from "../settings/app-settings";
 import type { SwapEntries } from "../swap/swap-entries";
 import { createChatReviewTurn } from "./coingecko-review-turn";
@@ -172,7 +174,19 @@ type CompletionTarget = {
   tools?: Extension;
   previousQuestions?: readonly string[];
   dialogue?: { offset: number; lines: readonly string[] };
+  onConversationReady?: (conversationId: ConversationId) => void;
 };
+
+type WardQuoteRunner = (
+  request: {
+    requestId: string;
+    sessionId: string;
+    from: string;
+    to: string;
+    amount: string;
+  },
+  signal?: AbortSignal,
+) => Promise<string>;
 
 async function appendUserMessages(
   tx: Tx,
@@ -222,10 +236,11 @@ class Runtime {
     readonly storage: IndexedDbStorage,
     readonly settings: CompletionSettings,
     readonly baseUrl: string,
-    registry: Registry,
+    readonly registry: Registry,
     swap?: SwapEntries,
     readonly coingeckoReview?: CoinGeckoReview,
     readonly councilMemory?: AppSettings,
+    readonly wardQuote?: WardQuoteRunner,
   ) {
     this.reviewer = createCoinGeckoReviewer(registry);
     this.guideTools = this.#guardTools(
@@ -324,16 +339,82 @@ class Runtime {
     const result = this.#queue.then(async () => {
       this.#apiKey = apiKey;
       this.#providerFailure = undefined;
-      return request.sessionId.startsWith("council-guide:") &&
+      if (
+        request.sessionId.startsWith("council-guide:") &&
         request.councilQuestion
-        ? this.#runGuide(request, request.councilQuestion)
-        : this.#complete(inputFrom(request.messages), {
-            sessionKey: request.sessionId,
-            instructions: instructionsFrom(request.messages),
-          });
+      ) {
+        return this.#runGuide(request, request.councilQuestion);
+      }
+      if (
+        request.sessionId.startsWith("council-ward:") &&
+        request.wardReview &&
+        this.wardQuote
+      ) {
+        return this.#runWard(request);
+      }
+      return this.#complete(inputFrom(request.messages), {
+        sessionKey: request.sessionId,
+        instructions: instructionsFrom(request.messages),
+      });
     });
     this.#queue = result.catch(() => {});
     return result;
+  }
+
+  async #runWard(request: Request): Promise<string> {
+    const wardQuote = this.wardQuote;
+    if (!wardQuote) throw new Error("Ward quote runtime is not available.");
+    const signal = AbortSignal.timeout(45_000);
+    let active = true;
+    let used = false;
+    let allowedConversationId: ConversationId | undefined;
+    const rawExtension = createWardTools(request.requestId, (args) =>
+      wardQuote(
+        {
+          requestId: request.requestId,
+          sessionId: request.sessionId,
+          from: args.from,
+          to: args.to,
+          amount: args.amount,
+        },
+        signal,
+      ),
+    );
+    const extension: Extension = {
+      ...rawExtension,
+      tools: rawExtension.tools?.map((tool) => ({
+        ...tool,
+        execute: (args, api, toolContext) => {
+          if (
+            !active ||
+            used ||
+            !allowedConversationId ||
+            api.conversationId !== allowedConversationId
+          ) {
+            throw new Error(
+              "This tool is not authorized for the current Ward review.",
+            );
+          }
+          used = true;
+          return tool.execute(args, api, toolContext);
+        },
+      })),
+    };
+    this.registry.install(extension);
+    try {
+      return await this.#complete(inputFrom(request.messages), {
+        sessionKey: request.sessionId,
+        instructions: instructionsFrom(request.messages),
+        tools: extension,
+        signal,
+        onConversationReady: (id) => {
+          allowedConversationId = id;
+        },
+      });
+    } finally {
+      active = false;
+      this.registry.uninstall(extension);
+    }
   }
 
   async #runGuide(request: Request, question: string): Promise<string> {
@@ -470,6 +551,7 @@ class Runtime {
       turn.conversationId = conversation.id;
       this.#authorized = turn;
     }
+    target.onConversationReady?.(conversation.id);
     const turnContext = signal ? withAbortSignal(signal, context) : context;
     try {
       signal?.throwIfAborted();
@@ -580,6 +662,7 @@ async function openRuntime(
   swap?: SwapEntries,
   coingeckoReview?: CoinGeckoReview,
   councilMemory?: AppSettings,
+  wardQuote?: WardQuoteRunner,
 ): Promise<Runtime> {
   if (!navigator.locks) {
     throw new Error("Open this page on localhost or HTTPS to use storage.");
@@ -615,6 +698,7 @@ async function openRuntime(
             swap,
             coingeckoReview,
             councilMemory,
+            wardQuote,
           );
           if (runtime.guideTools) registry.install(runtime.guideTools);
           const harness = await Harness.open(
@@ -649,7 +733,75 @@ export function startBrowserCompletionRuntime({
   councilMemory,
 }: BrowserCompletionRuntimeOptions): () => void {
   let disposed = false;
+  const disposeController = new AbortController();
   const runtimes = new Map<string, Promise<Runtime>>();
+
+  const requestWardQuote: WardQuoteRunner = (request, signal) => {
+    if (disposed) {
+      return Promise.reject(new Error("Completion runtime is closed."));
+    }
+    const combined = signal
+      ? AbortSignal.any([signal, disposeController.signal])
+      : disposeController.signal;
+    if (combined.aborted) {
+      return Promise.reject(combined.reason);
+    }
+    const quoteRequestId = createCompletionRequestId();
+    return new Promise<string>((resolve, reject) => {
+      const cleanup = () => {
+        stopSuccess();
+        stopFailure();
+        combined.removeEventListener("abort", onAbort);
+      };
+      const onAbort = () => {
+        cleanup();
+        reject(combined.reason ?? new Error("Ward quote request was aborted."));
+      };
+      const stopSuccess = events.addEventListener(
+        "chat:ward-quote-succeeded",
+        (event) => {
+          if (
+            event.requestId !== request.requestId ||
+            event.quoteRequestId !== quoteRequestId ||
+            event.sessionId !== request.sessionId
+          ) {
+            return;
+          }
+          cleanup();
+          resolve(event.output);
+        },
+      );
+      const stopFailure = events.addEventListener(
+        "chat:ward-quote-failed",
+        (event) => {
+          if (
+            event.requestId !== request.requestId ||
+            event.quoteRequestId !== quoteRequestId ||
+            event.sessionId !== request.sessionId
+          ) {
+            return;
+          }
+          cleanup();
+          reject(new Error(event.message));
+        },
+      );
+      combined.addEventListener("abort", onAbort, { once: true });
+      if (
+        !events.dispatchEvent({
+          type: "chat:ward-quote-request",
+          requestId: request.requestId,
+          quoteRequestId,
+          sessionId: request.sessionId,
+          from: request.from,
+          to: request.to,
+          amount: request.amount,
+        })
+      ) {
+        cleanup();
+        reject(new Error("Ward quote could not be requested."));
+      }
+    });
+  };
 
   function getRuntime(
     snapshot: CompletionSettings,
@@ -673,6 +825,7 @@ export function startBrowserCompletionRuntime({
       interactive ? swap : undefined,
       interactive ? coingeckoReview : undefined,
       interactive ? councilMemory : undefined,
+      interactive ? undefined : requestWardQuote,
     ).catch((error: unknown) => {
       runtimes.delete(key);
       throw error;
@@ -735,6 +888,7 @@ export function startBrowserCompletionRuntime({
   return () => {
     if (disposed) return;
     disposed = true;
+    disposeController.abort(new Error("Completion runtime is closed."));
     stop();
     for (const runtime of runtimes.values()) {
       void runtime.then(

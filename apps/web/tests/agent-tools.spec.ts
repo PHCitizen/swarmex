@@ -12,10 +12,13 @@ import {
   createReviewMemoryTool,
   createSubmitCoinGeckoReviewTool,
   createSwapTool,
+  createWardSwapTool,
+  createWardTools,
   reviewMemoryToolParameters,
   type SwapToolArgs,
   submitCoinGeckoReviewToolParameters,
   swapToolParameters,
+  wardSwapToolParameters,
 } from "../src/agent-tools";
 
 test("createSwapTool delegates typed arguments to the injected string handler", async () => {
@@ -212,4 +215,72 @@ test("swapToolParameters validates required fields and slippage bounds", () => {
       slippageBps: 1001,
     }),
   ).toBe(false);
+});
+
+test("wardSwapToolParameters accepts exact pair and amount only, rejecting term overrides and credentials", () => {
+  const valid = { from: "HBAR", to: "USDC", amount: "4" };
+  expect(Check(wardSwapToolParameters, valid)).toBe(true);
+  for (const invalid of [
+    { from: "HBAR", to: "USDC" },
+    { from: "", to: "USDC", amount: "4" },
+    { from: "HBAR", to: "USDC", amount: "   " },
+    { ...valid, mode: "exact-out" },
+    { ...valid, slippageBps: 100 },
+    { ...valid, accountId: "0.0.42" },
+    { ...valid, privateKey: "secret" },
+  ]) {
+    expect(Check(wardSwapToolParameters, invalid)).toBe(false);
+  }
+});
+
+test("createWardSwapTool and createWardTools expose a quote-only swap tool and propagate handler errors", async () => {
+  const received: unknown[] = [];
+  const extension = createWardTools("review-1", async (args) => {
+    received.push(args);
+    return JSON.stringify({ ok: true, args });
+  });
+  expect(extension.name).toBe("ward-review:review-1");
+
+  const registry = createRegistry();
+  registry.install(extension);
+  const installed = registry.snapshot().tools();
+  expect(installed.map(({ tool }) => tool.name)).toEqual(["swap"]);
+
+  const tool = installed[0].tool;
+  const result = await tool.execute(
+    { from: "HBAR", to: "USDC", amount: "4" },
+    {} as ToolExecutionApi,
+    BACKGROUND_CONTEXT,
+  );
+  expect(received).toEqual([{ from: "HBAR", to: "USDC", amount: "4" }]);
+  expect(result).toEqual({
+    output: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          ok: true,
+          args: { from: "HBAR", to: "USDC", amount: "4" },
+        }),
+      },
+    ],
+  });
+
+  await expect(
+    tool.execute(
+      { from: "HBAR", to: "USDC", amount: "4", mode: "exact-out" },
+      {} as ToolExecutionApi,
+      BACKGROUND_CONTEXT,
+    ),
+  ).rejects.toThrow("Invalid Ward swap quote request.");
+
+  const failing = createWardSwapTool(async () => {
+    throw new Error("Ward quote failed");
+  });
+  await expect(
+    failing.execute(
+      { from: "HBAR", to: "USDC", amount: "4" },
+      {} as ToolExecutionApi,
+      BACKGROUND_CONTEXT,
+    ),
+  ).rejects.toThrow("Ward quote failed");
 });

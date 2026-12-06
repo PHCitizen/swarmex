@@ -392,28 +392,36 @@ export class Council {
   ): void {
     const options = this.#portfolio;
     if (!options) return;
+    portfolio.turn = "reviewing";
+    portfolio.remainingMs = debateTurnTimeoutMs;
     const { signal } = portfolio.cancel;
     if (signal.aborted) {
       this.#showVerdict(portfolio, reviewRequired(walletChanged));
       return;
     }
-    portfolio.turn = "reviewing";
-    portfolio.remainingMs = debateTurnTimeoutMs;
     void reviewRecommendation(
       options.completion,
       options.wardMemory,
       recommendation,
+      options.quoteSwap,
       options.now ?? Date.now,
       signal,
     )
       .catch(() => reviewRequired("Ward could not complete the review."))
       .then((text) => {
-        if (this.#state !== portfolio || signal.aborted) return;
+        if (
+          this.#state !== portfolio ||
+          signal.aborted ||
+          portfolio.turn !== "reviewing"
+        ) {
+          return;
+        }
         this.#showVerdict(portfolio, text);
       });
   }
 
   #showVerdict(portfolio: PortfolioState, text: string): void {
+    if (portfolio.turn !== "reviewing") return;
     portfolio.turn = "verdict";
     portfolio.remainingMs = councilBriefingDurationMs;
     this.#speak("ward", text);

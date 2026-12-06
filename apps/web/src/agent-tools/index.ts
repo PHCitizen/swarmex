@@ -12,6 +12,7 @@ import {
   type SubmitCoinGeckoReviewToolHandler,
 } from "./submit-coingecko-review";
 import { createSwapTool, type SwapToolHandler } from "./swap";
+import { createWardSwapTool, type WardSwapToolHandler } from "./ward-swap";
 
 export {
   type CoinGeckoReviewToolHandler,
@@ -36,6 +37,12 @@ export {
   type SwapToolHandler,
   swapToolParameters,
 } from "./swap";
+export {
+  createWardSwapTool,
+  type WardSwapToolArgs,
+  type WardSwapToolHandler,
+  wardSwapToolParameters,
+} from "./ward-swap";
 
 export type AgentToolHandlers = Readonly<{
   swap?: SwapToolHandler;
@@ -66,5 +73,13 @@ export function createCoinGeckoReviewerTools(
       createSubmitCoinGeckoReviewTool(handlers.submit),
       createReviewMemoryTool(...handlers.memory),
     ],
+  });
+}
+
+/** Exposes the quote-only `swap` tool solely to an active Ward review. */
+export function createWardTools(runId: string, handler: WardSwapToolHandler) {
+  return defineExtension({
+    name: `ward-review:${runId}`,
+    tools: [createWardSwapTool(handler)],
   });
 }

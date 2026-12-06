@@ -4,6 +4,7 @@ import type {
   ChatCompletion,
   ChatCompletionOptions,
   ChatMessage,
+  WardSwapToolHandler,
 } from "./chat-completion";
 import { createCompletionRequestId } from "./completion-request-id";
 
@@ -12,6 +13,7 @@ type Pending = Readonly<{
   resolve: (text: string) => void;
   reject: (reason: Error) => void;
   timer: ReturnType<typeof setTimeout>;
+  wardSwap?: WardSwapToolHandler;
 }>;
 
 export type EventChatCompletionOptions = Readonly<{
@@ -46,6 +48,9 @@ export class EventChatCompletion implements ChatCompletion {
       events.addEventListener("chat:completion-failed", (event) =>
         this.#settle(event, new Error(event.message)),
       ),
+      events.addEventListener("chat:ward-quote-request", (event) => {
+        void this.#handleWardQuote(event);
+      }),
     ];
   }
 
@@ -56,6 +61,7 @@ export class EventChatCompletion implements ChatCompletion {
       intent,
       councilQuestion,
       councilDialogueOffset,
+      wardSwap,
     }: ChatCompletionOptions,
   ): Promise<string> {
     if (this.#disposed) {
@@ -70,6 +76,7 @@ export class EventChatCompletion implements ChatCompletion {
       ...(intent ? { intent } : {}),
       ...(councilQuestion ? { councilQuestion } : {}),
       ...(councilDialogueOffset === undefined ? {} : { councilDialogueOffset }),
+      ...(wardSwap ? { wardReview: true as const } : {}),
       messages: messages.map(({ role, content }) => ({ role, content })),
     };
 
@@ -79,7 +86,13 @@ export class EventChatCompletion implements ChatCompletion {
         reject(new Error("Chat completion timed out."));
       }, this.#timeoutMs);
 
-      this.#pending.set(requestId, { sessionId, resolve, reject, timer });
+      this.#pending.set(requestId, {
+        sessionId,
+        resolve,
+        reject,
+        timer,
+        wardSwap,
+      });
       if (!this.#events.dispatchEvent(request)) {
         this.#pending.delete(requestId);
         clearTimeout(timer);
@@ -99,6 +112,63 @@ export class EventChatCompletion implements ChatCompletion {
       pending.reject(error);
     }
     this.#pending.clear();
+  }
+
+  async #handleWardQuote(
+    event: Extract<Events, { type: "chat:ward-quote-request" }>,
+  ): Promise<void> {
+    const pending = this.#pending.get(event.requestId);
+    if (
+      !pending ||
+      pending.sessionId !== event.sessionId ||
+      !pending.wardSwap
+    ) {
+      if (!this.#disposed) {
+        this.#events.dispatchEvent({
+          type: "chat:ward-quote-failed",
+          requestId: event.requestId,
+          quoteRequestId: event.quoteRequestId,
+          sessionId: event.sessionId,
+          message: "Ward review is no longer active.",
+        });
+      }
+      return;
+    }
+
+    try {
+      const output = await pending.wardSwap({
+        from: event.from,
+        to: event.to,
+        amount: event.amount,
+      });
+      if (this.#disposed) return;
+      if (this.#pending.get(event.requestId) !== pending) {
+        this.#events.dispatchEvent({
+          type: "chat:ward-quote-failed",
+          requestId: event.requestId,
+          quoteRequestId: event.quoteRequestId,
+          sessionId: event.sessionId,
+          message: "Ward review is no longer active.",
+        });
+        return;
+      }
+      this.#events.dispatchEvent({
+        type: "chat:ward-quote-succeeded",
+        requestId: event.requestId,
+        quoteRequestId: event.quoteRequestId,
+        sessionId: event.sessionId,
+        output,
+      });
+    } catch (error) {
+      if (this.#disposed) return;
+      this.#events.dispatchEvent({
+        type: "chat:ward-quote-failed",
+        requestId: event.requestId,
+        quoteRequestId: event.quoteRequestId,
+        sessionId: event.sessionId,
+        message: error instanceof Error ? error.message : "Ward quote failed.",
+      });
+    }
   }
 
   #settle(

@@ -1,6 +1,9 @@
 import type * as t from "@sinclair/typebox";
 import { Check } from "@sinclair/typebox/value";
-import type { ChatCompletion } from "../completion/chat-completion";
+import type {
+  ChatCompletion,
+  ChatCompletionOptions,
+} from "../completion/chat-completion";
 import { createCompletionRequestId } from "../completion/completion-request-id";
 import { parseCompletionJson } from "../completion/parse-completion-json";
 
@@ -12,6 +15,7 @@ export async function requestRoleOutput<T extends t.TSchema>(
   systemPrompt: string,
   evidence: unknown,
   schema: T,
+  options?: Pick<ChatCompletionOptions, "wardSwap">,
 ): Promise<t.Static<T> | undefined> {
   try {
     const raw = await completion.createChatCompletion(
@@ -22,7 +26,10 @@ export async function requestRoleOutput<T extends t.TSchema>(
         },
         { role: "user", content: JSON.stringify(evidence) },
       ],
-      { sessionId: `council-${agentId}:${createCompletionRequestId()}` },
+      {
+        sessionId: `council-${agentId}:${createCompletionRequestId()}`,
+        ...(options?.wardSwap ? { wardSwap: options.wardSwap } : {}),
+      },
     );
     const output = parseCompletionJson(raw);
     return Check(schema, output) ? output : undefined;

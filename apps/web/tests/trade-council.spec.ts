@@ -143,9 +143,16 @@ function openCouncil(options?: {
   async function roleInput(index: number, role: string) {
     await until(() => calls.length > index);
     const { options, messages } = calls[index];
-    expect(options).toEqual({
-      sessionId: expect.stringMatching(`^council-${role}:`),
-    });
+    expect(options).toEqual(
+      role === "ward"
+        ? {
+            sessionId: expect.stringMatching(`^council-${role}:`),
+            wardSwap: expect.any(Function),
+          }
+        : {
+            sessionId: expect.stringMatching(`^council-${role}:`),
+          },
+    );
     return JSON.parse(
       messages.find((message) => message.role === "user")?.content ?? "",
     );
@@ -1341,6 +1348,14 @@ function openPortfolioCouncil(options?: {
     quoteRequests,
     recommendations,
     surviveDebate,
+    async wardQuote(
+      index: number,
+      args: { from: string; to: string; amount: string },
+    ) {
+      const handler = baseCouncil.calls[index].options.wardSwap;
+      if (!handler) throw new Error("Expected wardSwap handler.");
+      return JSON.parse(await handler(args));
+    },
     advanceClock(ms: number) {
       currentTimeMs += ms;
     },
@@ -1390,27 +1405,49 @@ async function recommendHbarSale(
   await council.until(() => council.recommendations.length === 1);
 }
 
-test("Ward sees a 40% input share and only the selected quote and Ward's rules, then logs a non-authorizing PASS verbatim", async () => {
+test("Ward sees a 40% input share, fetches a fresh quote distinct from Tess's, and logs a non-authorizing PASS verbatim", async () => {
   const rules = "Flag sales of more than half my HBAR balance.";
   const council = openPortfolioCouncil({
     tessMemory: { read: () => "Private Tess notes." },
     wardMemory: { read: () => rules },
   });
   try {
+    let quoteCount = 0;
+    council.setQuoteResponder(async (req) => {
+      quoteCount++;
+      return {
+        from: req.from as SwapQuote["from"],
+        to: req.to as SwapQuote["to"],
+        amountIn: req.amount,
+        amountOut: quoteCount === 1 ? "100" : "95",
+        mode: "exact-in",
+        minAmountOut: quoteCount === 1 ? "99.5" : "94.5",
+        route: [req.from as SwapQuote["from"], req.to as SwapQuote["to"]],
+        expiresAt:
+          quoteCount === 1
+            ? "2026-12-06T03:03:00.000Z"
+            : "2026-12-06T03:05:00.000Z",
+      };
+    });
     await recommendHbarSale(council);
-    expect(await council.roleInput(6, "ward")).toEqual({
+    const wardInput = await council.roleInput(6, "ward");
+    expect(wardInput).toEqual({
       rules,
       tickerFrom: "HBAR",
       tickerTo: "USDC",
       amount: "4",
       inputBalanceSharePct: "40",
-      quote: {
-        amountOut: "100",
-        minAmountOut: "99.5",
-        route: ["HBAR", "USDC"],
-        expiresAt: "2026-12-06T03:03:00.000Z",
-      },
     });
+    expect(JSON.stringify(wardInput)).not.toContain("100");
+    expect(JSON.stringify(wardInput)).not.toContain("SAUCE");
+    expect(JSON.stringify(wardInput)).not.toContain("WHBAR");
+    expect(JSON.stringify(council.calls[6].messages)).not.toContain("0.0.4242");
+    expect(JSON.stringify(council.calls[6].messages)).not.toContain(
+      "test-signing-key",
+    );
+    expect(JSON.stringify(council.calls[6].messages)).not.toContain(
+      "0.0.999999",
+    );
     expect(
       council.calls
         .slice(0, 6)
@@ -1418,20 +1455,79 @@ test("Ward sees a 40% input share and only the selected quote and Ward's rules, 
           messages.every(({ content }) => !content.includes(rules)),
         ),
     ).toBe(true);
+
+    const freshQuoteResult = await council.wardQuote(6, {
+      from: "HBAR",
+      to: "USDC",
+      amount: "4",
+    });
+    expect(freshQuoteResult).toEqual({
+      status: "quoted-for-review",
+      network: "testnet",
+      quote: {
+        from: "HBAR",
+        to: "USDC",
+        mode: "exact-in",
+        amountIn: "4",
+        amountOut: "95",
+        minAmountOut: "94.5",
+        route: ["HBAR", "USDC"],
+        expiresAt: "2026-12-06T03:05:00.000Z",
+      },
+    });
+    await expect(
+      council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" }),
+    ).rejects.toThrow("already requested");
+
     council.reply(6, {
       verdict: "PASS",
       informationSufficient: true,
-      rationale: "40% is below my limit.",
+      rationale: "40% is below my limit and 94.5 minOut is acceptable.",
     });
     await council.finish();
     expect(council.speeches.at(-1)).toEqual({
       agentId: "ward",
-      text: "PASS: 40% is below my limit. No concern found under the rules; this is not authorization to trade.",
+      text: "PASS: 40% is below my limit and 94.5 minOut is acceptable. No concern found under the rules; this is not authorization to trade.",
     });
     expect(council.chat.current().dialogue).toEqual(council.speeches);
     expect(council.calls).toHaveLength(7);
     expect(council.balanceRequests).toHaveLength(1);
-    expect(council.quoteRequests).toHaveLength(1);
+    expect(council.quoteRequests).toHaveLength(2);
+    expect(council.swapSession.current()).toMatchObject({
+      quoteState: { status: "idle" },
+      activeQuote: undefined,
+      confirmation: undefined,
+      attempt: undefined,
+      canExecute: false,
+    });
+  } finally {
+    council.close();
+  }
+});
+
+test("Ward speaks REJECT with rationale on a fresh quote when an explicit prohibition takes precedence", async () => {
+  const rules =
+    "Prohibit selling HBAR for USDC. Ask for approval for sales above 1 HBAR.";
+  const council = openPortfolioCouncil({
+    wardMemory: { read: () => rules },
+  });
+  try {
+    await recommendHbarSale(council);
+    await council.roleInput(6, "ward");
+    expect(council.calls[6].messages[0].content).toContain("REJECT");
+    await council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
+    council.reply(6, {
+      verdict: "REJECT",
+      informationSufficient: true,
+      rationale: "Selling HBAR for USDC is explicitly prohibited.",
+    });
+    await council.finish();
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "ward",
+      text: "REJECT: Selling HBAR for USDC is explicitly prohibited.",
+    });
+    expect(council.chat.current().dialogue).toEqual(council.speeches);
+    expect(council.quoteRequests).toHaveLength(2);
     expect(council.swapSession.current()).toMatchObject({
       quoteState: { status: "idle" },
       activeQuote: undefined,
@@ -1453,6 +1549,11 @@ test("Ward sees a sale one tinybar above half as greater than 50% even for large
     await recommendHbarSale(council, "90071992.54740993");
     const input = await council.roleInput(6, "ward");
     expect(input.inputBalanceSharePct).toBe("50.000000000000005551115123");
+    await council.wardQuote(6, {
+      from: "HBAR",
+      to: "USDC",
+      amount: "90071992.54740993",
+    });
     council.reply(6, {
       verdict: "REVIEW_REQUIRED",
       informationSufficient: true,
@@ -1463,6 +1564,123 @@ test("Ward sees a sale one tinybar above half as greater than 50% even for large
       agentId: "ward",
       text: "REVIEW_REQUIRED: The sale uses more than half.",
     });
+  } finally {
+    council.close();
+  }
+});
+
+test("Ward requires review when no usable fresh quote exists and never treats Tess's quote as a substitute", async () => {
+  const rules = "Flag sales over half.";
+  const skippedTool = openPortfolioCouncil({
+    wardMemory: { read: () => rules },
+  });
+  try {
+    await recommendHbarSale(skippedTool);
+    await skippedTool.roleInput(6, "ward");
+    skippedTool.reply(6, {
+      verdict: "PASS",
+      informationSufficient: true,
+      rationale: "Looks fine without calling swap.",
+    });
+    await skippedTool.finish();
+    expect(skippedTool.quoteRequests).toHaveLength(1);
+    expect(skippedTool.speeches.at(-1)).toEqual({
+      agentId: "ward",
+      text: "REVIEW_REQUIRED: Ward did not obtain a fresh usable quote.",
+    });
+  } finally {
+    skippedTool.close();
+  }
+
+  const failedQuote = openPortfolioCouncil({
+    wardMemory: { read: () => rules },
+  });
+  try {
+    await recommendHbarSale(failedQuote);
+    failedQuote.setQuoteResponder(async () => {
+      throw new Error("SaucerSwap unavailable");
+    });
+    await failedQuote.roleInput(6, "ward");
+    await expect(
+      failedQuote.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" }),
+    ).rejects.toThrow("Fresh quote request failed");
+    await expect(
+      failedQuote.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" }),
+    ).rejects.toThrow("already requested");
+    failedQuote.reply(6, {
+      verdict: "PASS",
+      informationSufficient: true,
+      rationale: "Fallback to old quote.",
+    });
+    await failedQuote.finish();
+    expect(failedQuote.quoteRequests).toHaveLength(2);
+    expect(failedQuote.speeches.at(-1)).toEqual({
+      agentId: "ward",
+      text: "REVIEW_REQUIRED: Fresh quote request failed.",
+    });
+  } finally {
+    failedQuote.close();
+  }
+
+  const expiredFresh = openPortfolioCouncil({
+    wardMemory: { read: () => rules },
+  });
+  try {
+    await recommendHbarSale(expiredFresh);
+    expiredFresh.setQuoteResponder(async (req) => ({
+      from: req.from as SwapQuote["from"],
+      to: req.to as SwapQuote["to"],
+      amountIn: req.amount,
+      amountOut: "95",
+      mode: "exact-in",
+      minAmountOut: "94.5",
+      route: ["HBAR", "USDC"],
+      expiresAt: "2026-12-06T03:00:30.000Z",
+    }));
+    await expiredFresh.roleInput(6, "ward");
+    await expiredFresh.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
+    expiredFresh.advanceClock(35_000);
+    expiredFresh.reply(6, {
+      verdict: "PASS",
+      informationSufficient: true,
+      rationale: "Passed before noticing expiry.",
+    });
+    await expiredFresh.finish();
+    expect(expiredFresh.speeches.at(-1)).toEqual({
+      agentId: "ward",
+      text: "REVIEW_REQUIRED: Ward's fresh quote has expired.",
+    });
+  } finally {
+    expiredFresh.close();
+  }
+});
+
+test("Ward's active review binds the swap tool strictly to Tess's pair and input amount", async () => {
+  const council = openPortfolioCouncil({
+    wardMemory: { read: () => "Flag sales over half." },
+  });
+  try {
+    await recommendHbarSale(council);
+    await council.roleInput(6, "ward");
+    await expect(
+      council.wardQuote(6, { from: "SAUCE", to: "USDC", amount: "4" }),
+    ).rejects.toThrow("exact pair and input amount");
+    await expect(
+      council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "5" }),
+    ).rejects.toThrow("exact pair and input amount");
+    expect(council.quoteRequests).toHaveLength(1);
+
+    await council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
+    expect(council.quoteRequests).toHaveLength(2);
+    council.reply(6, {
+      verdict: "PASS",
+      informationSufficient: true,
+      rationale: "Within rules.",
+    });
+    await council.finish();
+    await expect(
+      council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" }),
+    ).rejects.toThrow("no longer active");
   } finally {
     council.close();
   }
@@ -1519,6 +1737,7 @@ for (const failure of [
       if (failure !== "missing rules") await council.roleInput(6, "ward");
       switch (failure) {
         case "invalid verdict":
+          await council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
           council.reply(6, {
             verdict: "APPROVED",
             informationSufficient: true,
@@ -1526,6 +1745,7 @@ for (const failure of [
           });
           break;
         case "insufficient information":
+          await council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" });
           council.reply(6, {
             verdict: "PASS",
             informationSufficient: false,
@@ -1552,11 +1772,18 @@ for (const failure of [
             : expect.stringMatching(/^REVIEW_REQUIRED: \S/),
       });
       expect(council.chat.current().dialogue.at(-2)).toEqual(quoteSpeech);
-      expect(council.quoteRequests).toHaveLength(1);
+      expect(council.quoteRequests).toHaveLength(
+        failure === "invalid verdict" || failure === "insufficient information"
+          ? 2
+          : 1,
+      );
       expect(council.calls).toHaveLength(failure === "missing rules" ? 6 : 7);
 
       if (failure === "timeout" || failure === "wallet switch") {
         const speeches = [...council.speeches];
+        await expect(
+          council.wardQuote(6, { from: "HBAR", to: "USDC", amount: "4" }),
+        ).rejects.toThrow("no longer active");
         council.reply(6, {
           verdict: "PASS",
           informationSufficient: true,
