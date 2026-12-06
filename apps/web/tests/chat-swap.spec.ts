@@ -499,6 +499,14 @@ test("Ward-reviewed quote ignores REJECT/missing quotes, expires without refresh
         rationale: "Missing fresh quote.",
       }),
     ).toBeUndefined();
+    expect(
+      session.addWardReview({
+        accountId: "0.0.42",
+        verdict: "PASS",
+        rationale: "Already expired quote.",
+        quote: { ...quote, expiresAt: new Date(clock).toISOString() },
+      }),
+    ).toBeUndefined();
     expect(session.current().entries).toEqual([]);
 
     const expiringQuote: SwapQuote = {

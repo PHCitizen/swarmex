@@ -193,6 +193,7 @@ test("Council runtime exposes swap only to active Ward review, once, and evaluat
           },
           rationale: "Tess rationale",
         },
+        "0.0.4242",
         async (request: unknown) => {
           quoteRequests.push(request);
           return {
@@ -231,7 +232,7 @@ test("Council runtime exposes swap only to active Ward review, once, and evaluat
     }
   });
 
-  expect(result.verdict).toBe(
+  expect(result.verdict.text).toBe(
     "PASS: Fresh quote 95 USDC is within rules. No concern found under the rules; this is not authorization to trade.",
   );
   expect(result.quoteRequests).toEqual([

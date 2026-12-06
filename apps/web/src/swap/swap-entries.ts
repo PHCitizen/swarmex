@@ -126,6 +126,9 @@ export class SwapEntries {
   /** Add a live Ward-reviewed quote for manual confirmation without replacing existing entries or selection. */
   addWardReview(input: WardReviewInput): string | undefined {
     if (input.verdict === "REJECT" || !input.quote) return undefined;
+    const now = (this.#quoteOptions.now ?? Date.now)();
+    const expiresAtMs = Date.parse(input.quote.expiresAt);
+    if (!Number.isFinite(expiresAtMs) || expiresAtMs <= now) return undefined;
     const id = String(++this.#nextId);
     const quote = input.quote;
     const request: SwapRequest = Object.freeze({

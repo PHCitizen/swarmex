@@ -58,11 +58,25 @@ export function reviewRequired(reason: string): string {
   return `REVIEW_REQUIRED: ${reason}`;
 }
 
+export function reviewRequiredOutcome(
+  accountId: string,
+  reason: string,
+  quote?: SwapQuote & { mode: "exact-in" },
+): WardReviewOutcome {
+  return {
+    accountId,
+    verdict: "REVIEW_REQUIRED",
+    rationale: reason,
+    text: reviewRequired(reason),
+    ...(quote ? { quote } : {}),
+  };
+}
+
 export function rejectTrade(reason: string): string {
   return `REJECT: ${reason}`;
 }
 
-export async function reviewRecommendationWithOutcome(
+export async function reviewRecommendation(
   completion: ChatCompletion,
   memory: ReadonlyCouncilMemory | undefined,
   recommendation: PortfolioRecommendation,
@@ -77,13 +91,10 @@ export async function reviewRecommendationWithOutcome(
   const rules = normalizeMemoryNote(memory?.read());
   signal.throwIfAborted();
   if (!rules) {
-    const reason = "No Ward review rules are configured.";
-    return {
+    return reviewRequiredOutcome(
       accountId,
-      verdict: "REVIEW_REQUIRED",
-      rationale: reason,
-      text: reviewRequired(reason),
-    };
+      "No Ward review rules are configured.",
+    );
   }
 
   const wardSession = createWardSwapSession({
@@ -120,35 +131,22 @@ export async function reviewRecommendationWithOutcome(
 
     const freshQuote = wardSession.liveQuote();
     if (!freshQuote) {
-      const reason =
-        wardSession.failureReason() ??
-        "Ward did not obtain a fresh usable quote.";
-      return {
+      return reviewRequiredOutcome(
         accountId,
-        verdict: "REVIEW_REQUIRED",
-        rationale: reason,
-        text: reviewRequired(reason),
-      };
+        wardSession.failureReason() ??
+          "Ward did not obtain a fresh usable quote.",
+      );
     }
     if (!review) {
-      const reason = "Ward could not produce a usable review.";
-      return {
+      return reviewRequiredOutcome(
         accountId,
-        verdict: "REVIEW_REQUIRED",
-        rationale: reason,
-        text: reviewRequired(reason),
-        quote: freshQuote,
-      };
+        "Ward could not produce a usable review.",
+        freshQuote,
+      );
     }
     const rationale = review.rationale.trim();
     if (!review.informationSufficient) {
-      return {
-        accountId,
-        verdict: "REVIEW_REQUIRED",
-        rationale,
-        text: reviewRequired(rationale),
-        quote: freshQuote,
-      };
+      return reviewRequiredOutcome(accountId, rationale, freshQuote);
     }
     if (review.verdict === "REJECT") {
       return {
@@ -167,35 +165,9 @@ export async function reviewRecommendationWithOutcome(
         quote: freshQuote,
       };
     }
-    return {
-      accountId,
-      verdict: "REVIEW_REQUIRED",
-      rationale,
-      text: reviewRequired(rationale),
-      quote: freshQuote,
-    };
+    return reviewRequiredOutcome(accountId, rationale, freshQuote);
   } finally {
     signal.removeEventListener("abort", onAbort);
     wardSession.close();
   }
-}
-
-export async function reviewRecommendation(
-  completion: ChatCompletion,
-  memory: ReadonlyCouncilMemory | undefined,
-  recommendation: PortfolioRecommendation,
-  quoteSwap: PortfolioManagerOptions["quoteSwap"],
-  now: () => number,
-  signal: AbortSignal,
-): Promise<string> {
-  const outcome = await reviewRecommendationWithOutcome(
-    completion,
-    memory,
-    recommendation,
-    "",
-    quoteSwap,
-    now,
-    signal,
-  );
-  return outcome.text;
 }
