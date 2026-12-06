@@ -117,7 +117,11 @@ function openGame(
 }
 
 test("News Reader completes queued moves from office bed to Mailbox approach and Council seat independently of the Character roster", () => {
-  expect(characterRoster.map(({ name }) => name)).toEqual(["Orin", "Sable"]);
+  expect(characterRoster.map(({ name }) => name)).toEqual([
+    "Orin",
+    "Sable",
+    "Tess",
+  ]);
   const { feed, game, moves, results, disconnect } = openGame(() => true);
 
   const rosterBefore = game.characters.map(({ state }) => state);
@@ -131,6 +135,10 @@ test("News Reader completes queued moves from office bed to Mailbox approach and
     {
       name: "Sable",
       position: { x: frontdeskTables.HBAR.x + 24, y: frontdeskTables.HBAR.y },
+    },
+    {
+      name: "Tess",
+      position: { x: frontdeskTables.BTC.x + 24, y: frontdeskTables.BTC.y },
     },
   ]);
   expect(game.newsReader.state).toEqual({
@@ -853,12 +861,16 @@ test("News Reader review validation distinguishes qualifying News Items from no-
   }
 });
 
-test("qualifying review emits one council:start with headlines and seats Orin, Sable, and Mira without adding Mira to the regular roster", async () => {
+test("qualifying review emits one council:start with headlines and seats Orin, Sable, Tess, and Mira without adding Mira to the regular roster", async () => {
   const { feed, game, completion, councilStarts, deliveredCount, disconnect } =
     openGame(() => true);
 
   try {
-    expect(characterRoster.map(({ name }) => name)).toEqual(["Orin", "Sable"]);
+    expect(characterRoster.map(({ name }) => name)).toEqual([
+      "Orin",
+      "Sable",
+      "Tess",
+    ]);
 
     feed.dispatchEvent({
       type: "news:item",
@@ -900,6 +912,7 @@ test("qualifying review emits one council:start with headlines and seats Orin, S
       "walking",
       "walking",
       "walking",
+      "walking",
     ]);
 
     advanceUntil(game, () =>
@@ -909,10 +922,12 @@ test("qualifying review emits one council:start with headlines and seats Orin, S
       councilChairs.Mira,
       councilChairs.Orin,
       councilChairs.Sable,
+      councilChairs.Tess,
     ]);
     expect(game.characters.map(({ state }) => state.name)).toEqual([
       "Orin",
       "Sable",
+      "Tess",
     ]);
   } finally {
     disconnect();
@@ -1101,6 +1116,12 @@ test("Council stays seated with no automatic return trip and handles a second qu
       {
         name: "Sable",
         position: councilChairs.Sable,
+        activity: "seated",
+        speech: null,
+      },
+      {
+        name: "Tess",
+        position: councilChairs.Tess,
         activity: "seated",
         speech: null,
       },

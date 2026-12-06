@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { councilWalletDisclosure } from "../src/settings/app-settings";
 import { SigningSession } from "../src/swap-settings/signing-session";
 
 test("saving an account without a replacement key keeps the page-local key", () => {
@@ -120,4 +121,12 @@ test("Settings restores remembered credentials after reload and forgets them on 
   await expect(apiKey).toHaveValue("");
   await expect(account).toHaveValue("");
   await expect(privateKey).toHaveValue("");
+});
+
+test("Settings discloses wallet data Tess may send during an automatic Council meeting", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open settings" }).click();
+  await expect(page.getByText(councilWalletDisclosure)).toBeVisible();
 });

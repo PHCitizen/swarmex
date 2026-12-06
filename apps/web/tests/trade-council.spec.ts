@@ -1,14 +1,19 @@
 import { test as base, expect } from "@playwright/test";
 import type { Events } from "@swarmex/events";
 import { dayMs, type MarketSnapshot, utcDay } from "@swarmex/market-data";
+import type { SwapQuote, SwapRequest } from "@swarmex/saucerswap";
 import { CouncilChatSession } from "../src/chat/council-chat-session";
 import type {
   ChatCompletionOptions,
   ChatMessage,
 } from "../src/game/completion/chat-completion";
+import type { PortfolioRecommendation } from "../src/game/council/portfolio-manager";
 import { SyntheticEventFeed } from "../src/game/events/event-feed";
 import { Game } from "../src/game/game";
 import { AppSettings } from "../src/settings/app-settings";
+import { createSwapSession } from "../src/swap/swap-session";
+import { SigningSession } from "../src/swap-settings/signing-session";
+import type { TestnetBalances } from "../src/wallet/testnet-balances";
 
 type NewsItem = Extract<Events, { type: "news:item" }>;
 const source = "Lantern Wire";
@@ -61,24 +66,15 @@ const btcObservation = {
   closes: [],
 } as const;
 
-function openCouncil(options?: { newsReaderCooldownMs?: () => number }) {
-  const calls: {
-    messages: readonly ChatMessage[];
-    options: ChatCompletionOptions;
-    resolve: (raw: string) => void;
-    reject: (error: Error) => void;
-  }[] = [];
-  const completion = {
-    createChatCompletion(
-      messages: readonly ChatMessage[],
-      options: ChatCompletionOptions,
-    ) {
-      return new Promise<string>((resolve, reject) =>
-        calls.push({ messages, options, resolve, reject }),
-      );
-    },
-  };
-  const snapshot: MarketSnapshot = {
+function openCouncil(options?: {
+  newsReaderCooldownMs?: () => number;
+  extraGameOptions?: (
+    completion: ReturnType<typeof createCompletionStub>["completion"],
+  ) => Partial<ConstructorParameters<typeof Game>[0]>;
+  initialSnapshot?: MarketSnapshot;
+}) {
+  const { calls, completion } = createCompletionStub();
+  const snapshot: MarketSnapshot = options?.initialSnapshot ?? {
     observedAt: new Date().toISOString(),
     assets: {
       "hedera-hashgraph": {
@@ -103,6 +99,7 @@ function openCouncil(options?: { newsReaderCooldownMs?: () => number }) {
       handoffs.push(signal);
     },
     newsReaderCooldownMs: options?.newsReaderCooldownMs,
+    ...options?.extraGameOptions?.(completion),
   });
   const feed = new SyntheticEventFeed();
   const disconnect = game.connect(feed);
@@ -179,6 +176,26 @@ function openCouncil(options?: { newsReaderCooldownMs?: () => number }) {
     started: () => started,
     ended: () => ended,
   };
+}
+
+function createCompletionStub() {
+  const calls: {
+    messages: readonly ChatMessage[];
+    options: ChatCompletionOptions;
+    resolve: (raw: string) => void;
+    reject: (error: Error) => void;
+  }[] = [];
+  const completion = {
+    createChatCompletion(
+      messages: readonly ChatMessage[],
+      options: ChatCompletionOptions,
+    ) {
+      return new Promise<string>((resolve, reject) =>
+        calls.push({ messages, options, resolve, reject }),
+      );
+    },
+  };
+  return { calls, completion };
 }
 
 const test = base.extend<{ council: ReturnType<typeof openCouncil> }>({
@@ -1179,6 +1196,906 @@ test("Council seating timeout applies cooldown without automatically rerunning t
     expect(council.game.newsReader.state.activity).toBe("idle");
     expect(council.calls).toHaveLength(1);
     expect(council.started()).toBe(1);
+  } finally {
+    council.close();
+  }
+});
+
+function openPortfolioCouncil(options?: {
+  accountId?: string;
+  balances?: TestnetBalances;
+  nowMs?: number;
+}) {
+  let currentTimeMs = options?.nowMs ?? Date.parse("2026-12-06T03:00:00.000Z");
+  const signing = new SigningSession();
+  signing.update(options?.accountId ?? "0.0.4242", "test-signing-key");
+  const swapSession = createSwapSession({
+    signing,
+    autoRefreshMs: false,
+    client: {
+      supportedAssets: [],
+      maxTransactionFeeHbar: 5,
+      quoteSwap: async () => {
+        throw new Error("Manual SwapSession must not be called by Council.");
+      },
+      executeQuotedSwap: async () => {
+        throw new Error("Execution must not be called by Council.");
+      },
+    },
+  });
+  const balanceRequests: { accountId: string; signal: AbortSignal }[] = [];
+  const defaultBalances: TestnetBalances = options?.balances ?? {
+    tinybars: 10_00_000_000n, // 10 HBAR
+    tokens: [
+      { token_id: "0.0.15058", balance: 5_00_000_000n }, // 5 WHBAR
+      { token_id: "0.0.1183558", balance: 100_000_000n }, // 100 SAUCE
+      { token_id: "0.0.5449", balance: 50_000_000n }, // 50 USDC
+      { token_id: "0.0.999999", balance: 999_000_000n }, // unsupported token
+    ],
+  };
+  let balanceResponder:
+    | ((accountId: string, signal: AbortSignal) => Promise<TestnetBalances>)
+    | undefined;
+  const quoteRequests: { request: SwapRequest; signal: AbortSignal }[] = [];
+  let quoteResponder:
+    | ((request: SwapRequest, signal: AbortSignal) => Promise<SwapQuote>)
+    | undefined;
+  const recommendations: PortfolioRecommendation[] = [];
+
+  const baseCouncil = openCouncil({
+    initialSnapshot: {
+      observedAt: new Date(currentTimeMs).toISOString(),
+      assets: {
+        "hedera-hashgraph": {
+          priceUsd: 0.12,
+          volume24hUsd: 20_000_000,
+          marketCapUsd: 4_500_000_000,
+          fdvUsd: null,
+          closes: [],
+        },
+        saucerswap: sauceObservation,
+        "usd-coin": {
+          priceUsd: 1,
+          volume24hUsd: 5_000_000_000,
+          marketCapUsd: 40_000_000_000,
+          fdvUsd: 40_000_000_000,
+          closes: [],
+        },
+      },
+    },
+    extraGameOptions: () => ({
+      selectedWallet: {
+        current: () => ({ accountId: signing.current().accountId }),
+        subscribe: signing.subscribe,
+      },
+      readWalletBalances: (id, signal) => {
+        balanceRequests.push({ accountId: id, signal });
+        return balanceResponder
+          ? balanceResponder(id, signal)
+          : Promise.resolve(defaultBalances);
+      },
+      quoteSwap: (request, signal) => {
+        quoteRequests.push({ request, signal });
+        if (quoteResponder) return quoteResponder(request, signal);
+        return Promise.resolve({
+          from: request.from as SwapQuote["from"],
+          to: request.to as SwapQuote["to"],
+          amountIn: request.amount,
+          amountOut: "100",
+          mode: "exact-in",
+          minAmountOut: "99.5",
+          route: [
+            request.from as SwapQuote["from"],
+            request.to as SwapQuote["to"],
+          ],
+          expiresAt: new Date(currentTimeMs + 180_000).toISOString(),
+        });
+      },
+      onRecommendation: (rec) => {
+        recommendations.push(rec);
+      },
+      now: () => currentTimeMs,
+    }),
+  });
+
+  async function surviveDebate(direction: "BUY" | "SELL" = "BUY") {
+    await baseCouncil.brief();
+    await baseCouncil.roleInput(1, "orin");
+    expect(balanceRequests).toHaveLength(0);
+    baseCouncil.reply(1, { signals: [{ ...proposal, direction }] });
+
+    await baseCouncil.roleInput(2, "sable");
+    expect(balanceRequests).toHaveLength(0);
+    baseCouncil.reply(2, {
+      verdict: "NO_OBJECTION",
+      strongest_counterargument,
+    });
+
+    await baseCouncil.roleInput(3, "orin");
+    expect(balanceRequests).toHaveLength(0);
+    baseCouncil.reply(3, {
+      action: "SELECT",
+      candidate_id: 1,
+      asset: proposal.asset,
+      direction,
+      rationale: "Surviving signal.",
+    });
+  }
+
+  return {
+    ...baseCouncil,
+    swapSession,
+    balanceRequests,
+    quoteRequests,
+    recommendations,
+    surviveDebate,
+    advanceClock(ms: number) {
+      currentTimeMs += ms;
+    },
+    setWallet(nextAccountId: string) {
+      signing.update(nextAccountId);
+    },
+    setBalanceResponder(
+      fn: (accountId: string, signal: AbortSignal) => Promise<TestnetBalances>,
+    ) {
+      balanceResponder = fn;
+    },
+    setQuoteResponder(
+      fn: (request: SwapRequest, signal: AbortSignal) => Promise<SwapQuote>,
+    ) {
+      quoteResponder = fn;
+    },
+    close() {
+      swapSession.dispose();
+      baseCouncil.close();
+    },
+  };
+}
+
+for (const orientation of [
+  {
+    direction: "BUY" as const,
+    tickerFrom: "USDC" as const,
+    tickerTo: "HBAR" as const,
+    amount: "40",
+    amountOut: "333.33333333",
+    minAmountOut: "331.66666666",
+  },
+  {
+    direction: "SELL" as const,
+    tickerFrom: "HBAR" as const,
+    tickerTo: "USDC" as const,
+    amount: "4",
+    amountOut: "0.48",
+    minAmountOut: "0.4776",
+  },
+]) {
+  test(`only Tess reads supported balances and speaks an informational ${orientation.direction} quote preserving signal orientation`, async () => {
+    const council = openPortfolioCouncil();
+    try {
+      await council.surviveDebate(orientation.direction);
+      const expiresAt = "2026-12-06T03:03:00.000Z";
+      council.setQuoteResponder(async (req) => ({
+        from: req.from as SwapQuote["from"],
+        to: req.to as SwapQuote["to"],
+        amountIn: req.amount,
+        amountOut: orientation.amountOut,
+        mode: "exact-in",
+        minAmountOut: orientation.minAmountOut,
+        route: [req.from as SwapQuote["from"], req.to as SwapQuote["to"]],
+        expiresAt,
+      }));
+
+      const tessProposal = await council.roleInput(4, "tess");
+      expect(council.balanceRequests).toHaveLength(1);
+      expect(council.balanceRequests[0].accountId).toBe("0.0.4242");
+      // Privacy: accountId and unsupported tokens must not be sent to the model.
+      expect(JSON.stringify(tessProposal)).not.toContain("0.0.4242");
+      expect(JSON.stringify(tessProposal)).not.toContain("0.0.999999");
+      expect(tessProposal.holdings).toEqual([
+        expect.objectContaining({ symbol: "HBAR", balance: "10" }),
+        expect.objectContaining({ symbol: "WHBAR", balance: "5" }),
+        expect.objectContaining({ symbol: "SAUCE", balance: "100" }),
+        expect.objectContaining({ symbol: "USDC", balance: "50" }),
+      ]);
+
+      council.reply(4, {
+        action: orientation.direction,
+        tickerFrom: orientation.tickerFrom,
+        tickerTo: orientation.tickerTo,
+        amount: orientation.amount,
+        rationale: "Fits wallet liquidity.",
+      });
+
+      const tessConfirm = await council.roleInput(5, "tess");
+      expect(council.quoteRequests).toHaveLength(1);
+      expect(council.quoteRequests[0].request).toEqual({
+        from: orientation.tickerFrom,
+        to: orientation.tickerTo,
+        amount: orientation.amount,
+        mode: "exact-in",
+      });
+      expect(tessConfirm.quote).toMatchObject({
+        from: orientation.tickerFrom,
+        to: orientation.tickerTo,
+        amountIn: orientation.amount,
+        amountOut: orientation.amountOut,
+        expiresAt,
+      });
+      expect(JSON.stringify(tessConfirm)).not.toContain("0.0.4242");
+
+      council.reply(5, {
+        action: "RECOMMEND",
+        rationale: "Execution looks reasonable for portfolio fit.",
+      });
+
+      await council.finish();
+      expect(council.recommendations).toHaveLength(1);
+      expect(council.recommendations[0]).toMatchObject({
+        action: orientation.direction,
+        tickerFrom: orientation.tickerFrom,
+        tickerTo: orientation.tickerTo,
+        amount: orientation.amount,
+        quote: expect.objectContaining({ expiresAt }),
+      });
+
+      const tessSpeech = council.speeches.at(-1);
+      expect(tessSpeech?.agentId).toBe("tess");
+      expect(tessSpeech?.text).toContain(orientation.direction);
+      expect(tessSpeech?.text).toContain(
+        `${orientation.tickerFrom} -> ${orientation.tickerTo}`,
+      );
+      expect(tessSpeech?.text).toContain(
+        `${orientation.amount} ${orientation.tickerFrom}`,
+      );
+      expect(tessSpeech?.text).toContain(
+        "Execution looks reasonable for portfolio fit.",
+      );
+      expect(tessSpeech?.text).toContain(expiresAt);
+      expect(council.chat.current().dialogue).toEqual(council.speeches);
+      expect(council.swapSession.current()).toMatchObject({
+        quoteState: { status: "idle" },
+        activeQuote: undefined,
+        confirmation: undefined,
+        attempt: undefined,
+        canExecute: false,
+      });
+    } finally {
+      council.close();
+    }
+  });
+}
+
+for (const invalid of [
+  {
+    name: "an input equal to the wallet's full 10 HBAR balance",
+    direction: "SELL" as const,
+    proposal: {
+      action: "SELL",
+      tickerFrom: "HBAR",
+      tickerTo: "USDC",
+      amount: "10",
+      rationale: "Sell full balance.",
+    },
+    pattern: /^NO_TRADE:.*strictly below.*HBAR balance/,
+  },
+  {
+    name: "an input exceeding the wallet's 10 HBAR balance",
+    direction: "SELL" as const,
+    proposal: {
+      action: "SELL",
+      tickerFrom: "HBAR",
+      tickerTo: "USDC",
+      amount: "10.00000001",
+      rationale: "Oversized sell.",
+    },
+    pattern: /^NO_TRADE:.*strictly below.*HBAR balance/,
+  },
+  {
+    name: "a zero input amount",
+    direction: "SELL" as const,
+    proposal: {
+      action: "SELL",
+      tickerFrom: "HBAR",
+      tickerTo: "USDC",
+      amount: "0",
+      rationale: "Zero input.",
+    },
+    pattern: /^NO_TRADE:.*positive decimal/,
+  },
+  {
+    name: "a negative input amount",
+    direction: "SELL" as const,
+    proposal: {
+      action: "SELL",
+      tickerFrom: "HBAR",
+      tickerTo: "USDC",
+      amount: "-4",
+      rationale: "Negative input.",
+    },
+    pattern: /^NO_TRADE:.*positive decimal/,
+  },
+  {
+    name: "an HBAR input exceeding 8-decimal precision",
+    direction: "SELL" as const,
+    proposal: {
+      action: "SELL",
+      tickerFrom: "HBAR",
+      tickerTo: "USDC",
+      amount: "4.123456789",
+      rationale: "Too many decimals for HBAR.",
+    },
+    pattern: /^NO_TRADE:.*8-decimal precision/,
+  },
+  {
+    name: "a USDC input exceeding 6-decimal precision",
+    direction: "BUY" as const,
+    proposal: {
+      action: "BUY",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "1.1234567",
+      rationale: "Too many decimals for USDC.",
+    },
+    pattern: /^NO_TRADE:.*6-decimal precision/,
+  },
+  {
+    name: "a BUY signal placing HBAR on the input side instead of output",
+    direction: "BUY" as const,
+    proposal: {
+      action: "BUY",
+      tickerFrom: "HBAR",
+      tickerTo: "USDC",
+      amount: "4",
+      rationale: "Wrong side for BUY.",
+    },
+    pattern: /^NO_TRADE: BUY HBAR must place HBAR on the output side/,
+  },
+  {
+    name: "a SELL signal placing HBAR on the output side instead of input",
+    direction: "SELL" as const,
+    proposal: {
+      action: "SELL",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "10",
+      rationale: "Wrong side for SELL.",
+    },
+    pattern: /^NO_TRADE: SELL HBAR must place HBAR on the input side/,
+  },
+  {
+    name: "a flipped action opposite to the surviving signal",
+    direction: "BUY" as const,
+    proposal: {
+      action: "SELL",
+      tickerFrom: "HBAR",
+      tickerTo: "USDC",
+      amount: "4",
+      rationale: "Flipped direction.",
+    },
+    pattern: /^NO_TRADE:.*cannot change the signal direction/,
+  },
+  {
+    name: "HBAR paired with WHBAR sharing the same underlying token identity",
+    direction: "BUY" as const,
+    proposal: {
+      action: "BUY",
+      tickerFrom: "WHBAR",
+      tickerTo: "HBAR",
+      amount: "1",
+      rationale: "Same underlying asset.",
+    },
+    pattern: /^NO_TRADE:.*distinct assets/,
+  },
+  {
+    name: "an unsupported asset outside HBAR, WHBAR, SAUCE, and USDC",
+    direction: "BUY" as const,
+    proposal: {
+      action: "BUY",
+      tickerFrom: "BTC",
+      tickerTo: "HBAR",
+      amount: "0.01",
+      rationale: "Unsupported token.",
+    },
+    pattern: /^NO_TRADE:.*supported Hedera testnet assets/,
+  },
+] as const) {
+  test(`Tess rejects ${invalid.name} before requesting a quote`, async () => {
+    const council = openPortfolioCouncil();
+    try {
+      await council.surviveDebate(invalid.direction);
+      await council.roleInput(4, "tess");
+      council.reply(4, invalid.proposal);
+      await council.finish();
+      expect(council.quoteRequests).toHaveLength(0);
+      expect(council.recommendations).toEqual([]);
+      expect(council.speeches.at(-1)?.agentId).toBe("tess");
+      expect(council.speeches.at(-1)?.text).toMatch(invalid.pattern);
+    } finally {
+      council.close();
+    }
+  });
+}
+
+test("Tess allows an input amount one smallest unit below the wallet balance", async () => {
+  const council = openPortfolioCouncil();
+  try {
+    await council.surviveDebate("SELL");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      action: "SELL",
+      tickerFrom: "HBAR",
+      tickerTo: "USDC",
+      amount: "9.99999999",
+      rationale: "One tinybar below full balance.",
+    });
+    await council.roleInput(5, "tess");
+    expect(council.quoteRequests).toHaveLength(1);
+    expect(council.quoteRequests[0].request.amount).toBe("9.99999999");
+    council.reply(5, {
+      action: "RECOMMEND",
+      rationale: "Accepted.",
+    });
+    await council.finish();
+    expect(council.recommendations).toHaveLength(1);
+  } finally {
+    council.close();
+  }
+});
+
+test("Tess speaks NO_TRADE without quoting when balances cannot be read or no wallet is selected", async () => {
+  const missing = openPortfolioCouncil({ accountId: "" });
+  try {
+    await missing.surviveDebate("BUY");
+    await missing.finish();
+    expect(missing.balanceRequests).toHaveLength(0);
+    expect(missing.quoteRequests).toHaveLength(0);
+    expect(missing.calls).toHaveLength(4);
+    expect(missing.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*no valid Hedera testnet wallet/),
+    });
+  } finally {
+    missing.close();
+  }
+
+  const unreadable = openPortfolioCouncil();
+  try {
+    unreadable.setBalanceResponder(async () => {
+      throw new Error("mirror down");
+    });
+    await unreadable.surviveDebate("BUY");
+    await unreadable.finish();
+    expect(unreadable.balanceRequests).toHaveLength(1);
+    expect(unreadable.quoteRequests).toHaveLength(0);
+    expect(unreadable.calls).toHaveLength(4);
+    expect(unreadable.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*balances could not be read/),
+    });
+  } finally {
+    unreadable.close();
+  }
+});
+
+test("Tess speaks NO_TRADE when market data becomes stale before her stage", async () => {
+  const council = openPortfolioCouncil();
+  try {
+    await council.surviveDebate("BUY");
+    // Advance clock past the 60-minute market snapshot freshness limit before Tess starts.
+    council.advanceClock(61 * 60_000);
+    await council.finish();
+    expect(council.balanceRequests).toHaveLength(0);
+    expect(council.quoteRequests).toHaveLength(0);
+    expect(council.calls).toHaveLength(4);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*Market data/),
+    });
+  } finally {
+    council.close();
+  }
+});
+
+test("Tess speaks NO_TRADE when she declines at proposal or after reviewing a live quote", async () => {
+  const declinedEarly = openPortfolioCouncil();
+  try {
+    await declinedEarly.surviveDebate("BUY");
+    await declinedEarly.roleInput(4, "tess");
+    declinedEarly.reply(4, {
+      action: "NO_TRADE",
+      reason: "Portfolio already holds target HBAR exposure.",
+    });
+    await declinedEarly.finish();
+    expect(declinedEarly.quoteRequests).toHaveLength(0);
+    expect(declinedEarly.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: "NO_TRADE: Portfolio already holds target HBAR exposure.",
+    });
+  } finally {
+    declinedEarly.close();
+  }
+
+  const declinedQuote = openPortfolioCouncil();
+  try {
+    await declinedQuote.surviveDebate("BUY");
+    await declinedQuote.roleInput(4, "tess");
+    declinedQuote.reply(4, {
+      action: "BUY",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "25",
+      rationale: "Try USDC pair.",
+    });
+    await declinedQuote.roleInput(5, "tess");
+    declinedQuote.reply(5, {
+      action: "NO_TRADE",
+      reason: "Quoted slippage is unfavorable relative to market spot.",
+    });
+    await declinedQuote.finish();
+    expect(declinedQuote.quoteRequests).toHaveLength(1);
+    expect(declinedQuote.recommendations).toEqual([]);
+    expect(declinedQuote.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: "NO_TRADE: Quoted slippage is unfavorable relative to market spot.",
+    });
+  } finally {
+    declinedQuote.close();
+  }
+});
+
+for (const badQuote of [
+  {
+    name: "an expired quote",
+    quote: (nowMs: number): SwapQuote => ({
+      from: "USDC",
+      to: "HBAR",
+      amountIn: "40",
+      amountOut: "330",
+      mode: "exact-in",
+      minAmountOut: "328",
+      route: ["USDC", "HBAR"],
+      expiresAt: new Date(nowMs - 1_000).toISOString(),
+    }),
+  },
+  {
+    name: "a quote with a mismatched pair",
+    quote: (nowMs: number): SwapQuote => ({
+      from: "SAUCE",
+      to: "HBAR",
+      amountIn: "40",
+      amountOut: "330",
+      mode: "exact-in",
+      minAmountOut: "328",
+      route: ["SAUCE", "HBAR"],
+      expiresAt: new Date(nowMs + 120_000).toISOString(),
+    }),
+  },
+  {
+    name: "a quote with a mismatched input amount",
+    quote: (nowMs: number): SwapQuote => ({
+      from: "USDC",
+      to: "HBAR",
+      amountIn: "39",
+      amountOut: "320",
+      mode: "exact-in",
+      minAmountOut: "318",
+      route: ["USDC", "HBAR"],
+      expiresAt: new Date(nowMs + 120_000).toISOString(),
+    }),
+  },
+  {
+    name: "an exact-out quote instead of exact-in",
+    quote: (nowMs: number): SwapQuote => ({
+      from: "USDC",
+      to: "HBAR",
+      amountIn: "40",
+      amountOut: "330",
+      mode: "exact-out",
+      maxAmountIn: "40.5",
+      route: ["USDC", "HBAR"],
+      expiresAt: new Date(nowMs + 120_000).toISOString(),
+    }),
+  },
+] as const) {
+  test(`Tess rejects ${badQuote.name} and speaks NO_TRADE`, async () => {
+    const nowMs = Date.parse("2026-12-06T03:00:00.000Z");
+    const council = openPortfolioCouncil({ nowMs });
+    try {
+      council.setQuoteResponder(async () => badQuote.quote(nowMs));
+      await council.surviveDebate("BUY");
+      await council.roleInput(4, "tess");
+      council.reply(4, {
+        action: "BUY",
+        tickerFrom: "USDC",
+        tickerTo: "HBAR",
+        amount: "40",
+        rationale: "Try USDC.",
+      });
+      await council.finish();
+      expect(council.calls).toHaveLength(5);
+      expect(council.recommendations).toEqual([]);
+      expect(council.speeches.at(-1)).toEqual({
+        agentId: "tess",
+        text: expect.stringMatching(/^NO_TRADE:.*No usable live quote/),
+      });
+    } finally {
+      council.close();
+    }
+  });
+}
+
+test("Tess rejects a quote that expires while she finalizes her recommendation", async () => {
+  const nowMs = Date.parse("2026-12-06T03:00:00.000Z");
+  const council = openPortfolioCouncil({ nowMs });
+  try {
+    council.setQuoteResponder(async (req) => ({
+      from: req.from as SwapQuote["from"],
+      to: req.to as SwapQuote["to"],
+      amountIn: req.amount,
+      amountOut: "330",
+      mode: "exact-in",
+      minAmountOut: "328",
+      route: ["USDC", "HBAR"],
+      expiresAt: new Date(nowMs + 10_000).toISOString(),
+    }));
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      action: "BUY",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "40",
+      rationale: "Try USDC.",
+    });
+    await council.roleInput(5, "tess");
+    council.advanceClock(10_001);
+    council.reply(5, {
+      action: "RECOMMEND",
+      rationale: "Accepting.",
+    });
+    await council.finish();
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*expired/),
+    });
+  } finally {
+    council.close();
+  }
+});
+
+test("wallet switch away and back discards Tess's pending completion and ignores late results", async () => {
+  const council = openPortfolioCouncil({ accountId: "0.0.100" });
+  try {
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+
+    // Switch away to 0.0.200 and back to 0.0.100 while Tess's completion is pending.
+    council.setWallet("0.0.200");
+    council.setWallet("0.0.100");
+
+    await council.finish();
+    expect(council.quoteRequests).toHaveLength(0);
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*wallet changed/),
+    });
+
+    // Late completion resolution after wallet switch must be ignored completely.
+    council.reply(4, {
+      action: "BUY",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "40",
+      rationale: "Late proposal.",
+    });
+    await council.tick(10_000);
+    expect(council.quoteRequests).toHaveLength(0);
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches).toHaveLength(5);
+  } finally {
+    council.close();
+  }
+});
+
+test("wallet switch away and back during quoteSwap ignores late quote responses", async () => {
+  const council = openPortfolioCouncil({ accountId: "0.0.100" });
+  try {
+    let resolveQuote!: (quote: SwapQuote) => void;
+    council.setQuoteResponder(
+      () =>
+        new Promise<SwapQuote>((resolve) => {
+          resolveQuote = resolve;
+        }),
+    );
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      action: "BUY",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "40",
+      rationale: "Propose USDC.",
+    });
+    await council.until(() => council.quoteRequests.length === 1);
+
+    council.setWallet("0.0.200");
+    council.setWallet("0.0.100");
+    expect(council.quoteRequests[0].signal.aborted).toBe(true);
+
+    await council.finish();
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*wallet changed/),
+    });
+
+    resolveQuote({
+      from: "USDC",
+      to: "HBAR",
+      amountIn: "40",
+      amountOut: "330",
+      mode: "exact-in",
+      minAmountOut: "328",
+      route: ["USDC", "HBAR"],
+      expiresAt: "2026-12-06T03:05:00.000Z",
+    });
+    await council.tick(10_000);
+    expect(council.calls).toHaveLength(5);
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches).toHaveLength(5);
+  } finally {
+    council.close();
+  }
+});
+
+test("a late Tess completion cannot quote, speak, or emit a recommendation after stage timeout", async () => {
+  const council = openPortfolioCouncil();
+  try {
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    // Advance 5,000ms for Orin's closing speech so Tess's stage begins, then 44,999ms.
+    await council.tick(44_999);
+    expect(council.speeches).toHaveLength(4);
+    await council.tick(1);
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*timed out.*Tess/),
+    });
+    await council.finish();
+
+    council.reply(4, {
+      action: "BUY",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "40",
+      rationale: "Too late.",
+    });
+    await council.tick(50_000);
+    expect(council.quoteRequests).toHaveLength(0);
+    expect(council.recommendations).toEqual([]);
+    expect(council.speeches).toHaveLength(5);
+    expect(council.chat.current().dialogue).toEqual(council.speeches);
+  } finally {
+    council.close();
+  }
+});
+
+test("wallet switch away and back while reading balances ignores late balances and skips completion", async () => {
+  const council = openPortfolioCouncil({ accountId: "0.0.100" });
+  try {
+    let resolveBalances!: (balances: TestnetBalances) => void;
+    council.setBalanceResponder(
+      () =>
+        new Promise<TestnetBalances>((resolve) => {
+          resolveBalances = resolve;
+        }),
+    );
+    await council.surviveDebate("BUY");
+    await council.until(() => council.balanceRequests.length === 1);
+
+    council.setWallet("0.0.200");
+    council.setWallet("0.0.100");
+    expect(council.balanceRequests[0].signal.aborted).toBe(true);
+
+    await council.finish();
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*wallet changed/),
+    });
+
+    resolveBalances({
+      tinybars: 10_00_000_000n,
+      tokens: [{ token_id: "0.0.5449", balance: 50_000_000n }],
+    });
+    await council.tick(10_000);
+    expect(council.calls).toHaveLength(4);
+    expect(council.quoteRequests).toHaveLength(0);
+    expect(council.recommendations).toEqual([]);
+  } finally {
+    council.close();
+  }
+});
+
+test("malformed unsupported token entries are ignored while valid supported balances still quote", async () => {
+  const council = openPortfolioCouncil({
+    balances: {
+      tinybars: 10_00_000_000n,
+      tokens: [
+        { token_id: "0.0.5449", balance: 50_000_000n },
+        { token_id: "not-a-valid-id", balance: -1n },
+      ],
+    },
+  });
+  try {
+    await council.surviveDebate("BUY");
+    const tessInput = await council.roleInput(4, "tess");
+    expect(tessInput.holdings).toEqual([
+      expect.objectContaining({ symbol: "HBAR", balance: "10" }),
+      expect.objectContaining({ symbol: "WHBAR", balance: "0" }),
+      expect.objectContaining({ symbol: "SAUCE", balance: "0" }),
+      expect.objectContaining({ symbol: "USDC", balance: "50" }),
+    ]);
+    council.reply(4, {
+      action: "BUY",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "20",
+      rationale: "Use USDC.",
+    });
+    await council.roleInput(5, "tess");
+    council.reply(5, {
+      action: "RECOMMEND",
+      rationale: "Looks good.",
+    });
+    await council.finish();
+    expect(council.recommendations).toHaveLength(1);
+  } finally {
+    council.close();
+  }
+});
+
+test("late quote resolution after Portfolio Manager stage timeout is ignored", async () => {
+  const council = openPortfolioCouncil();
+  try {
+    let resolveQuote!: (quote: SwapQuote) => void;
+    council.setQuoteResponder(
+      () =>
+        new Promise<SwapQuote>((resolve) => {
+          resolveQuote = resolve;
+        }),
+    );
+    await council.surviveDebate("BUY");
+    await council.roleInput(4, "tess");
+    council.reply(4, {
+      action: "BUY",
+      tickerFrom: "USDC",
+      tickerTo: "HBAR",
+      amount: "20",
+      rationale: "Try USDC.",
+    });
+    await council.until(() => council.quoteRequests.length === 1);
+    await council.tick(45_000);
+    await council.finish();
+    expect(council.speeches.at(-1)).toEqual({
+      agentId: "tess",
+      text: expect.stringMatching(/^NO_TRADE:.*timed out/),
+    });
+
+    resolveQuote({
+      from: "USDC",
+      to: "HBAR",
+      amountIn: "20",
+      amountOut: "160",
+      mode: "exact-in",
+      minAmountOut: "159",
+      route: ["USDC", "HBAR"],
+      expiresAt: "2026-12-06T03:05:00.000Z",
+    });
+    await council.tick(10_000);
+    expect(council.calls).toHaveLength(5);
+    expect(council.recommendations).toEqual([]);
   } finally {
     council.close();
   }

@@ -57,6 +57,24 @@ const councilPortraits = {
     ],
     colors: { H: 0xc97a3d, S: 0xad7654, C: 0x3a8060, D: 0x18241e, A: 0x6be0a4 },
   },
+  Tess: {
+    rows: [
+      "...HHHHHH...",
+      "..HHHHHHHH..",
+      "..HHSSSSHH..",
+      "..HSSSSSSH..",
+      "..HSDSSDSH..",
+      "..HSSSSSSH..",
+      "...SSSSSS...",
+      "..CCCAACCC..",
+      ".SDCCACCCDS.",
+      ".SDCCCCCCDS.",
+      "..DCCCCCCDD.",
+      "..DDCCCCDD..",
+      "...DD..DD...",
+    ],
+    colors: { H: 0x3b2a34, S: 0xe6b48e, C: 0x5c5b9e, D: 0x1b1929, A: 0xf4c95d },
+  },
 } as const;
 
 const portraits = {

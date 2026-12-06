@@ -31,6 +31,7 @@ export const councilChairs = {
   Mira: { x: 49, y: 79 },
   Orin: { x: 125, y: 79 },
   Sable: { x: 87, y: 112 },
+  Tess: { x: 87, y: 47 },
 } as const;
 
 export const rooms = {

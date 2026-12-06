@@ -8,20 +8,27 @@ import {
 } from "./character/news-reader/news-reader";
 import type { ChatCompletion } from "./completion/chat-completion";
 import { Council, type CouncilOptions } from "./council/council";
+import type { PortfolioManagerOptions } from "./council/portfolio-manager";
 import type { DebateOptions } from "./council/trade-debate";
 import { NewsCity } from "./news/news-city";
 
 export type GameOptions = Readonly<{
   completion?: ChatCompletion;
   readMarketSnapshot?: DebateOptions["readMarketSnapshot"];
+  selectedWallet?: PortfolioManagerOptions["selectedWallet"];
+  readWalletBalances?: PortfolioManagerOptions["readWalletBalances"];
+  quoteSwap?: PortfolioManagerOptions["quoteSwap"];
+  now?: () => number;
   isCompletionConfigured?: () => boolean;
   onHandoff?: CouncilOptions["onHandoff"];
+  onRecommendation?: CouncilOptions["onRecommendation"];
   newsReaderCooldownMs?: () => number;
 }>;
 
 const regularCharacters = [
   { name: "Orin", ticker: "ETH" },
   { name: "Sable", ticker: "HBAR" },
+  { name: "Tess", ticker: "BTC" },
 ] as const;
 type RegularCharacterName = (typeof regularCharacters)[number]["name"];
 
@@ -71,11 +78,26 @@ export class Game {
       roster: councilRoster,
       brieferAgentId: newsReaderAgentId,
       onHandoff: options.onHandoff,
+      onRecommendation: options.onRecommendation,
       debate:
         options.completion && options.readMarketSnapshot
           ? {
               completion: options.completion,
               readMarketSnapshot: options.readMarketSnapshot,
+              now: options.now,
+            }
+          : undefined,
+      portfolio:
+        options.completion &&
+        options.selectedWallet &&
+        options.readWalletBalances &&
+        options.quoteSwap
+          ? {
+              completion: options.completion,
+              selectedWallet: options.selectedWallet,
+              readWalletBalances: options.readWalletBalances,
+              quoteSwap: options.quoteSwap,
+              now: options.now,
             }
           : undefined,
     });

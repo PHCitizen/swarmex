@@ -1,3 +1,4 @@
+import { createSaucerSwap } from "@swarmex/saucerswap";
 import { lazy, StrictMode, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createCoinGeckoReview } from "./agents/coingecko/review";
@@ -18,6 +19,7 @@ import { AppSettings } from "./settings/app-settings";
 import { SettingsControl } from "./settings/settings-control";
 import { createSwapSession } from "./swap/swap-session";
 import { PortfolioSession } from "./treasury/portfolio-session";
+import { readTestnetBalances } from "./wallet/testnet-balances";
 import "./style.css";
 
 const DevDebugger = import.meta.env.DEV
@@ -40,6 +42,9 @@ function App() {
     council: councilSettings,
   } = settings;
   const [swap] = useState(() => createSwapSession({ signing }));
+  const [councilQuoter] = useState(() =>
+    createSaucerSwap({ network: "testnet" }),
+  );
   const [treasury] = useState(() => new PortfolioSession());
   const [spotPrices] = useState(() => new SpotPricesSession());
   const [ready, setReady] = useState(false);
@@ -125,6 +130,12 @@ function App() {
       {
         completion,
         readMarketSnapshot,
+        selectedWallet: {
+          current: () => ({ accountId: signing.current().accountId }),
+          subscribe: signing.subscribe,
+        },
+        readWalletBalances: readTestnetBalances,
+        quoteSwap: (request) => councilQuoter.quoteSwap(request),
         isCompletionConfigured: () =>
           isCompleteSettings(completionSettings.current()),
         newsReaderCooldownMs: () =>
@@ -145,6 +156,7 @@ function App() {
     feed,
     completionSettings,
     councilSettings,
+    councilQuoter,
     signing,
     treasury,
     swap,

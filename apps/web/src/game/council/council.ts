@@ -3,6 +3,13 @@ import type { AppEvent } from "../../app-event";
 import type { Position } from "../building/building";
 import { createMoveId } from "../character/move-id";
 import {
+  type PortfolioLine,
+  type PortfolioManagerOptions,
+  type PortfolioRecommendation,
+  recommendTrade,
+  tessNoTrade,
+} from "./portfolio-manager";
+import {
   type DebateLine,
   type DebateOptions,
   debateTrade,
@@ -23,6 +30,14 @@ type DebateState = {
   turn: "waiting" | "speaking" | "closing";
   remainingMs: number;
   waitingFor: string;
+  handoff?: TradeSignalHandoff;
+};
+
+type PortfolioState = {
+  phase: "portfolio";
+  cancel: AbortController;
+  turn: "waiting" | "speaking";
+  remainingMs: number;
 };
 
 export type CouncilMember = Readonly<{
@@ -34,7 +49,9 @@ export type CouncilOptions = Readonly<{
   roster: readonly CouncilMember[];
   brieferAgentId: string;
   debate?: DebateOptions;
+  portfolio?: PortfolioManagerOptions;
   onHandoff?: (signal: TradeSignalHandoff) => void;
+  onRecommendation?: (recommendation: PortfolioRecommendation) => void;
 }>;
 
 type PendingMove = Readonly<{
@@ -56,23 +73,37 @@ type CouncilState =
       remainingMs: number;
       justStarted: boolean;
     }
-  | DebateState;
+  | DebateState
+  | PortfolioState;
 
 /**
  * Coordinates a Council gathering across the event bus from `council:start`
- * through seating, briefing and (for eligible-news handoffs) a paced debate.
+ * through seating, briefing, debate, and (when configured) portfolio quoting.
  */
 export class Council {
   readonly #roster: readonly CouncilMember[];
   readonly #brieferAgentId: string;
   readonly #debate: DebateOptions | undefined;
+  readonly #portfolio: PortfolioManagerOptions | undefined;
   readonly #onHandoff: ((signal: TradeSignalHandoff) => void) | undefined;
+  readonly #onRecommendation:
+    | ((recommendation: PortfolioRecommendation) => void)
+    | undefined;
   #events: Pick<AppEvent, "addEventListener" | "dispatchEvent"> | undefined;
   #state: CouncilState = { phase: "idle" };
 
-  constructor({ roster, brieferAgentId, debate, onHandoff }: CouncilOptions) {
+  constructor({
+    roster,
+    brieferAgentId,
+    debate,
+    portfolio,
+    onHandoff,
+    onRecommendation,
+  }: CouncilOptions) {
     this.#debate = debate;
+    this.#portfolio = portfolio;
     this.#onHandoff = onHandoff;
+    this.#onRecommendation = onRecommendation;
     this.#roster = roster;
     this.#brieferAgentId = brieferAgentId;
   }
@@ -150,7 +181,7 @@ export class Council {
       stopSucceeded();
       stopFailed();
       if (this.#events === events) this.#events = undefined;
-      if (this.#state.phase === "debate") this.#state.cancel.abort();
+      this.#abortActiveStage();
       this.#state = { phase: "idle" };
     };
   }
@@ -193,18 +224,38 @@ export class Council {
       return;
     }
 
-    const debate = this.#state;
-    if (debate.phase !== "debate") return;
-    debate.remainingMs -= elapsedMs;
-    if (debate.remainingMs > 0) return;
-    if (debate.turn === "waiting") {
-      debate.cancel.abort();
-      this.#showLine(
-        debate,
-        noTrade(`The Council timed out waiting for ${debate.waitingFor}.`),
+    if (this.#state.phase === "debate") {
+      const debate = this.#state;
+      debate.remainingMs -= elapsedMs;
+      if (debate.remainingMs > 0) return;
+      if (debate.turn === "waiting") {
+        debate.cancel.abort();
+        this.#showLine(
+          debate,
+          noTrade(`The Council timed out waiting for ${debate.waitingFor}.`),
+        );
+      } else if (debate.turn === "speaking") {
+        this.#nextLine(debate);
+      } else if (debate.handoff && this.#portfolio) {
+        this.#startPortfolio(debate.handoff);
+      } else {
+        this.#endCouncil();
+      }
+      return;
+    }
+
+    const portfolio = this.#state;
+    if (portfolio.phase !== "portfolio") return;
+    portfolio.remainingMs -= elapsedMs;
+    if (portfolio.remainingMs > 0) return;
+    if (portfolio.turn === "waiting") {
+      portfolio.cancel.abort();
+      this.#showPortfolioLine(
+        portfolio,
+        tessNoTrade(
+          "The Council timed out waiting for Tess's portfolio decision.",
+        ),
       );
-    } else if (debate.turn === "speaking") {
-      this.#nextLine(debate);
     } else {
       this.#endCouncil();
     }
@@ -234,6 +285,7 @@ export class Council {
     { agentId, text, closesDebate, nextTurn, handoff }: DebateLine,
   ): void {
     debate.turn = closesDebate ? "closing" : "speaking";
+    debate.handoff = handoff;
     debate.waitingFor = nextTurn ?? "the closing outcome";
     debate.remainingMs = councilBriefingDurationMs;
     this.#events?.dispatchEvent({
@@ -243,6 +295,54 @@ export class Council {
       durationMs: councilBriefingDurationMs,
     });
     if (handoff) this.#onHandoff?.(handoff);
+  }
+
+  #startPortfolio(handoff: TradeSignalHandoff): void {
+    const options = this.#portfolio;
+    if (!options) {
+      this.#endCouncil();
+      return;
+    }
+    const cancel = new AbortController();
+    const portfolio: PortfolioState = {
+      phase: "portfolio",
+      cancel,
+      turn: "waiting",
+      remainingMs: debateTurnTimeoutMs,
+    };
+    this.#state = portfolio;
+    void recommendTrade(options, handoff, cancel.signal).then(
+      (line) => {
+        if (this.#state !== portfolio || portfolio.cancel.signal.aborted) {
+          return;
+        }
+        this.#showPortfolioLine(portfolio, line);
+      },
+      () => {
+        if (this.#state !== portfolio || portfolio.cancel.signal.aborted) {
+          return;
+        }
+        this.#showPortfolioLine(
+          portfolio,
+          tessNoTrade("Tess could not complete the portfolio recommendation."),
+        );
+      },
+    );
+  }
+
+  #showPortfolioLine(
+    portfolio: PortfolioState,
+    { agentId, text, recommendation }: PortfolioLine,
+  ): void {
+    portfolio.turn = "speaking";
+    portfolio.remainingMs = councilBriefingDurationMs;
+    this.#events?.dispatchEvent({
+      type: "character:speak",
+      agentId,
+      text,
+      durationMs: councilBriefingDurationMs,
+    });
+    if (recommendation) this.#onRecommendation?.(recommendation);
   }
 
   #startBriefing(meeting: CouncilStart): void {
@@ -260,8 +360,14 @@ export class Council {
     });
   }
 
+  #abortActiveStage(): void {
+    if (this.#state.phase === "debate" || this.#state.phase === "portfolio") {
+      this.#state.cancel.abort();
+    }
+  }
+
   #endCouncil(): void {
-    if (this.#state.phase === "debate") this.#state.cancel.abort();
+    this.#abortActiveStage();
     this.#state = { phase: "idle" };
     this.#events?.dispatchEvent({ type: "council:end" });
   }

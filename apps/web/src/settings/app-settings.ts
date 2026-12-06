@@ -9,6 +9,8 @@ import { SigningSession } from "../swap-settings/signing-session";
 export const settingsStorageKey = "swarmex.completion-settings.v1";
 export const councilSettingsStorageKey = "swarmex.council-settings.v1";
 export const defaultCouncilSleepSeconds = 30;
+export const councilWalletDisclosure =
+  "During an automatic Council meeting, the Portfolio Manager (Tess) may send your selected wallet’s supported testnet holdings and balances (HBAR, WHBAR, SAUCE, and testnet USDC) and market quote details to the configured model provider. Account IDs and signing keys are never sent.";
 type SettingsStorage = Pick<Storage, "getItem" | "setItem"> &
   Partial<Pick<Storage, "removeItem">>;
 

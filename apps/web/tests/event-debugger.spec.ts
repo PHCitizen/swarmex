@@ -74,6 +74,14 @@ test("the log records delivered manual events and the council's follow-up moves"
       expect.objectContaining({
         type: "character:move",
         moveId: expect.any(String),
+        agentId: "tess",
+        x: 87,
+        y: 47,
+        sitOnArrival: true,
+      }),
+      expect.objectContaining({
+        type: "character:move",
+        moveId: expect.any(String),
         agentId: "sable",
         x: 87,
         y: 112,
@@ -102,7 +110,7 @@ test("the log records delivered manual events and the council's follow-up moves"
 
     stop();
     feed.dispatchEvent(manual);
-    expect(log).toHaveLength(5);
+    expect(log).toHaveLength(6);
   } finally {
     stop();
     disconnect();

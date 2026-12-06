@@ -3,7 +3,11 @@ import {
   type CompletionSettings,
   isRemoteHttp,
 } from "../completion-settings/settings";
-import { type AppSettings, defaultCouncilSleepSeconds } from "./app-settings";
+import {
+  type AppSettings,
+  councilWalletDisclosure,
+  defaultCouncilSleepSeconds,
+} from "./app-settings";
 import "./style.css";
 
 export function SettingsControl({ settings }: { settings: AppSettings }) {
@@ -192,6 +196,9 @@ export function SettingsControl({ settings }: { settings: AppSettings }) {
                 the cooldown.
               </small>
             </div>
+            <p>
+              <small>{councilWalletDisclosure}</small>
+            </p>
           </fieldset>
           <label>
             <input
