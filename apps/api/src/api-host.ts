@@ -9,6 +9,7 @@ import {
   type CoinGeckoOptions,
   createCoinGeckoMarket,
 } from "./market/coingecko";
+import { createCouncilMarket } from "./market/council";
 import { createNews } from "./news";
 import { startFakeNews } from "./news/fake-news";
 import { registerNewsLogger } from "./news/logger";
@@ -57,7 +58,8 @@ export async function startApiHost({
       }
     })
     .use(createApi({ allowedHosts, events }))
-    .use(createCoinGeckoMarket(coingecko));
+    .use(createCoinGeckoMarket(coingecko))
+    .use(createCouncilMarket());
 
   let news: ReturnType<typeof createNews> | undefined;
   let unsubscribe: (() => void) | undefined;

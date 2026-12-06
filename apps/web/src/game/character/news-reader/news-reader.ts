@@ -442,7 +442,11 @@ export class NewsReader {
       seatMoveRequested: false,
       briefed: false,
     };
-    this.#events.dispatchEvent({ type: "council:start", headlines });
+    this.#events.dispatchEvent({
+      type: "council:start",
+      headlines,
+      newsItems: task.batch.map((item) => ({ type: "news:item", ...item })),
+    });
   }
 
   #teardownTasks(): void {

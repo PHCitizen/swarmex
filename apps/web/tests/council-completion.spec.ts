@@ -22,7 +22,7 @@ async function configureProvider(page: Page) {
   await page
     .getByLabel("API base URL")
     .fill("https://fake.example:8443/openai/v1/");
-  await page.getByLabel("Model").fill("test-model");
+  await page.getByLabel("Model", { exact: true }).fill("test-model");
   await page.getByLabel("API key").fill("test-key");
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await page.getByRole("button", { name: "Close settings" }).click();

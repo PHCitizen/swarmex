@@ -13,6 +13,7 @@ const requested = t.Object({
   type: t.Literal("chat:completion-request"),
   requestId: t.String({ minLength: 1 }),
   sessionId: t.String({ minLength: 1 }),
+  model: t.Optional(t.String({ minLength: 1 })),
   messages: t.Array(message),
   // The guide routes tools using the raw question, without Character dialogue.
   councilQuestion: t.Optional(t.String({ minLength: 1 })),

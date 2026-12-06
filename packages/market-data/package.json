@@ -2,5 +2,11 @@
   "name": "@swarmex/market-data",
   "private": true,
   "type": "module",
-  "exports": "./src/snapshot.ts"
+  "exports": {
+    ".": "./src/snapshot.ts",
+    "./council": "./src/council.ts"
+  },
+  "dependencies": {
+    "@sinclair/typebox": "0.34.41"
+  }
 }

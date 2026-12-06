@@ -138,7 +138,7 @@ export function CouncilChat({
             </label>
             <p id="council-review-disclosure">
               Try “Review my wallet with CoinGecko” for a read-only Hedera
-              testnet wallet review. 
+              testnet wallet review.
             </p>
             <textarea
               aria-describedby="council-review-disclosure"

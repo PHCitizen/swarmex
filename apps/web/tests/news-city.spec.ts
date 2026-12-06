@@ -115,6 +115,41 @@ test("a retried article identity never spawns another delivery", () => {
   expect(city.vehicles).toHaveLength(1);
 });
 
+test("news delivery preserves publication time and original article URL in the Mailbox", () => {
+  const events = new AppEvent();
+  const city = new NewsCity();
+  const stop = city.connect(events);
+  const article = {
+    ...item(
+      "https://company.example/feed",
+      "Company",
+      "release-1",
+      "Official release",
+    ),
+    publishedAt: "2026-12-06T12:00:00.000Z",
+    articleUrl: "https://company.example/releases/1",
+  };
+  events.dispatchEvent(article);
+  for (
+    let elapsed = 0;
+    !city.mailbox.hasUnread() && elapsed < 60_000;
+    elapsed += 50
+  )
+    city.advance(50);
+  expect(city.mailbox.takeAll()).toEqual([
+    {
+      sourceUrl: "https://company.example/feed",
+      sourceDisplayName: "Company",
+      identity: "release-1",
+      title: "Official release",
+      cursor: article.cursor,
+      publishedAt: "2026-12-06T12:00:00.000Z",
+      articleUrl: "https://company.example/releases/1",
+    },
+  ]);
+  stop();
+});
+
 test("a vehicle dwells at the mailbox and returns to its exact origin bay", () => {
   const slot = outletSlots[6];
   const vehicle = new DeliveryVehicle({

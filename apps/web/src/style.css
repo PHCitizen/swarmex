@@ -21,9 +21,17 @@ main {
   z-index: 1;
   inset: var(--screen-gutter) auto auto var(--screen-gutter);
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.5rem;
   font-size: 0.875rem;
+}
+
+@media (max-width: 640px) {
+  .app-controls {
+    top: calc(var(--screen-gutter) + 3rem);
+    max-width: calc(100vw - 2 * var(--screen-gutter));
+    flex-wrap: wrap;
+  }
 }
 
 .app-controls .completion-settings-toggle,

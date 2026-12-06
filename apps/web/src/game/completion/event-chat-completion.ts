@@ -51,7 +51,7 @@ export class EventChatCompletion implements ChatCompletion {
 
   createChatCompletion(
     messages: readonly ChatMessage[],
-    { sessionId, intent, councilQuestion }: ChatCompletionOptions,
+    { sessionId, intent, councilQuestion, model }: ChatCompletionOptions,
   ): Promise<string> {
     if (this.#disposed) {
       return Promise.reject(new Error("Chat completion is closed."));
@@ -62,6 +62,7 @@ export class EventChatCompletion implements ChatCompletion {
       type: "chat:completion-request",
       requestId,
       sessionId,
+      ...(model ? { model } : {}),
       ...(intent ? { intent } : {}),
       ...(councilQuestion ? { councilQuestion } : {}),
       messages: messages.map(({ role, content }) => ({ role, content })),
