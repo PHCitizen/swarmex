@@ -47,13 +47,14 @@ function blockArea(slot: (typeof outletSlots)[number]): Area {
 }
 
 /** Per-slot exceptions, kept in one place so the intent stays readable. */
-type SlotRule = Readonly<{ skip?: boolean; label?: string }>;
+type SlotRule = Readonly<{ skip?: boolean }>;
 
 const slotRules: Readonly<Record<number, SlotRule>> = {
-  // The two plots under World of SWARMEX are the avenue's live news frontage,
-  // so their massing says what it is instead of posing as another provider.
-  0: { label: "NEWS BUILDING" },
-  1: { label: "NEWS BUILDING" },
+  // The two plots under World of SWARMEX are the frontage real outlets take
+  // first (BBC, CoinDesk, ...), so no backdrop may stand there: a provider
+  // building has to land on bare ground.
+  0: { skip: true },
+  1: { skip: true },
   // The pair beside the SaucerSwap station crowded its frontage.
   6: { skip: true },
 };
@@ -82,7 +83,7 @@ function splitReserved(slot: (typeof outletSlots)[number], index: number) {
     },
     reserved: true,
     seed: index * 7 + column,
-    label: rule?.label ?? labels[(index * 2 + column) % labels.length],
+    label: labels[(index * 2 + column) % labels.length],
   })) satisfies CityBlock[];
 }
 

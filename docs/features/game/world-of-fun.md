@@ -126,8 +126,9 @@ between the park, the farms, and the lanes were never claimed. `districts/`
 fills them with dense city massing (`district-blocks.ts`, `district-art.ts`).
 
 - Every reserved outlet plot carries two neighbouring backdrop buildings with
-  a back alley, except the plot beside the SaucerSwap station, which is left
-  clear so the station frontage reads, sized inside the same 85 px reserve the news system allocates,
+  a back alley, except three plots that a real outlet claims first: the two
+  under World of SWARMEX (where BBC and CoinDesk land) and the one beside the
+  SaucerSwap station, which stay bare ground, sized inside the same 85 px reserve the news system allocates,
   and set back far enough to leave the loading bay and the lower-south delivery
   corridor clear. When a real outlet appears, the news layer paints over its
   plot, so the outlet reads as one building in a dense block.
@@ -136,9 +137,7 @@ fills them with dense city massing (`district-blocks.ts`, `district-art.ts`).
   lot. Nothing else in the world is larger than 40 x 30 px any more.
 - Each block has a plot pad, wall slab, roof plant (condensers, water tank,
   penthouse, dish), a lit-window grid, and a short label from the city
-  vocabulary (`VAULT`, `RELAY`, `BRIDGE`, ...). The four plots directly under
-  World of SWARMEX are labelled `NEWS BUILDING` instead, because that frontage
-  is where the live news outlets appear.
+  vocabulary (`VAULT`, `RELAY`, `BRIDGE`, ...).
 - The blocks are static art only: they add no layout, no walkable ground, and
   no reserved footprints, so the News District, the park, the fairground, and
   the walker/traffic systems behave exactly as before.

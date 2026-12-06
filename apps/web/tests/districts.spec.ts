@@ -124,7 +124,7 @@ test("blocks stay inside the world and keep clear of every reserve pad", () => {
   // Every reserve carries a pair of backdrop buildings except the plot beside
   // the SaucerSwap station, which is deliberately left clear.
   const reservedOnly = cityBlocks.filter((block) => block.reserved);
-  expect(reservedOnly.length).toBe((outletSlots.length - 1) * 2);
+  expect(reservedOnly.length).toBe((outletSlots.length - 3) * 2);
 });
 
 test("the backdrop leaves the loading frontage of every outlet clear", () => {
@@ -144,8 +144,8 @@ test("the backdrop leaves the loading frontage of every outlet clear", () => {
   }
 });
 
-test("the backdrop leaves the SaucerSwap frontage and labels the news plots", () => {
-  // Nothing may sit in the south-row plot that runs beside the station.
+test("the plots real outlets take first are left clear", () => {
+  // The pair beside the SaucerSwap station.
   const besideStation = { x: 600, y: 146, width: 94, height: 120 };
   for (const block of cityBlocks) {
     expect(
@@ -153,14 +153,18 @@ test("the backdrop leaves the SaucerSwap frontage and labels the news plots", ()
       `${block.id} crowds the SaucerSwap frontage`,
     ).toBe(false);
   }
-  // The two plots under World of SWARMEX are labelled as news frontage.
-  const newsBlocks = cityBlocks.filter(
-    (block) => block.label === "NEWS BUILDING",
-  );
-  expect(newsBlocks.length).toBe(4);
-  for (const block of newsBlocks) {
-    expect(block.reserved).toBe(true);
-    expect(block.area.y).toBeLessThan(90);
+  // The two plots under World of SWARMEX, where BBC and CoinDesk land.
+  const underFair = [
+    { x: 400, y: 14, width: 94, height: 74 },
+    { x: 500, y: 14, width: 94, height: 74 },
+  ];
+  for (const parcel of underFair) {
+    for (const block of cityBlocks) {
+      expect(
+        areasOverlap(block.area, parcel),
+        `${block.id} stands where a news outlet will spawn`,
+      ).toBe(false);
+    }
   }
 });
 
@@ -174,7 +178,7 @@ test("background massing is spread across the whole map, not one corner", () => 
     if (cx < worldSize.width / 2) quadrants.west++;
     else quadrants.east++;
   }
-  expect(quadrants.north).toBeGreaterThanOrEqual(6);
+  expect(quadrants.north).toBeGreaterThanOrEqual(4);
   expect(quadrants.south).toBeGreaterThanOrEqual(4);
   expect(quadrants.west).toBeGreaterThanOrEqual(2);
   expect(quadrants.east).toBeGreaterThanOrEqual(6);
