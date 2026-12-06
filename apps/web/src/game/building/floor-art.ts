@@ -23,7 +23,7 @@ import { coinParkRoad } from "./coin-park";
 import { drawCouncilProjection } from "./council-projection-art";
 import { pixelLettering } from "./pixel-lettering";
 import { drawTokenLogo } from "./token-logos";
-import { swapStationVisible } from "./world-layout";
+import { initialViewBounds, swapStationVisible } from "./world-layout";
 
 const ink = 0x101d2a;
 const steel = 0x52697b;
@@ -39,8 +39,13 @@ export function drawFloorApproach(scene: Phaser.Scene) {
   const centerX = roadX + roadWidth / 2 - 1;
 
   return ({ y, height }: Area) => {
-    const top = y - 8;
-    const bottom = y + height + 8;
+    // The driveway fills the camera view, but it stops at the city border so no
+    // road ever runs out of the map.
+    const top = Math.max(initialViewBounds.y, y - 8);
+    const bottom = Math.min(
+      initialViewBounds.y + initialViewBounds.height,
+      y + height + 8,
+    );
     approach.clear();
     approach.fillStyle(0x22323a).fillRect(roadX, top, roadWidth, bottom - top);
     approach.fillStyle(0x516a72).fillRect(roadX, top, curb, bottom - top);

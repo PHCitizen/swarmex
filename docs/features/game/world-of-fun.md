@@ -134,6 +134,12 @@ city can never be shoved half off the screen. That border is painted too: the
 padding ring is a carpet of rooftops (`drawEdgeCarpet`), so the frame is
 built-up city edge to edge instead of bare canvas.
 
+Nothing draws past that frame. The avenue and the driveway used to stretch to
+whatever the camera could see, so a zoomed-out view showed asphalt running off
+into the padding ring. `newsRoadInView` now stops the avenue at the city's east
+border and `drawFloorApproach` clamps the driveway to the frame's top and
+bottom, so roads end where the city ends.
+
 ## Backdrop city blocks
 
 Zoomed all the way out, the map still had bare land: the eight reserved News

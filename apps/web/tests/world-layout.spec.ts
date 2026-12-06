@@ -9,12 +9,9 @@ import {
   worldSize,
 } from "../src/game/building/building";
 import { findFloorPath } from "../src/game/building/building-navigation";
+import { coinParkBounds, coinParkRoad } from "../src/game/building/coin-park";
 import { fittedFloorView, floorPointAt } from "../src/game/building/floor-view";
 import { gpuFarmBounds, solarFarmBounds } from "../src/game/building/gpu-farm";
-import { coinParkBounds, coinParkRoad } from "../src/game/building/coin-park";
-import { cityBlockAreas } from "../src/game/districts/district-blocks";
-import { fairBounds } from "../src/game/fair/fair-layout";
-import { parkAttractions } from "../src/game/park/park-layout";
 import {
   initialViewBounds,
   newsRoad,
@@ -22,6 +19,8 @@ import {
   swapStationVisible,
   worldBounds,
 } from "../src/game/building/world-layout";
+import { cityBlockAreas } from "../src/game/districts/district-blocks";
+import { fairBounds } from "../src/game/fair/fair-layout";
 import {
   avenue,
   deliveryRoute,
@@ -29,6 +28,7 @@ import {
 } from "../src/game/news/city-layout";
 import { outletArea } from "../src/game/news/news-city";
 import { outletAppearance } from "../src/game/news/outlet-appearance";
+import { parkAttractions } from "../src/game/park/park-layout";
 
 test("the restored machine shares the world with the merged News District", () => {
   expect(swapStationVisible).toBe(true);
@@ -146,7 +146,9 @@ test("the station sits in the marked roadside area without blocking news deliver
   }
 });
 
-test("the merged avenue continues past the right edge of fitted, panned, and zoomed views", () => {
+test("the avenue reaches the city border but never runs past it", () => {
+  // The road stops at the fitted frame, not at the padding ring beyond it.
+  const border = initialViewBounds.x + initialViewBounds.width;
   for (const view of [
     { x: 0, width: 800 },
     { x: -400, width: 1800 },
@@ -155,10 +157,13 @@ test("the merged avenue continues past the right edge of fitted, panned, and zoo
   ]) {
     const extent = newsRoadInView(view);
     expect(extent.x).toBe(avenue.x);
-    expect(extent.x + extent.width).toBeGreaterThan(view.x + view.width);
+    expect(extent.x + extent.width).toBeLessThanOrEqual(border);
     expect(extent.y).toBe(avenue.y);
     expect(extent.height).toBe(avenue.height);
   }
+  // A view wider than the city still fills the frame up to the border.
+  const wide = newsRoadInView({ x: -400, width: 1800 });
+  expect(wide.x + wide.width).toBe(border);
 });
 
 test("the fitted view frames every district the city draws", () => {

@@ -25,15 +25,16 @@ export const worldBounds = {
 
 export const newsRoad = avenue;
 
-/** Extend beyond the camera's east edge; keep arrow positions world-anchored. */
+/**
+ * The avenue stops at the city border: it may run to the east edge of the world
+ * so a wide camera view never shows a road cut short, but it never spills past
+ * the map.
+ */
 export function newsRoadInView(view: Pick<Area, "x" | "width">): Area {
-  const repeat = 124;
-  const visibleWidth = Math.max(
-    newsRoad.width,
-    view.x + view.width - newsRoad.x,
-  );
+  const border = initialViewBounds.x + initialViewBounds.width;
+  const wanted = Math.max(newsRoad.width, view.x + view.width - newsRoad.x);
   return {
     ...newsRoad,
-    width: (Math.ceil(visibleWidth / repeat) + 1) * repeat,
+    width: Math.max(newsRoad.width, Math.min(wanted, border - newsRoad.x)),
   };
 }
