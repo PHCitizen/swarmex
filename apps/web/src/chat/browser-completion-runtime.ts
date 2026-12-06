@@ -757,16 +757,18 @@ export function startBrowserCompletionRuntime({
         cleanup();
         reject(combined.reason ?? new Error("Ward quote request was aborted."));
       };
+      const matchesQuote = (event: {
+        requestId: string;
+        quoteRequestId: string;
+        sessionId: string;
+      }) =>
+        event.requestId === request.requestId &&
+        event.quoteRequestId === quoteRequestId &&
+        event.sessionId === request.sessionId;
       const stopSuccess = events.addEventListener(
         "chat:ward-quote-succeeded",
         (event) => {
-          if (
-            event.requestId !== request.requestId ||
-            event.quoteRequestId !== quoteRequestId ||
-            event.sessionId !== request.sessionId
-          ) {
-            return;
-          }
+          if (!matchesQuote(event)) return;
           cleanup();
           resolve(event.output);
         },
@@ -774,13 +776,7 @@ export function startBrowserCompletionRuntime({
       const stopFailure = events.addEventListener(
         "chat:ward-quote-failed",
         (event) => {
-          if (
-            event.requestId !== request.requestId ||
-            event.quoteRequestId !== quoteRequestId ||
-            event.sessionId !== request.sessionId
-          ) {
-            return;
-          }
+          if (!matchesQuote(event)) return;
           cleanup();
           reject(new Error(event.message));
         },

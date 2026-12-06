@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-function textStream(content: string) {
+function sseStream(delta: unknown, finishReason: "stop" | "tool_calls") {
   return [
-    { delta: { role: "assistant", content }, finish_reason: null },
-    { delta: {}, finish_reason: "stop" },
+    { delta, finish_reason: null },
+    { delta: {}, finish_reason: finishReason },
   ]
     .map(
       (choice) =>
@@ -19,36 +19,25 @@ function textStream(content: string) {
     .concat("data: [DONE]\n\n");
 }
 
+function textStream(content: string) {
+  return sseStream({ role: "assistant", content }, "stop");
+}
+
 function toolStream(name: string, args: unknown, id = "call_ward_swap") {
-  return [
+  return sseStream(
     {
-      delta: {
-        role: "assistant",
-        tool_calls: [
-          {
-            index: 0,
-            id,
-            type: "function",
-            function: { name, arguments: JSON.stringify(args) },
-          },
-        ],
-      },
-      finish_reason: null,
+      role: "assistant",
+      tool_calls: [
+        {
+          index: 0,
+          id,
+          type: "function",
+          function: { name, arguments: JSON.stringify(args) },
+        },
+      ],
     },
-    { delta: {}, finish_reason: "tool_calls" },
-  ]
-    .map(
-      (choice) =>
-        `data: ${JSON.stringify({
-          id: "test",
-          object: "chat.completion.chunk",
-          created: 1,
-          model: "test-model",
-          choices: [{ index: 0, ...choice }],
-        })}\n\n`,
-    )
-    .join("")
-    .concat("data: [DONE]\n\n");
+    "tool_calls",
+  );
 }
 
 type ProviderBody = {

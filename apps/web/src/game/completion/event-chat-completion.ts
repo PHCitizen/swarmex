@@ -114,6 +114,20 @@ export class EventChatCompletion implements ChatCompletion {
     this.#pending.clear();
   }
 
+  #failWardQuote(
+    event: Extract<Events, { type: "chat:ward-quote-request" }>,
+    message: string,
+  ): void {
+    if (this.#disposed) return;
+    this.#events.dispatchEvent({
+      type: "chat:ward-quote-failed",
+      requestId: event.requestId,
+      quoteRequestId: event.quoteRequestId,
+      sessionId: event.sessionId,
+      message,
+    });
+  }
+
   async #handleWardQuote(
     event: Extract<Events, { type: "chat:ward-quote-request" }>,
   ): Promise<void> {
@@ -123,15 +137,7 @@ export class EventChatCompletion implements ChatCompletion {
       pending.sessionId !== event.sessionId ||
       !pending.wardSwap
     ) {
-      if (!this.#disposed) {
-        this.#events.dispatchEvent({
-          type: "chat:ward-quote-failed",
-          requestId: event.requestId,
-          quoteRequestId: event.quoteRequestId,
-          sessionId: event.sessionId,
-          message: "Ward review is no longer active.",
-        });
-      }
+      this.#failWardQuote(event, "Ward review is no longer active.");
       return;
     }
 
@@ -143,13 +149,7 @@ export class EventChatCompletion implements ChatCompletion {
       });
       if (this.#disposed) return;
       if (this.#pending.get(event.requestId) !== pending) {
-        this.#events.dispatchEvent({
-          type: "chat:ward-quote-failed",
-          requestId: event.requestId,
-          quoteRequestId: event.quoteRequestId,
-          sessionId: event.sessionId,
-          message: "Ward review is no longer active.",
-        });
+        this.#failWardQuote(event, "Ward review is no longer active.");
         return;
       }
       this.#events.dispatchEvent({
@@ -160,14 +160,10 @@ export class EventChatCompletion implements ChatCompletion {
         output,
       });
     } catch (error) {
-      if (this.#disposed) return;
-      this.#events.dispatchEvent({
-        type: "chat:ward-quote-failed",
-        requestId: event.requestId,
-        quoteRequestId: event.quoteRequestId,
-        sessionId: event.sessionId,
-        message: error instanceof Error ? error.message : "Ward quote failed.",
-      });
+      this.#failWardQuote(
+        event,
+        error instanceof Error ? error.message : "Ward quote failed.",
+      );
     }
   }
 
