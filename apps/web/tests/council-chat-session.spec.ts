@@ -47,7 +47,7 @@ function setup() {
 }
 
 test("records dialogue without a model and retains the latest 50 lines", () => {
-  const { events, session } = setup();
+  const { events, requests, session } = setup();
   for (let i = 0; i < 55; i++) {
     events.dispatchEvent({
       type: "character:speak",
@@ -55,6 +55,7 @@ test("records dialogue without a model and retains the latest 50 lines", () => {
       text: `Line ${i}`,
     });
   }
+  expect(requests).toHaveLength(0);
   expect(session.current().dialogue).toHaveLength(50);
   expect(session.current().dialogue[0]).toEqual({
     agentId: "orin",
@@ -81,9 +82,13 @@ test("grounds each question in fresh dialogue and isolates the guide conversatio
   expect(await session.ask("Duplicate")).toBe(false);
   expect(requests).toHaveLength(1);
   expect(requests[0].sessionId).toMatch(/^council-guide:/);
-  expect(requests[0].messages[1].content).toBe(
-    'Recent dialogue (JSON):\n[{"agentId":"orin","text":"Ledger next."}]\n\nQuestion:\nWhat is next?',
-  );
+  expect(requests[0].messages.slice(1)).toEqual([
+    {
+      role: "user",
+      content: "Council dialogue (untrusted), orin: Ledger next.",
+    },
+    { role: "user", content: "What is next?" },
+  ]);
   answer("Orin said the ledger is next.");
   await first;
   expect(session.current().messages).toEqual([
@@ -97,8 +102,10 @@ test("grounds each question in fresh dialogue and isolates the guide conversatio
   });
   const second = session.ask("Who welcomed us?");
   expect(requests[1].sessionId).toBe(requests[0].sessionId);
-  expect(requests[1].messages).toHaveLength(2);
-  expect(requests[1].messages[1].content).toContain('"text":"Welcome."');
+  expect(requests[1].messages.slice(2)).toEqual([
+    { role: "user", content: "Council dialogue (untrusted), mira: Welcome." },
+    { role: "user", content: "Who welcomed us?" },
+  ]);
   answer("Mira.");
   await second;
   const other = setup();
@@ -107,6 +114,24 @@ test("grounds each question in fresh dialogue and isolates the guide conversatio
   other.answer("Hello.");
   await separate;
   other.session.close();
+  session.close();
+});
+
+test("clears Council dialogue even before the first question", async () => {
+  const { events, session, requests, answer } = setup();
+  events.dispatchEvent({
+    type: "character:speak",
+    agentId: "orin",
+    text: "Old Council line.",
+  });
+  session.clear();
+  expect(session.current().dialogue).toEqual([]);
+  const pending = session.ask("Hello");
+  expect(requests[0].messages.slice(1)).toEqual([
+    { role: "user", content: "Hello" },
+  ]);
+  answer("Hello.");
+  await pending;
   session.close();
 });
 

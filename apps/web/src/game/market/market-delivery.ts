@@ -1,4 +1,5 @@
 import type { AppEvent } from "../../app-event";
+import { swapStation } from "../building/building";
 import { coinGeckoSlot } from "../news/city-layout";
 import { DeliveryTraffic } from "../news/delivery-traffic";
 import { DeliveryVehicle } from "../news/delivery-vehicle";
@@ -12,6 +13,9 @@ import { marketDeliveryRoute } from "./market-route";
 
 const appearance = {
   ...outletAppearance("CoinGecko", coinGeckoSlot.side),
+  // Fill the dedicated parcel instead of using a random news-outlet footprint.
+  width: 108,
+  depth: swapStation.y + swapStation.height - coinGeckoSlot.frontEdge,
   accent: 0x8dc63f,
 };
 

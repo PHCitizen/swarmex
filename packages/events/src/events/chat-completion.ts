@@ -16,6 +16,8 @@ const requested = t.Object({
   messages: t.Array(message),
   // The guide routes tools using the raw question, without Character dialogue.
   councilQuestion: t.Optional(t.String({ minLength: 1 })),
+  // Number of earlier Council lines omitted from this rolling dialogue window.
+  councilDialogueOffset: t.Optional(t.Integer({ minimum: 0 })),
   // Set by the chat session from the current user's raw turn, never model input.
   intent: t.Optional(
     t.Union([t.Literal("coingecko-review"), t.Literal("swap")]),

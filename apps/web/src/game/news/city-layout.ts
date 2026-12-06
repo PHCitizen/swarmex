@@ -63,8 +63,8 @@ export const outletSlots: readonly OutletSlot[] = Array.from(
 // This dedicated market-data provider plot is never claimed by a news source.
 export const coinGeckoSlot: OutletSlot = {
   ...outletSlots[6],
-  centerX: outletSlots[6].centerX - 20,
-  bay: { ...outletSlots[6].bay, x: outletSlots[6].bay.x - 20 },
+  centerX: outletSlots[6].centerX - 9,
+  bay: { ...outletSlots[6].bay, x: outletSlots[6].bay.x - 9 },
 };
 export const newsOutletSlots = outletSlots.filter(
   ({ index }) => index !== coinGeckoSlot.index,

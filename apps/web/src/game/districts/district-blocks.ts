@@ -1,5 +1,10 @@
 import type { Area } from "../building/building";
-import { lowerSouthFrontEdge, outletSlots } from "../news/city-layout";
+import { swapStation } from "../building/building";
+import {
+  coinGeckoSlot,
+  lowerSouthFrontEdge,
+  outletSlots,
+} from "../news/city-layout";
 
 // City backdrop blocks. The map still had large bare stretches: the eight
 // reserved News District plots are invisible until a provider arrives, plus a
@@ -156,6 +161,18 @@ export const cityBlocks: readonly CityBlock[] = [
   ...shopsInParcel("southwest", southWestBandParcel, 3, 17),
   ...shopsInParcel("southeast", southEastBandParcel, 5, 20),
   ...shopsInParcel("station", stationBackParcel, 4, 27),
+  {
+    id: "coingecko-shop",
+    area: {
+      x: coinGeckoSlot.centerX - 36,
+      y: swapStation.y + swapStation.height + 4,
+      width: 90,
+      height: 24,
+    },
+    reserved: false,
+    seed: 32,
+    label: "INDEX",
+  },
   ...shopsInParcel("forecourt", forecourtParcel, 1, 31),
   ...farmGapBuildings.map((area, index) => ({
     id: `farmgap-${index}`,
