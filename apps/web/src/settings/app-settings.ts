@@ -163,6 +163,16 @@ export class AppSettings {
     return this.#memory.read("ward", accountId);
   };
 
+  writeCouncilMemory = (
+    role: "tess" | "ward",
+    accountId: string,
+    note: string,
+  ): void => {
+    if (this.signing.current().accountId !== accountId)
+      throw new Error("The selected wallet changed. Try again.");
+    this.#memory.write(role, accountId, note);
+  };
+
   get rememberCredentials() {
     return this.#rememberCredentials;
   }

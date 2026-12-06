@@ -105,6 +105,7 @@ function App() {
       events: feed,
       settings: () => completionSettings.current(),
       swap,
+      councilMemory: settings,
       coingeckoReview: createCoinGeckoReview(signing, {
         onMarketRequest: () =>
           feed.dispatchEvent({
@@ -173,6 +174,7 @@ function App() {
     treasury,
     swap,
     spotPrices,
+    settings,
   ]);
 
   // The first load runs when the scene and event feed are ready.

@@ -89,8 +89,18 @@ export function CouncilChat({
             <section aria-label="Your conversation">
               {view.messages.length === 0 && (
                 <>
-                  <p>Ask about the dialogue, request a wallet review, or request a swap</p>
-                  <p>Try “Review my wallet with CoinGecko” for a read-only Hedera testnet wallet review.</p>
+                  <p>
+                    Chat with your orchestrator. Council logs stay available
+                    above.
+                  </p>
+                  <p>
+                    Tess manages your portfolio preferences. Ward is your trade
+                    bouncer for risk and approval rules.
+                  </p>
+                  <p>
+                    Try “Ask for my approval when outgoing amounts are greater
+                    than 1 HBAR.”
+                  </p>
                 </>
               )}
               <div role="log" aria-label="Chat messages" aria-live="polite">
@@ -101,16 +111,16 @@ export function CouncilChat({
                     className={`council-chat-message ${message.role}`}
                   >
                     <strong>
-                      {message.role === "user" ? "You" : "Council guide"}
+                      {message.role === "user" ? "You" : "Orchestrator"}
                     </strong>
                     <p>{message.content}</p>
                   </article>
                 ))}
               </div>
-              {view.pending && <output>Council guide is thinking…</output>}
+              {view.pending && <output>Orchestrator is thinking…</output>}
               {view.error && (
                 <p role="alert">
-                  {view.error} You can send your question again.
+                  {view.error} You can send your message again.
                 </p>
               )}
               <ChatSwapPanel session={swap} />
@@ -128,7 +138,7 @@ export function CouncilChat({
             {!ready && (
               <p>
                 Configure a completion provider and model in Settings to ask
-                questions. Dialogue is available without one.
+                messages. Dialogue is available without one.
               </p>
             )}
             <textarea
@@ -137,14 +147,14 @@ export function CouncilChat({
               id="council-question"
               rows={2}
               value={question}
-              placeholder="What did I miss?"
+              placeholder="Chat or update your Council preferences…"
               onChange={(event) => setQuestion(event.target.value)}
             />
             <button
               type="submit"
               disabled={!ready || view.pending || !question.trim()}
             >
-              {view.pending ? "Thinking…" : "Send question"}
+              {view.pending ? "Thinking…" : "Send"}
             </button>
           </form>
         </aside>

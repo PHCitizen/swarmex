@@ -366,16 +366,24 @@ export function mountBuilding(
 
         graphics = this.add.graphics().setDepth(2);
         const marketArea = game.market.outlet.area;
+        const marketLogoTop =
+          marketArea.y +
+          Math.round(marketArea.height / 2) +
+          7 +
+          (game.market.outlet.signOffsetY ?? 0) +
+          3;
+        const marketLogoBottom = marketArea.y + marketArea.height - 12;
+        const marketLogoSize = Math.min(
+          marketArea.width - 16,
+          marketLogoBottom - marketLogoTop,
+        );
         this.add
           .image(
             marketArea.x + marketArea.width / 2,
-            marketArea.y +
-              Math.round(marketArea.height / 2) +
-              19 +
-              (game.market.outlet.signOffsetY ?? 0),
+            (marketLogoTop + marketLogoBottom) / 2,
             "provider-coingecko",
           )
-          .setDisplaySize(22, 22)
+          .setDisplaySize(marketLogoSize * 0.85, marketLogoSize * 0.85)
           .setDepth(2.1);
         heldTokenLogos = Array.from({ length: 4 }, () =>
           drawTokenLogo(this, "HBAR", 0, 0, 6).setDepth(2).setVisible(false),
